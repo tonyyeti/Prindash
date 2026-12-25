@@ -48,12 +48,27 @@
     const n = Math.max(1, HEROES.length);
     return n <= 2 ? { n: n, step: 36, y0: 98 } : { n: n, step: Math.max(13, Math.floor(64 / n)), y0: 86 };
   }
-  // DEV MODE 地图选择子菜单布局：列出 window.MAPS 里的全部地图
+  // DEV MODE 地图选择子菜单布局：列出 window.MAPS 里的全部地图（显示顺序按地图编号 id 排，见 mapOrder）
   function mapGeom() {
     const n = Math.max(1, (window.MAPS || []).length);
     // 地图多了（用编辑器新建/保存更多地图后）自动压缩行距，最多能排下约 18 张图而不压到页脚
     if (n <= 7) return { n: n, step: 12, y0: 78 };
     return { n: n, step: Math.min(10, Math.max(5, Math.floor(82 / n))), y0: 72 };
+  }
+  // 地图编号 id 的数值比较（0.1 < 0.2 < 1.1 < 1.5 < 100.1；按小数点分段比数字）
+  function mapIdCmp(a, b) {
+    const pa = String(a == null ? '' : a).split('.').map((x) => parseInt(x, 10) || 0);
+    const pb = String(b == null ? '' : b).split('.').map((x) => parseInt(x, 10) || 0);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const d = (pa[i] || 0) - (pb[i] || 0);
+      if (d) return d;
+    }
+    return 0;
+  }
+  // DEV MODE 地图菜单的显示顺序：按地图文件编号（id）升序排列，返回 MAPS 下标数组（MAPS 本身的下标是脚本注册顺序，不变）
+  function mapOrder() {
+    const maps = window.MAPS || [];
+    return maps.map((m, i) => i).sort((a, b) => mapIdCmp(maps[a] && maps[a].id, maps[b] && maps[b].id) || a - b);
   }
 
   // ================= NPC：数据来自 js/npcs.js 的 window.NPCS（可用 npcEditor.html 可视化编辑） =================
@@ -450,9 +465,9 @@
       }
       if (pick < 0) return;
       game.hero = pick;
-      // 选完角色再选地图（列出 MAPS 里的全部地图，默认停在上次选的那张）
+      // 选完角色再选地图（列出全图，按地图编号排序；默认停在上次选的那张）
       game.menu = 'map';
-      game.selSlot = Math.max(0, Math.min(Math.max(0, (window.MAPS || []).length - 1), game.mapSel | 0));
+      { const ord = mapOrder(); const pos = ord.indexOf(game.mapSel | 0); game.selSlot = pos >= 0 ? pos : 0; }
       return;
     }
 
@@ -478,7 +493,7 @@
         }
       }
       if (pick < 0) return;
-      game.mapSel = pick;
+      { const ord = mapOrder(); game.mapSel = ord[Math.min(ord.length - 1, Math.max(0, pick))] | 0; }
       startDev();
       return;
     }
@@ -1793,11 +1808,13 @@
       G.textCenter('DEV MODE : CHOOSE MAP', 62, PAL.w, { scale: 2, shadow: PAL.k });
       const mm = mapGeom();
       const maps = window.MAPS || [];
+      const ord = mapOrder();   // 按地图编号排序后的 MAPS 下标
       for (let k = 0; k < mm.n; k++) {
-        const m = maps[k] || {};
+        const mi = ord[k];
+        const m = maps[mi] || {};
         const y = mm.y0 + k * mm.step;
         const sel = k === game.selSlot;
-        const label = (k + 1) + '. MAP ' + (m.id || (k + 1)) + (m.en ? '  ' + m.en : '');
+        const label = (k + 1) + '. MAP ' + (m.id || (mi + 1)) + (m.en ? '  ' + m.en : '');
         const tx = Math.round((G.W - G.textWidth(label)) / 2);
         G.text(label, tx, y, sel ? PAL.y : PAL.S, { shadow: PAL.k });
         if (sel) G.text('>', tx - 8, y, blink ? PAL.y : PAL.o, { shadow: PAL.k });

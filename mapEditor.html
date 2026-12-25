@@ -93,7 +93,6 @@
 <script src="js/map0.1.js"></script>
 <script src="js/map0.2.js"></script>
 <script src="js/map100.1.js"></script>
-<script src="js/map1.5.js"></script>
 <script src="js/monsters.js"></script>
 <script>
 (function () {
@@ -1621,7 +1620,7 @@
         try { await jsDir.removeEntry('map' + id + '.js'); notes.push('已删 js/map' + id + '.js'); } catch (e) { notes.push('js/map' + id + '.js 不存在（可能没保存过）'); }
         const r1 = await removeScriptTag(dir, 'mapEditor.html', id);
         const r2 = await removeScriptTag(dir, 'main.html', id);
-        notes.push('script 标签：mapEditor.html ' + (r1 === 'removed' ? '已移除' : r1 === 'none' ? '无需改动' : '未找到文件') + '、main.html ' + (r2 === 'removed' ? '已移除' : r2 === 'none' ? '无需改动' : '未找到文件'));
+        notes.push('script 标签：mapEditor.html ' + (r1 === 'removed' ? '已移除' : r1 === 'none' ? '无需改动' : '写入失败/未找到文件，请手动检查') + '、main.html ' + (r2 === 'removed' ? '已移除' : r2 === 'none' ? '无需改动' : '写入失败/未找到文件，请手动检查'));
         let rw = 0;
         for (let i = 0; i < MAPS.length; i++) {
           if (!changed[i]) continue;
