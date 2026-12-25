@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PRINDASH 主角编辑器</title>
+<style>
+  body { margin: 0; padding: 16px; background: #14151f; color: #c0cbdc; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  h1 { font-size: 16px; margin: 0; color: #ffcd75; }
+  #top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  #top select, #top input[type=text] { width: auto; margin: 0; }
+  select, input[type=text], input[type=number] { background: #1d2133; border: 1px solid #333c57; color: #c0cbdc; padding: 4px 6px; font-size: 12px; box-sizing: border-box; }
+  .act { padding: 6px 12px; background: #3b5dc9; border: 0; color: #fff; cursor: pointer; border-radius: 3px; font-size: 13px; }
+  .act.alt { background: #257179; }
+  .act.sm { padding: 4px 9px; font-size: 12px; }
+  .act.danger { background: #73303f; }
+  #stat { color: #8fd8ff; font-size: 12px; }
+  #main { display: flex; gap: 18px; align-items: flex-start; }
+  #left { flex: none; width: 360px; }
+  #left.wide { width: 520px; }
+  #right { flex: 1; min-width: 340px; max-width: 560px; }
+  .lab { color: #8b9bb4; font-size: 12px; margin: 8px 0 4px; }
+  .tabbar { display: flex; gap: 6px; margin-bottom: 8px; }
+  .tabbar .fbtn { padding: 5px 12px; font-size: 13px; font-family: inherit; }
+  .frameBar { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; align-items: center; }
+  .fbtn { padding: 3px 8px; border: 1px solid #333c57; background: #1d2133; color: #c0cbdc; cursor: pointer; font-size: 12px; border-radius: 3px; font-family: inherit; }
+  .fbtn.on { border-color: #ffcd75; background: #3b2f1d; color: #ffcd75; }
+  #pc { display: block; border: 2px solid #2a2f45; cursor: crosshair; image-rendering: pixelated; background: #0e0f1a; }
+  #ppwrap { max-height: 560px; overflow: auto; border: 2px solid #2a2f45; background: #0e0f1a; width: fit-content; }
+  #ppc { display: block; cursor: crosshair; image-rendering: pixelated; }
+  #ppv { display: block; border: 2px solid #2a2f45; background: #1d2133; image-rendering: pixelated; }
+  #pinfo, #ppinfo { color: #8b9bb4; font-size: 12px; height: 16px; margin: 4px 0; }
+  #palette { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .sw { width: 22px; height: 22px; border: 1px solid #333c57; cursor: pointer; border-radius: 3px; position: relative; padding: 0; }
+  .sw.on { outline: 2px solid #ffcd75; outline-offset: 1px; }
+  .sw span { position: absolute; right: 1px; bottom: 0; font-size: 9px; line-height: 1; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+  .sw.eraser { background: repeating-conic-gradient(#333c57 0% 25%, #1d2133 0% 50%) 50% / 10px 10px; }
+  #pvwrap, #ppvwrap { display: flex; gap: 12px; align-items: center; margin-top: 10px; }
+  #pv { border: 2px solid #2a2f45; background: #1d2133; image-rendering: pixelated; }
+  .row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .row label { width: 84px; flex: none; color: #8b9bb4; font-size: 12px; }
+  .row input[type=text], .row input[type=number], .row select { flex: 1; min-width: 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+  .grid2 .row label { width: 74px; }
+  .tip { color: #6f7f9a; font-size: 12px; margin-top: 4px; line-height: 1.6; }
+  #tmdesc { background: #1d2133; border: 1px solid #333c57; border-radius: 3px; padding: 6px 8px; font-size: 12px; color: #c0cbdc; min-height: 18px; line-height: 1.5; margin-bottom: 6px; }
+  #out { width: 100%; height: 110px; margin-top: 6px; background: #0e0f1a; color: #8b9bb4; border: 1px solid #333c57; font: 11px monospace; box-sizing: border-box; }
+</style>
+</head>
+<body>
+<div id="top">
+  <h1>主角编辑器</h1>
+  <select id="hero"></select>
+  <button class="act sm" id="newhero">新建主角</button>
+  <button class="act sm danger" id="delhero">删除</button>
+  <button class="act sm" id="save">保存到 js/heroes.js</button>
+  <button class="act sm alt" id="copy">复制文本</button>
+  <span id="stat"></span>
+</div>
+<div id="main">
+  <div id="left">
+    <div class="tabbar">
+      <button class="fbtn on" id="tabSprite">精灵图</button>
+      <button class="fbtn" id="tabPortrait">立绘（48×60）</button>
+    </div>
+    <div class="lab">调色板（精灵图 / 立绘共用；左键画、右键擦）</div>
+    <div id="palette"></div>
+    <div id="spritePane">
+      <div class="lab">像素画（左键画 / 右键擦；选好颜色后拖动连续画）</div>
+      <div class="frameBar" id="dirBar"></div>
+      <div class="frameBar" id="frameBar"></div>
+      <canvas id="pc"></canvas>
+      <div id="pinfo"></div>
+      <div id="pvwrap">
+        <canvas id="pv" width="120" height="120"></canvas>
+        <div class="tip">预览：按当前朝向循环播放 3 帧走路<br>画布尺寸（宽 × 高，像素格）</div>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <label>尺寸</label>
+        <input type="number" id="e-sw" min="6" max="32" step="1">
+        <input type="number" id="e-sh" min="6" max="32" step="1">
+        <button class="act sm" id="applySize">应用</button>
+      </div>
+    </div>
+    <div id="portraitPane" style="display:none">
+      <div class="lab">立绘（对话框 / 暂停界面 / 序幕里的大头像，48×60；左键画 / 右键擦，颜色用上面的调色板）</div>
+      <div id="ppinfo"></div>
+      <div id="ppwrap"><canvas id="ppc"></canvas></div>
+      <div id="ppvwrap">
+        <canvas id="ppv" width="96" height="120"></canvas>
+        <div class="tip">预览（2 倍）<br>玩家使用这名主角时，对话 / 暂停界面 / 序幕里显示的就是这张立绘</div>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <button class="act sm danger" id="ppClear">清空立绘</button>
+      </div>
+    </div>
+  </div>
+  <div id="right">
+    <div class="row"><label>名称 name</label><input type="text" id="e-name"></div>
+    <div class="row"><label>副标题 sub</label><input type="text" id="e-sub"></div>
+    <div class="row"><label>id（英文）</label><input type="text" id="e-id"></div>
+    <div class="lab">行为模板（运行逻辑）</div>
+    <div class="row"><label>模板 tmpl</label>
+      <select id="e-tmpl">
+        <option value="princess">princess · 公主</option>
+        <option value="ronin">ronin · 浪人</option>
+      </select>
+    </div>
+    <div id="tmdesc"></div>
+    <div class="lab">参数</div>
+    <div class="grid2">
+      <div class="row"><label>血量 maxHp</label><input type="number" id="p-maxhp" min="1" step="1"></div>
+      <div class="row"><label>攻击力 atk</label><input type="number" id="p-atk" min="0" step="1"></div>
+      <div class="row"><label>移速 speed</label><input type="number" id="p-speed" min="10" step="1"></div>
+      <div class="row"><label>冲刺时长 dashTime</label><input type="number" id="p-dashtime" min="0.05" step="0.01"></div>
+    </div>
+    <div class="tip">公主模板：长枪普通攻击（单目标突刺 / 单刃枪横劈）、冲刺试炼解锁冲刺、7 部位装备与能量；浪人模板：挥剑弧斩、自带飞马靴/风之靴/忍者鞋/风刃披风/结晶项链加成与 E 潜行刺杀、Q 螺旋手里剑，不能换装备。选角顺序 = 这里的顺序，存档里的 hero 下标对应它。<br>立绘：点左上「立绘（48×60）」切到立绘页修改（对话 / 暂停界面 / 序幕里显示的大头像）；「清空立绘」会变成透明。</div>
+    <div class="lab">导出文本（保存时会写入 js/heroes.js）</div>
+    <textarea id="out" readonly></textarea>
+    <div class="tip">保存：第一次点「保存到 js/heroes.js」会让你选择一次项目文件夹（含 main.html、js 的那层），之后直接覆盖 js/heroes.js；main.html 里没有 heroes.js 的 &lt;script&gt; 标签时会自动补上。新增主角后刷新 main.html，DEV MODE 的选角界面就能选到它。</div>
+  </div>
+</div>
+<script src="js/heroes.js"></script>
+<script>
+(function () {
+  const PAL = {
+    k: '#181425', w: '#ffffff', l: '#ead4aa', s: '#c0cbdc', S: '#8b9bb4', b: '#3b5dc9', B: '#29366f', r: '#b13e53', R: '#73172d',
+    y: '#ffcd75', o: '#ef7d57', g: '#38b764', G: '#257179', n: '#a7f070', p: '#5d275d', P: '#3b1f47', m: '#b55088',
+    e: '#94b0c2', E: '#566c86', d: '#333c57', t: '#c28569', T: '#8a5a3c'
+  };
+  const DIRS = ['down', 'up', 'left', 'right'];
+  const DIR_NAME = { down: '下', up: '上', left: '左', right: '右' };
+  const TM_DESC = {
+    princess: '公主模板：长枪普通攻击（普通突刺只命中一个，单刃枪可横劈）、初始 3 心 / 攻击 0、需通过冲刺试炼解锁冲刺、可穿戴 7 部位装备、拥有冲刺能量与装备技能。',
+    ronin: '浪人模板：挥剑弧斩（多目标），不能换装备，自带飞马靴 / 风之靴 / 忍者鞋 / 风刃披风 / 结晶项链 加成与 E 潜行刺杀、Q 螺旋手里剑；开局即可冲刺。'
+  };
+  const PW = 48, PH = 60, PPX = 10;   // 立绘画布 48×60，每格 10px
+  const PX = 20;
+  const $ = (id) => document.getElementById(id);
+  function clampSize(v) { return Math.max(6, Math.min(32, Math.round(v) || 12)); }
+  function blankGrid(sw, sh) { const g = []; for (let y = 0; y < sh; y++) g.push(Array(sw).fill('.')); return g; }
+  function normPortrait(rows) {
+    const g = [];
+    for (let y = 0; y < PH; y++) g.push(((rows && rows[y]) || '').padEnd(PW, '.').slice(0, PW).split(''));
+    return g;
+  }
+  function toEdit(d) {
+    const sw = clampSize(d.sw || 12), sh = clampSize(d.sh || 13);
+    const frames = {};
+    for (const dir of DIRS) {
+      const raw = (d.frames && d.frames[dir] && d.frames[dir].length) ? d.frames[dir] : [];
+      frames[dir] = raw.map((rows) => {
+        const g = [];
+        for (let y = 0; y < sh; y++) g.push((rows[y] || '').padEnd(sw, '.').slice(0, sw).split(''));
+        return g;
+      });
+      while (frames[dir].length < 3) frames[dir].push(blankGrid(sw, sh));
+    }
+    const p = d.params || {};
+    return {
+      id: d.id || '', name: d.name || '', sub: d.sub || '', tmpl: d.tmpl === 'ronin' ? 'ronin' : 'princess',
+      sw: sw, sh: sh,
+      params: { maxHp: p.maxHp || 3, atk: p.atk || 0, speed: p.speed || 94, dashTime: p.dashTime || 0.2 },
+      portrait: normPortrait(d.portrait),
+      frames: frames
+    };
+  }
+  function fromEdit(e) {
+    const frames = {};
+    for (const dir of DIRS) frames[dir] = e.frames[dir].map((g) => g.map((r) => r.join('')));
+    return { id: e.id, name: e.name, sub: e.sub, tmpl: e.tmpl, sw: e.sw, sh: e.sh, params: Object.assign({}, e.params), portrait: e.portrait.map((r) => r.join('')), frames: frames };
+  }
+  const items = (window.HEROES || []).map(toEdit);
+  let cur = 0, dir = 'down', fr = 0, brush = 'k', pvFr = 0, tab = 'sprite';
+  const E = () => items[cur];
+
+  // ---------- 左侧：像素画（精灵图）与立绘 ----------
+  const pc = $('pc'), pctx = pc.getContext('2d');
+  const pv = $('pv'), vctx = pv.getContext('2d');
+  const ppc = $('ppc'), ppctx = ppc.getContext('2d');
+  const ppv = $('ppv'), ppvctx = ppv.getContext('2d');
+  const heroSel = $('hero'), dirBar = $('dirBar'), frameBar = $('frameBar'), paletteEl = $('palette'), pinfo = $('pinfo'), ppinfo = $('ppinfo'), leftEl = $('left');
+
+  function renderHeroList() {
+    heroSel.innerHTML = '';
+    items.forEach((e, i) => {
+      const o = document.createElement('option');
+      o.value = i;
+      o.textContent = (i + 1) + '. ' + (e.name || '(未命名)') + '  [' + e.id + ' · ' + e.tmpl + ']';
+      heroSel.appendChild(o);
+    });
+    heroSel.value = String(cur);
+  }
+  function renderPalette() {
+    paletteEl.innerHTML = '';
+    Object.keys(PAL).concat(['.']).forEach((ch) => {
+      const b = document.createElement('button');
+      b.className = 'sw' + (ch === brush ? ' on' : '') + (ch === '.' ? ' eraser' : '');
+      if (ch !== '.') b.style.background = PAL[ch];
+      b.title = ch === '.' ? '橡皮（透明）' : ch;
+      const s = document.createElement('span');
+      s.textContent = ch === '.' ? '' : ch;
+      b.appendChild(s);
+      b.onclick = () => { brush = ch; renderPalette(); };
+      paletteEl.appendChild(b);
+    });
+  }
+  function renderDirs() {
+    dirBar.innerHTML = '';
+    DIRS.forEach((d) => {
+      const b = document.createElement('button');
+      b.className = 'fbtn' + (d === dir ? ' on' : '');
+      b.textContent = DIR_NAME[d];
+      b.onclick = () => { dir = d; pvFr = 0; renderDirs(); drawPx(); drawPreview(); };
+      dirBar.appendChild(b);
+    });
+  }
+  function renderFrames() {
+    frameBar.innerHTML = '';
+    E().frames[dir].forEach((_, i) => {
+      const b = document.createElement('button');
+      b.className = 'fbtn' + (i === fr ? ' on' : '');
+      b.textContent = '帧' + (i + 1);
+      b.onclick = () => { fr = i; renderFrames(); drawPx(); drawPreview(); };
+      frameBar.appendChild(b);
+    });
+    const dup = document.createElement('button'); dup.className = 'fbtn'; dup.textContent = '复制当前帧到下一帧';
+    dup.onclick = () => { const g = E().frames[dir]; g[(fr + 1) % g.length] = g[fr].map((r) => r.slice()); fr = (fr + 1) % g.length; afterEdit(); };
+    frameBar.appendChild(dup);
+  }
+  function drawPx() {
+    const e = E();
+    const w = e.sw, h = e.sh;
+    if (pc.width !== w * PX) pc.width = w * PX;
+    if (pc.height !== h * PX) pc.height = h * PX;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      pctx.fillStyle = (x + y) % 2 ? '#1a1c2c' : '#22253a';
+      pctx.fillRect(x * PX, y * PX, PX, PX);
+    }
+    const g = e.frames[dir][fr] || e.frames[dir][0];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const ch = g[y][x];
+      if (ch === '.' || !PAL[ch]) continue;
+      pctx.fillStyle = PAL[ch];
+      pctx.fillRect(x * PX + 1, y * PX + 1, PX - 2, PX - 2);
+    }
+    pctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    pctx.lineWidth = 1;
+    for (let x = 0; x <= w; x++) { pctx.beginPath(); pctx.moveTo(x * PX + 0.5, 0); pctx.lineTo(x * PX + 0.5, h * PX); pctx.stroke(); }
+    for (let y = 0; y <= h; y++) { pctx.beginPath(); pctx.moveTo(0, y * PX + 0.5); pctx.lineTo(w * PX, y * PX + 0.5); pctx.stroke(); }
+  }
+  function drawPreview() {
+    const e = E();
+    vctx.imageSmoothingEnabled = false;
+    vctx.fillStyle = '#1d2133';
+    vctx.fillRect(0, 0, pv.width, pv.height);
+    vctx.fillStyle = 'rgba(0,0,0,0.35)';
+    vctx.fillRect(pv.width / 2 - 14, pv.height / 2 + e.sh * 2 + 2, 28, 4);
+    const g = e.frames[dir][pvFr % 3];
+    const sc = 4;
+    const ox = Math.round(pv.width / 2 - (e.sw * sc) / 2), oy = Math.round(pv.height / 2 - (e.sh * sc) / 2);
+    for (let y = 0; y < e.sh; y++) for (let x = 0; x < e.sw; x++) {
+      const ch = g[y][x];
+      if (ch === '.' || !PAL[ch]) continue;
+      vctx.fillStyle = PAL[ch];
+      vctx.fillRect(ox + x * sc, oy + y * sc, sc, sc);
+    }
+  }
+  // 立绘（48×60，每格 10px）与 2 倍预览
+  function drawPortrait() {
+    const g = E().portrait;
+    if (ppc.width !== PW * PPX) { ppc.width = PW * PPX; ppc.height = PH * PPX; }
+    for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
+      ppctx.fillStyle = (x + y) % 2 ? '#1a1c2c' : '#22253a';
+      ppctx.fillRect(x * PPX, y * PPX, PPX, PPX);
+    }
+    for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
+      const ch = g[y][x];
+      if (ch === '.' || !PAL[ch]) continue;
+      ppctx.fillStyle = PAL[ch];
+      ppctx.fillRect(x * PPX + 1, y * PPX + 1, PPX - 2, PPX - 2);
+    }
+    ppctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ppctx.lineWidth = 1;
+    for (let x = 0; x <= PW; x++) { ppctx.beginPath(); ppctx.moveTo(x * PPX + 0.5, 0); ppctx.lineTo(x * PPX + 0.5, PH * PPX); ppctx.stroke(); }
+    for (let y = 0; y <= PH; y++) { ppctx.beginPath(); ppctx.moveTo(0, y * PPX + 0.5); ppctx.lineTo(PW * PPX, y * PPX + 0.5); ppctx.stroke(); }
+    ppvctx.imageSmoothingEnabled = false;
+    ppvctx.fillStyle = '#1d2133';
+    ppvctx.fillRect(0, 0, ppv.width, ppv.height);
+    for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
+      const ch = g[y][x];
+      if (ch === '.' || !PAL[ch]) continue;
+      ppvctx.fillStyle = PAL[ch];
+      ppvctx.fillRect(x * 2, y * 2, 2, 2);
+    }
+  }
+  let down = false, downErase = false, ppDown = false, ppErase = false;
+  function cellOf(ev) {
+    const r = pc.getBoundingClientRect();
+    const e = E();
+    return [Math.floor((ev.clientX - r.left) / r.width * e.sw), Math.floor((ev.clientY - r.top) / r.height * e.sh)];
+  }
+  function paintAt(ev, erase) {
+    const e = E();
+    const [x, y] = cellOf(ev);
+    if (x < 0 || y < 0 || x >= e.sw || y >= e.sh) return;
+    const ch = erase ? '.' : brush;
+    const g = e.frames[dir][fr];
+    if (g[y][x] === ch) return;
+    g[y][x] = ch;
+    drawPx(); drawPreview(); refreshOut();
+  }
+  pc.addEventListener('mousedown', (ev) => { ev.preventDefault(); down = true; downErase = ev.button === 2; paintAt(ev, downErase); });
+  pc.addEventListener('mousemove', (ev) => {
+    const e = E();
+    const [x, y] = cellOf(ev);
+    if (x >= 0 && y >= 0 && x < e.sw && y < e.sh) pinfo.textContent = '方向 ' + DIR_NAME[dir] + ' 帧' + (fr + 1) + '   坐标 ' + x + ', ' + y + '   像素：' + e.frames[dir][fr][y][x];
+    else pinfo.textContent = '';
+    if (down) paintAt(ev, downErase || (ev.buttons & 2) === 2);
+  });
+  window.addEventListener('mouseup', () => { down = false; ppDown = false; });
+  pc.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  function ppCell(ev) {
+    const r = ppc.getBoundingClientRect();
+    return [Math.floor((ev.clientX - r.left) / r.width * PW), Math.floor((ev.clientY - r.top) / r.height * PH)];
+  }
+  function ppPaint(ev, erase) {
+    const [x, y] = ppCell(ev);
+    if (x < 0 || y < 0 || x >= PW || y >= PH) return;
+    const ch = erase ? '.' : brush;
+    const g = E().portrait;
+    if (g[y][x] === ch) return;
+    g[y][x] = ch;
+    drawPortrait(); refreshOut();
+  }
+  ppc.addEventListener('mousedown', (ev) => { ev.preventDefault(); ppDown = true; ppErase = ev.button === 2; ppPaint(ev, ppErase); });
+  ppc.addEventListener('mousemove', (ev) => {
+    const [x, y] = ppCell(ev);
+    if (x >= 0 && y >= 0 && x < PW && y < PH) ppinfo.textContent = '立绘 坐标 ' + x + ', ' + y + '   像素：' + E().portrait[y][x];
+    else ppinfo.textContent = '';
+    if (ppDown) ppPaint(ev, ppErase || (ev.buttons & 2) === 2);
+  });
+  ppc.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  function setTab(mode) {
+    tab = mode === 'portrait' ? 'portrait' : 'sprite';
+    $('tabSprite').classList.toggle('on', tab === 'sprite');
+    $('tabPortrait').classList.toggle('on', tab === 'portrait');
+    $('spritePane').style.display = tab === 'sprite' ? '' : 'none';
+    $('portraitPane').style.display = tab === 'portrait' ? '' : 'none';
+    leftEl.classList.toggle('wide', tab === 'portrait');
+    if (tab === 'portrait') drawPortrait(); else { drawPx(); drawPreview(); }
+  }
+  $('tabSprite').onclick = () => setTab('sprite');
+  $('tabPortrait').onclick = () => setTab('portrait');
+  $('ppClear').onclick = () => {
+    if (!confirm('把这张立绘清空（变透明）？')) return;
+    E().portrait = normPortrait(null);
+    drawPortrait(); refreshOut();
+  };
+
+  // ---------- 右侧：逻辑与参数 ----------
+  const f = {
+    name: $('e-name'), sub: $('e-sub'), id: $('e-id'), tmpl: $('e-tmpl'),
+    maxhp: $('p-maxhp'), atk: $('p-atk'), speed: $('p-speed'), dashtime: $('p-dashtime'),
+    sw: $('e-sw'), sh: $('e-sh')
+  };
+  const tmdesc = $('tmdesc');
+  function loadForm() {
+    const e = E();
+    f.name.value = e.name; f.sub.value = e.sub; f.id.value = e.id; f.tmpl.value = e.tmpl;
+    f.maxhp.value = e.params.maxHp; f.atk.value = e.params.atk; f.speed.value = e.params.speed; f.dashtime.value = e.params.dashTime;
+    f.sw.value = e.sw; f.sh.value = e.sh;
+    tmdesc.textContent = TM_DESC[e.tmpl] || '';
+  }
+  function bindForm() {
+    f.name.oninput = () => { E().name = f.name.value; renderHeroList(); refreshOut(); };
+    f.sub.oninput = () => { E().sub = f.sub.value; refreshOut(); };
+    f.id.oninput = () => { E().id = f.id.value; renderHeroList(); refreshOut(); };
+    f.tmpl.onchange = () => { E().tmpl = f.tmpl.value === 'ronin' ? 'ronin' : 'princess'; tmdesc.textContent = TM_DESC[E().tmpl] || ''; renderHeroList(); refreshOut(); };
+    const num = (el, key, min) => { el.oninput = () => { const v = +el.value; if (isFinite(v)) { E().params[key] = Math.max(min, v); refreshOut(); } }; };
+    num(f.maxhp, 'maxHp', 1); num(f.atk, 'atk', 0); num(f.speed, 'speed', 10); num(f.dashtime, 'dashTime', 0.05);
+    $('applySize').onclick = () => {
+      const e = E();
+      const nw = clampSize(+f.sw.value), nh = clampSize(+f.sh.value);
+      if (nw === e.sw && nh === e.sh) return;
+      for (const d of DIRS) {
+        e.frames[d] = e.frames[d].map((g) => {
+          const ng = [];
+          for (let y = 0; y < nh; y++) { const row = []; for (let x = 0; x < nw; x++) row.push((y < e.sh && x < e.sw && g[y] && g[y][x]) ? g[y][x] : '.'); ng.push(row); }
+          return ng;
+        });
+      }
+      e.sw = nw; e.sh = nh;
+      afterEdit();
+    };
+  }
+  function afterEdit() { renderFrames(); drawPx(); drawPreview(); drawPortrait(); refreshOut(); }
+
+  heroSel.onchange = () => { cur = +heroSel.value; fr = 0; pvFr = 0; loadForm(); renderFrames(); drawPx(); drawPreview(); drawPortrait(); refreshOut(); };
+  $('newhero').onclick = () => {
+    let n = 1;
+    const ids = items.map((e) => e.id);
+    while (ids.indexOf('hero' + n) >= 0) n++;
+    const tmpl = $('e-tmpl').value === 'ronin' ? 'ronin' : 'princess';
+    const e = toEdit({
+      id: 'hero' + n, name: 'HERO' + n, sub: 'NEW HERO', tmpl: tmpl, sw: 12, sh: 13,
+      params: tmpl === 'ronin' ? { maxHp: 5, atk: 5, speed: 94, dashTime: 0.2 } : { maxHp: 3, atk: 0, speed: 94, dashTime: 0.2 },
+      frames: {}
+    });
+    items.push(e);
+    cur = items.length - 1; fr = 0; dir = 'down';
+    renderHeroList(); renderDirs(); loadForm(); afterEdit();
+  };
+  $('delhero').onclick = () => {
+    if (items.length <= 1) { alert('至少保留一个主角'); return; }
+    if (!confirm('删除主角「' + (E().name || E().id) + '」？')) return;
+    items.splice(cur, 1);
+    cur = Math.max(0, cur - 1); fr = 0;
+    renderHeroList(); loadForm(); afterEdit();
+  };
+
+  // ---------- 导出文本 ----------
+  function build() {
+    const out = [];
+    out.push('// 主角数据（可用 heroEditor.html 可视化编辑后保存覆盖本文件）');
+    out.push('// window.HEROES：主角数组（顺序即选角顺序，存档里的 hero 下标对应这里）');
+    out.push('//   id     唯一标识；name 选角界面大标题（英文大写）；sub 副标题');
+    out.push("//   tmpl   行为模板：'princess' 公主（长枪、装备与冲刺试炼）/ 'ronin' 浪人（翻滚剑、自带鞋/披风/项链加成与潜行、手里剑）");
+    out.push('//   sw, sh 单帧精灵画布尺寸（宽 × 高，像素格）');
+    out.push('//   params maxHp 血量上限 / atk 攻击力 / speed 移动速度(px/s) / dashTime 冲刺时长(秒)');
+    out.push('//   portrait 立绘字符网格 48×60（对话框 / 暂停界面 / 序幕里的大头像；公主用 portraitPrincess、浪人用 portraitRonin）');
+    out.push("//   frames 四个朝向 down/up/left/right，每个 3 帧字符网格（字符对应 gfx.js 调色板，'.' 透明）");
+    out.push('(window.HEROES = window.HEROES || []);');
+    out.push('window.HEROES.length = 0;');
+    for (const e of items) {
+      const d = fromEdit(e);
+      out.push('window.HEROES.push({');
+      out.push('  id: ' + JSON.stringify(d.id) + ',');
+      out.push('  name: ' + JSON.stringify(d.name) + ',');
+      out.push('  sub: ' + JSON.stringify(d.sub) + ',');
+      out.push('  tmpl: ' + JSON.stringify(d.tmpl) + ',');
+      out.push('  sw: ' + d.sw + ', sh: ' + d.sh + ',');
+      out.push('  params: ' + JSON.stringify(d.params) + ',');
+      out.push('  portrait: [');
+      d.portrait.forEach((r, ri) => out.push("    '" + r + "'" + (ri < d.portrait.length - 1 ? ',' : '')));
+      out.push('  ],');
+      out.push('  frames: {');
+      DIRS.forEach((dir2, di) => {
+        out.push('    ' + dir2 + ': [');
+        d.frames[dir2].forEach((rows, fi) => {
+          out.push('      [');
+          rows.forEach((r, ri) => out.push("        '" + r + "'" + (ri < rows.length - 1 ? ',' : '')));
+          out.push('      ]' + (fi < d.frames[dir2].length - 1 ? ',' : ''));
+        });
+        out.push('    ]' + (di < DIRS.length - 1 ? ',' : ''));
+      });
+      out.push('  }');
+      out.push('});');
+    }
+    out.push('');
+    return out.join('\n');
+  }
+  const out = $('out');
+  function refreshOut() { out.value = build(); }
+
+  // ---------- 保存到项目文件夹 ----------
+  const stat = $('stat');
+  let projectDir = null;
+  function setStat(t) { stat.textContent = t; }
+  function idbOpen() {
+    return new Promise((res, rej) => {
+      if (!window.indexedDB) { rej(new Error('no indexedDB')); return; }
+      const rq = indexedDB.open('prindash-hero-editor', 1);
+      rq.onupgradeneeded = () => { if (!rq.result.objectStoreNames.contains('files')) rq.result.createObjectStore('files'); };
+      rq.onsuccess = () => res(rq.result);
+      rq.onerror = () => rej(rq.error);
+    });
+  }
+  async function handleLoad(id) {
+    try {
+      const db = await idbOpen();
+      return await new Promise((res) => {
+        const rq = db.transaction('files', 'readonly').objectStore('files').get(id);
+        rq.onsuccess = () => res(rq.result || null);
+        rq.onerror = () => res(null);
+      });
+    } catch (e) { return null; }
+  }
+  async function handleStore(id, h) {
+    try {
+      const db = await idbOpen();
+      await new Promise((res) => {
+        const rq = db.transaction('files', 'readwrite').objectStore('files').put(h, id);
+        rq.onsuccess = () => res();
+        rq.onerror = () => res();
+      });
+    } catch (e) { /* 记不住文件夹句柄就下次再选一次 */ }
+  }
+  async function getDirHandle() {
+    let d = projectDir || await handleLoad('__dir__');
+    if (d) {
+      let perm = await d.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') perm = await d.requestPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') d = null;
+    }
+    if (!d) {
+      setStat('请选择项目文件夹（包含 main.html、js 的那层）…');
+      d = await window.showDirectoryPicker({ mode: 'readwrite', id: 'prindash-project' });
+      await handleStore('__dir__', d);
+    }
+    projectDir = d;
+    return d;
+  }
+  async function writeFileTo(d, name, text) {
+    const fh = await d.getFileHandle(name, { create: true });
+    const w = await fh.createWritable();
+    await w.write(text);
+    await w.close();
+  }
+  // 确保 main.html 里有 js/heroes.js 的 script 标签（没有就插在 monsters.js / world.js 之前）
+  async function ensureScript(d) {
+    try {
+      const fh = await d.getFileHandle('main.html');
+      const html = await (await fh.getFile()).text();
+      if (html.indexOf('js/heroes.js') >= 0) return 'exists';
+      const tag = '<script src="js/heroes.js"></' + 'script>';
+      const anchors = ['<script src="js/monsters.js"></' + 'script>', '<script src="js/world.js"></' + 'script>'];
+      let pos = -1;
+      for (const a of anchors) { pos = html.indexOf(a); if (pos >= 0) break; }
+      const outHtml = pos >= 0 ? html.slice(0, pos) + tag + '\n' + html.slice(pos) : html.replace('</body>', tag + '\n</body>');
+      if (outHtml === html) return 'skip';
+      const w = await fh.createWritable();
+      await w.write(outHtml);
+      await w.close();
+      return 'added';
+    } catch (e) { return 'skip'; }
+  }
+  $('save').onclick = async () => {
+    refreshOut();
+    const text = build();
+    if (typeof window.showDirectoryPicker !== 'function') {
+      const blob = new Blob([text], { type: 'text/javascript' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'heroes.js';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      setStat('当前浏览器不支持直接写入文件，已改为下载 heroes.js（请手动放到 js/ 下覆盖）');
+      return;
+    }
+    setStat('保存中…');
+    try {
+      const d = await getDirHandle();
+      const jsDir = await d.getDirectoryHandle('js', { create: true });
+      await writeFileTo(jsDir, 'heroes.js', text);
+      const r = await ensureScript(d);
+      const note = r === 'added' ? '，并在 main.html 里补上了 <script> 标签' : (r === 'exists' ? '' : '；没找到 main.html，未检查 script 标签（请确认选的是项目根文件夹）');
+      setStat('已保存并覆盖：js/heroes.js' + note + '（' + new Date().toLocaleTimeString() + '）');
+    } catch (e) {
+      if (e && (e.name === 'AbortError' || e.name === 'NotAllowedError')) { setStat('已取消保存'); return; }
+      setStat('保存失败：' + (e && e.message ? e.message : e));
+    }
+  };
+  $('copy').onclick = async () => {
+    refreshOut();
+    try {
+      await navigator.clipboard.writeText(out.value);
+      setStat('已复制，粘贴覆盖 js/heroes.js 即可');
+    } catch (e) {
+      out.select(); document.execCommand('copy');
+      setStat('已复制（请粘贴覆盖 js/heroes.js）');
+    }
+  };
+
+  // ---------- 初始化 ----------
+  bindForm();
+  renderHeroList();
+  renderPalette();
+  renderDirs();
+  if (items.length) { loadForm(); renderFrames(); drawPx(); drawPreview(); drawPortrait(); refreshOut(); }
+  setInterval(() => {
+    if (!items.length) return;
+    pvFr++;
+    drawPreview();
+  }, 140);
+})();
+</script>
+</body>
+</html>

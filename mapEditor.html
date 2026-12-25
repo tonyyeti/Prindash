@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>DASH BLADE 地图编辑器</title>
+<style>
+  body { margin: 0; padding: 16px; background: #14151f; color: #c0cbdc; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; display: flex; gap: 18px; align-items: flex-start; }
+  canvas { display: block; border: 2px solid #2a2f45; cursor: crosshair; image-rendering: pixelated; }
+  #side { width: 300px; flex: none; font-size: 13px; position: sticky; left: 0; top: 0; max-height: calc(100vh - 32px); overflow-y: auto; box-sizing: border-box; padding-right: 2px; z-index: 2; }
+  h1 { font-size: 16px; margin: 0 0 8px; color: #ffcd75; }
+  select, input[type=text], input[type=number] { width: 100%; box-sizing: border-box; background: #1d2133; border: 1px solid #333c57; color: #c0cbdc; padding: 4px 6px; font-size: 12px; margin-bottom: 6px; }
+  .lab { color: #8b9bb4; font-size: 12px; margin: 4px 0 2px; }
+  #pos { color: #8b9bb4; font-size: 12px; margin: 6px 0; height: 16px; }
+  .tools { margin-bottom: 10px; }
+  .tgroup { margin-bottom: 7px; }
+  .tlab { color: #8b9bb4; font-size: 12px; margin-bottom: 3px; }
+  .trow { display: flex; flex-wrap: wrap; gap: 5px; }
+  .tool { padding: 4px 8px; border: 1px solid #333c57; background: #1d2133; color: #c0cbdc; cursor: pointer; font-size: 12px; border-radius: 3px; }
+  .tool.on { border-color: #ffcd75; background: #3b2f1d; color: #ffcd75; }
+  .row { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .row span { width: 18px; color: #8b9bb4; }
+  .row input { flex: 1; margin: 0; }
+  .row2 { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .row2 select { flex: 1; margin: 0; }
+  .act { width: 100%; margin-top: 8px; padding: 8px; background: #3b5dc9; border: 0; color: #fff; cursor: pointer; border-radius: 3px; font-size: 13px; }
+  .act.alt { background: #257179; }
+  .act.sm { width: auto; margin: 0; padding: 5px 10px; font-size: 12px; white-space: nowrap; flex: none; }
+  #links .prow { display: flex; gap: 4px; align-items: center; margin-bottom: 4px; }
+  #links .prow span { width: 100px; flex: none; color: #8b9bb4; font-size: 10px; }
+  #links .prow select { flex: 1; min-width: 0; margin: 0; font-size: 11px; padding: 2px 3px; }
+  #camps .row select { flex: 1; min-width: 0; margin: 0; padding: 2px 3px; font-size: 11px; }
+  #camps .row { margin-bottom: 3px; }
+  #out { width: 100%; height: 110px; margin-top: 8px; background: #0e0f1a; color: #8b9bb4; border: 1px solid #333c57; font: 11px monospace; box-sizing: border-box; }
+  .tip { color: #6f7f9a; font-size: 12px; margin-top: 8px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div id="side">
+  <h1>DASH BLADE 地图编辑器</h1>
+  <div class="lab" id="maplab">地图</div>
+  <select id="ch"></select>
+  <div class="lab">新建地图（选择模板）</div>
+  <div class="row2">
+    <select id="tpl">
+      <option value="plains">平原</option>
+      <option value="forest">森林</option>
+      <option value="cave">洞穴</option>
+    </select>
+    <button class="act sm" id="newmap">新建</button>
+  </div>
+  <div class="lab">地图大小（宽 × 高，格）</div>
+  <div class="row2">
+    <input type="number" id="mw" min="16" max="120" step="1">
+    <input type="number" id="mh" min="12" max="80" step="1">
+    <button class="act sm" id="resize">应用</button>
+  </div>
+  <div class="lab">名称</div>
+  <input type="text" id="nm">
+  <div class="lab">进入时的提示文字（可中文，显示在画布上方）</div>
+  <input type="text" id="tg">
+  <div id="pos"></div>
+  <div class="tools" id="tools"></div>
+  <div>营地编成（1-5 号营地，每行最多 4 只，下拉选择怪物；怪物列表来自 js/monsters.js，可在 monsterEditor.html 里增改）</div>
+  <div id="camps"></div>
+  <div id="campextra" class="tip" style="display:none;margin-top:2px"></div>
+  <div class="lab">宝箱内容（按地图上 c 出现的顺序，从左到右、从上到下；逗号分隔：装备 id 或道具 id，如 h_pearl、monster_essence）</div>
+  <input type="text" id="chestitems" placeholder="例如：h_pearl">
+  <div id="chestinfo" class="tip" style="margin-top:2px;color:#8fd8ff"></div>
+  <div class="lab">路口连接（每个路口 = 连成一片的 E；多格路口整体选一个同长度的路口）</div>
+  <div id="links"></div>
+  <button class="act" id="dl">保存地图</button>
+  <button class="act alt" id="cp">复制地图文本</button>
+  <div id="savestat" class="tip" style="margin-top:4px;min-height:16px;color:#8fd8ff"></div>
+  <textarea id="out" readonly></textarea>
+  <div class="tip">「地图大小」可改宽高（保留左上角内容，新增处为草地，外圈自动补边界；缩小会裁掉右/下部分并提示）。左键绘制，右键擦回草地；外圈边界不可改，也不显示地形（游戏里是黑色）：用巨岩（R）和树（t）挡路。<b>H</b> 是小屋：点击的那一格是屋子底边中间的门口格，房子实际占左中右 3 格、再往上 2 格共 3×3 格，整块不可通过。<b>E</b> 是路口：编辑器里显示方向箭头（游戏里只显示土路），可在「路口连接」里指定通往哪张地图的哪个路口；画布四周虚化的就是路口通往的相邻地图，鼠标移上去可看相邻地图的坐标。<b>c</b> 是宝箱：主角接触即打开，按「宝箱内容」里的顺序（从左到右、从上到下）给出对应的装备（js/items.js 的 id，如 h_pearl）或道具（js/props.js 的 id，如 monster_essence）。新建的地图只在编辑器内存里：首次点<b>保存地图</b>会让你选一次项目文件夹（含 main.html、mapEditor.html、js 的那层），之后保存会直接覆盖（或新建）js/mapN.js，并自动在 mapEditor.html、main.html 里补上 &lt;script src="js/mapN.js"&gt;&lt;/script&gt;（已有则跳过）；刷新两页即可看到新地图。不支持的浏览器会退回下载。</div>
+</div>
+<canvas id="cv"></canvas>
+<script src="js/map1.1.js"></script>
+<script src="js/map1.2.js"></script>
+<script src="js/map1.3.js"></script>
+<script src="js/map1.4.js"></script>
+<script src="js/map0.1.js"></script>
+<script src="js/map0.2.js"></script>
+<script src="js/map100.1.js"></script>
+<script src="js/monsters.js"></script>
+<script>
+(function () {
+  const S = 12;                       // 每格像素
+  const MAPS = window.MAPS || [];
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const COL = { '.': '#2f5d4a', '#': '#6b7f9e', '~': '#27407e', '^': '#446b3f', 'b': '#d9c18c', 't': '#1d3b32', 'R': '#566c86', 'E': '#7d6a4c', 'D': '#8a5a3c', 'w': '#d9c18c' };
+  const MONSTERS = window.MONSTERS || [];
+  let cur = 0, W = 0, H = 0, grid = [], links = [];
+  let padL = 0, padT = 0, CW = 0, CH = 0, ghosts = [];
+  let tool = '.';
+
+  // ---------- 工具栏：按类别分组 ----------
+  const toolsEl = document.getElementById('tools');
+  const CAMP_COUNT = 5;
+  const TOOL_GROUPS = [
+    ['地形', [['.', '草地'], ['#', '岩石'], ['R', '巨岩'], ['~', '水（河/海）'], ['b', '沙滩'], ['t', '树'], ['^', '高台'], ['W', '破船'], ['H', '小屋'], ['D', '木码头'], ['C', '城堡（底边中格，占 19×9）']]],
+    ['路口', [['E', '路口']]],
+    ['NPC', [['M', '商人'], ['F', '铁匠']]],
+    ['特殊交互物品', [['a', '铁砧'], ['i', '铁块'], ['T', '试炼石碑'], ['B', '篝火'], ['S', '出生点'], ['w', '断枪（破损的铁枪）'], ['c', '宝箱（内容在下方「宝箱内容」里填）']]],
+    ['怪物营地', Array.from({ length: CAMP_COUNT }, (_, i) => [String(i + 1), '营地' + (i + 1)])]
+  ];
+  TOOL_GROUPS.forEach(([label, list]) => {
+    const grp = document.createElement('div');
+    grp.className = 'tgroup';
+    const lab = document.createElement('div');
+    lab.className = 'tlab';
+    lab.textContent = label;
+    grp.appendChild(lab);
+    const row = document.createElement('div');
+    row.className = 'trow';
+    list.forEach(([ch, name]) => {
+      const b = document.createElement('button');
+      b.className = 'tool' + (ch === tool ? ' on' : '');
+      b.textContent = ch + ' ' + name;
+      b.onclick = () => { tool = ch; [...toolsEl.querySelectorAll('.tool')].forEach((c) => c.classList.toggle('on', c === b)); };
+      row.appendChild(b);
+    });
+    grp.appendChild(row);
+    toolsEl.appendChild(grp);
+  });
+
+  // ---------- 营地编成：每行最多 4 个下拉框（怪物来自 js/monsters.js 的 window.MONSTERS） ----------
+  const CAMP_SLOTS = 4;
+  const campsEl = document.getElementById('camps');
+  function fillMonsterSelect(sel, val) {
+    sel.innerHTML = '<option value="">（空）</option>';
+    MONSTERS.forEach((m) => {
+      const o = document.createElement('option');
+      o.value = m.id;
+      o.textContent = m.name + '（' + m.id + '）';
+      sel.appendChild(o);
+    });
+    if (val && !MONSTERS.some((m) => m.id === val)) {
+      const o = document.createElement('option');
+      o.value = val;
+      o.textContent = val + '（未知）';
+      sel.appendChild(o);
+    }
+    sel.value = val || '';
+  }
+  for (let i = 0; i < CAMP_COUNT; i++) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const lab = document.createElement('span');
+    lab.textContent = (i + 1) + ':';
+    row.appendChild(lab);
+    for (let j = 0; j < CAMP_SLOTS; j++) {
+      const sel = document.createElement('select');
+      sel.className = 'campsel';
+      sel.dataset.camp = i;
+      fillMonsterSelect(sel, '');
+      sel.onchange = () => refreshOut();
+      row.appendChild(sel);
+    }
+    campsEl.appendChild(row);
+  }
+  // 旧地图里 6-9 号营地的编成不丢：原样保留在导出 campTypes 的第 5 项之后（编辑器里只编辑 1-5 号）
+  let extraCampTypes = [];
+  // 1-5 号营地的编成（去掉空格，整行为空时退回 ['slime']）
+  function campTypesOf() {
+    const out = [];
+    for (let i = 0; i < CAMP_COUNT; i++) {
+      const arr = [...campsEl.querySelectorAll('select[data-camp="' + i + '"]')].map((s) => s.value).filter(Boolean);
+      out.push(arr.length ? arr : ['slime']);
+    }
+    for (const arr of extraCampTypes) out.push(arr.length ? arr.slice() : ['slime']);
+    return out;
+  }
+  const campextraEl = document.getElementById('campextra');
+  // 宝箱内容：字符串（逗号 / 空格分隔的装备 id 或道具 id），第 N 项对应地图上第 N 个 c（从左到右、从上到下）
+  const chestItemsEl = document.getElementById('chestitems');
+  const chestInfoEl = document.getElementById('chestinfo');
+  function chestItemsOf() { return chestItemsEl.value.split(/[,，\s]+/).map((s) => s.trim()).filter(Boolean); }
+  function syncChestHint() {
+    let n = 0;
+    for (const r of grid) for (const ch of r) if (ch === 'c') n++;
+    const items = chestItemsOf();
+    if (!n && !items.length) { chestInfoEl.textContent = ''; return; }
+    const miss = Math.max(0, n - items.length), extra = Math.max(0, items.length - n);
+    chestInfoEl.textContent = '地图上共有 ' + n + ' 个宝箱（c），已填写 ' + items.length + ' 项内容' +
+      (miss ? '；还有 ' + miss + ' 个宝箱没填内容（打开时会提示“宝箱是空的……”）' : '') +
+      (extra ? '；有 ' + extra + ' 项多余内容不会被用到' : '');
+  }
+  chestItemsEl.oninput = () => refreshOut();
+  function syncCampExtraHint() {
+    const used = new Set();
+    for (const r of grid) for (const ch of r) if (ch === '0' || (ch >= '6' && ch <= '9')) used.add(ch === '0' ? '0(10)' : ch);
+    if (used.size) {
+      campextraEl.style.display = '';
+      campextraEl.textContent = '本图还在使用 1-5 号以外的营地：' + [...used].sort().join('、') + '（0 = 第 10 号营地）：原有编成保留不变（上方只编辑 1-5 号），新放置请用 1-5 号。';
+    } else {
+      campextraEl.style.display = 'none';
+    }
+  }
+
+  // ---------- 地图选择 / 名称 ----------
+  const chSel = document.getElementById('ch');
+  function addChapterOption(m, i) {
+    const o = document.createElement('option');
+    o.value = i;
+    o.textContent = (m.id ? m.id + '  ' : (i + 1) + '. ') + (m.name || ('地图 ' + (i + 1)));
+    chSel.appendChild(o);
+  }
+  MAPS.forEach((m, i) => addChapterOption(m, i));
+  document.getElementById('maplab').textContent = '地图（已加载 ' + MAPS.map((m) => m.id || '?').join(' / ') + '，来自 mapEditor.html 里的 <script> 标签）';
+  const nmEl = document.getElementById('nm'), tgEl = document.getElementById('tg');
+  nmEl.oninput = () => { refreshOut(); syncMapMeta(); };
+  tgEl.oninput = () => { refreshOut(); syncMapMeta(); };
+  chSel.onchange = () => loadChapter(+chSel.value);
+
+  // ---------- 工具函数 ----------
+  function gridOf(m) {
+    const w = m.width || 68, h = m.height || 40, g = [];
+    for (let y = 0; y < h; y++) g.push(((m.grid[y] || '') + '.'.repeat(w)).slice(0, w).split(''));
+    return g;
+  }
+  // 路口分组：上下左右连成一片的 E 格算同一个路口；组按行优先（最扫到的第一格）排序，组内按「先 x 后 y」排序
+  function portalGroups(g, w, h) {
+    const groups = [];
+    const seen = new Set();
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const k0 = x + ',' + y;
+      if (g[y][x] !== 'E' || seen.has(k0)) continue;
+      const q = [[x, y]];
+      seen.add(k0);
+      const cells = [];
+      while (q.length) {
+        const c = q.shift();
+        cells.push(c);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = c[0] + dx, ny = c[1] + dy, key = nx + ',' + ny;
+          if (nx >= 0 && ny >= 0 && nx < w && ny < h && g[ny][nx] === 'E' && !seen.has(key)) { seen.add(key); q.push([nx, ny]); }
+        }
+      }
+      cells.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      groups.push({ cells: cells, dir: portalDir(cells[0][0], cells[0][1], w, h) });
+    }
+    return groups;
+  }
+  function portalSig() {
+    return portalGroups(grid, W, H).map((g) => g.cells.length + '@' + g.cells[0][0] + ',' + g.cells[0][1]).join('|');
+  }
+  // 指定地图的所有路口（用于连接下拉框；只列与源路口同长度的）；当前正在编辑的地图用画布上的实时 grid
+  function targetGroupsOf(mi) {
+    if (mi === cur) {
+      const w = grid[0].length, h = grid.length;
+      return portalGroups(grid, w, h).map((grp) => ({ cells: grp.cells, dir: portalDir(grp.cells[0][0], grp.cells[0][1], w, h) }));
+    }
+    const tm = MAPS[mi];
+    if (!tm) return [];
+    const tg = gridOf(tm);
+    const w2 = tg[0].length, h2 = tg.length;
+    return portalGroups(tg, w2, h2).map((grp) => ({ cells: grp.cells, dir: portalDir(grp.cells[0][0], grp.cells[0][1], w2, h2) }));
+  }
+  function sameLenTargets(mi, len) {
+    return targetGroupsOf(mi).map((t, k) => ({ t: t, k: k })).filter((o) => o.t.cells.length === len);
+  }
+  function portalDir(x, y, w, h) {
+    if (x <= 1) return 'left';
+    if (x >= w - 2) return 'right';
+    if (y <= 1) return 'top';
+    if (y >= h - 2) return 'bottom';
+    return null;
+  }
+  // 底土地形：岩石 / 巨岩 / 树 脚下是哪种地形（'.' / '~' / 'b' / '^'），按周围 8 格传递推断，和游戏里一致
+  function computeGround(g, w, h) {
+    const base = Array.from({ length: h }, () => Array(w).fill(null));
+    const blocker = (ch) => ch === '#' || ch === 'R' || ch === 't';
+    const PRIO = { b: 4, '^': 3, '.': 2, '~': 1 };
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const ch = g[y][x];
+      if (blocker(ch)) continue;
+      base[y][x] = '.~b^'.includes(ch) ? ch : '.';
+    }
+    for (let pass = 0; pass < 20; pass++) {
+      let changed = false;
+      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+        if (base[y][x] !== null) continue;
+        const sc = {};
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const v = base[y + dy][x + dx];
+          if (v) sc[v] = (sc[v] || 0) + ((dx && dy) ? 1 : 2);
+        }
+        let best = null, bs = 0;
+        for (const k in sc) if (sc[k] > bs || (sc[k] === bs && PRIO[k] > PRIO[best])) { bs = sc[k]; best = k; }
+        if (best) { base[y][x] = best; changed = true; }
+      }
+      if (!changed) break;
+    }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (base[y][x] === null) base[y][x] = '.';
+    return base;
+  }
+  const ARROW = ['...#...', '...##..', '#######', '#######', '...##..', '...#...'];
+  function drawCell(g, w, h, x, y, ox, oy, base) {
+    const px = (ox + x) * S, py = (oy + y) * S;
+    // 外圈边界格：不绘制地形，直接涂黑（与游戏里一致）
+    if (x === 0 || y === 0 || x === w - 1 || y === h - 1) {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(px, py, S, S);
+      return;
+    }
+    const ch = g[y][x];
+    const baseCh = (base && base[y][x]) || '.';
+    // 先铺底土地形（岩石/巨岩/树 底下露出所在地形的颜色）
+    ctx.fillStyle = COL[baseCh] || '#2f5d4a';
+    ctx.fillRect(px, py, S, S);
+    if (baseCh === '~') {
+      ctx.fillStyle = '#3d63b8';
+      ctx.fillRect(px + 2, py + 4, 5, 1);
+      ctx.fillRect(px + 6, py + 8, 4, 1);
+    } else if (baseCh === 'b') {
+      ctx.fillStyle = '#c9ad76';
+      ctx.fillRect(px + 3, py + 8, 2, 1);
+      ctx.fillStyle = '#e8d6a6';
+      ctx.fillRect(px + 9, py + 3, 2, 1);
+    } else if (baseCh === '^') {
+      ctx.fillStyle = '#3b5c37';
+      ctx.fillRect(px + 1, py + 1, S - 2, S - 2);
+      ctx.fillStyle = '#446b3f';
+      ctx.fillRect(px + 1, py + 1, S - 2, 2);
+    }
+    if (ch === '#') {
+      ctx.fillStyle = '#8b9bb4';
+      ctx.fillRect(px + 2, py + 2, S - 4, S - 5);
+    } else if (ch === 't') {
+      ctx.fillStyle = '#12291f';
+      ctx.beginPath(); ctx.arc(px + S / 2, py + S / 2, S / 2 - 0.5, 0, 6.3); ctx.fill();
+      ctx.fillStyle = '#2e6b4f';
+      ctx.beginPath(); ctx.arc(px + S / 2, py + S / 2, S / 2 - 2, 0, 6.3); ctx.fill();
+      ctx.fillStyle = '#3f8a5f';
+      ctx.beginPath(); ctx.arc(px + S / 2 - 1, py + S / 2 - 1, S / 4, 0, 6.3); ctx.fill();
+    } else if (ch === 'R') {
+      ctx.fillStyle = '#181425';
+      ctx.beginPath(); ctx.ellipse(px + S / 2, py + S / 2, S / 2 - 0.5, S / 2 + 1, 0, 0, 6.3); ctx.fill();
+      ctx.fillStyle = '#8b9bb4';
+      ctx.beginPath(); ctx.ellipse(px + S / 2, py + S / 2 - 0.5, S / 2 - 2.5, S / 2 - 1.5, 0, 0, 6.3); ctx.fill();
+      ctx.fillStyle = '#566c86';
+      ctx.beginPath(); ctx.ellipse(px + S / 2 + 1.5, py + S / 2 + 2, S / 2 - 4, S / 2 - 4, 0, 0, 6.3); ctx.fill();
+    } else if (ch === 'E') {
+      // 路口：土路 + 指向地图外侧的方向箭头（只在编辑器显示，游戏里只有土路）
+      const dir = portalDir(x, y, w, h) || '>';
+      ctx.fillStyle = '#6a5940';
+      ctx.fillRect(px + 2, py + 8, 4, 1); ctx.fillRect(px + 8, py + 3, 3, 1);
+      ctx.fillStyle = '#ffe08a';
+      for (let r = 0; r < 6; r++) {
+        for (let c = 0; c < 7; c++) {
+          if (ARROW[r][c] !== '#') continue;
+          let dr, dc;
+          if (dir === '>') { dr = r; dc = c; }
+          else if (dir === '<') { dr = r; dc = 6 - c; }
+          else if (dir === 'v') { dr = c; dc = 6 - r; }
+          else { dr = 6 - c; dc = r; }
+          ctx.fillRect(px + 2 + dc, py + 3 + dr, 1, 1);
+        }
+      }
+    } else if (ch === 'H') {
+      // 小屋：标记格是屋子底边中间那格（门），实际占 3×3；画个迷你小房子示意
+      ctx.fillStyle = '#b13e53';
+      ctx.beginPath(); ctx.moveTo(px + S / 2, py + 1); ctx.lineTo(px + S - 1, py + 6); ctx.lineTo(px + 1, py + 6); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#e0c896'; ctx.fillRect(px + 3, py + 6, S - 6, 5);
+      ctx.fillStyle = '#3a2418'; ctx.fillRect(px + 5, py + 8, 2, 3);
+    } else if (ch === 'D') {
+      // 木码头：横向木板 + 两侧边梁
+      ctx.fillStyle = '#8a5a3c'; ctx.fillRect(px, py, S, S);
+      ctx.fillStyle = '#5c3c28';
+      for (let r = 3; r < S; r += 4) ctx.fillRect(px, py + r, S, 1);
+      if (g[y][x - 1] !== 'D') { ctx.fillStyle = '#3a2418'; ctx.fillRect(px, py, 2, S); }
+      if (g[y][x + 1] !== 'D') { ctx.fillStyle = '#3a2418'; ctx.fillRect(px + S - 2, py, 2, S); }
+    } else if (ch === 'w') {
+      // 断枪：沙地上的斜枪
+      ctx.fillStyle = '#d9c18c'; ctx.fillRect(px, py, S, S);
+      ctx.strokeStyle = '#8a5a3c'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(px + 3, py + 11); ctx.lineTo(px + 7, py + 9); ctx.stroke();
+      ctx.strokeStyle = '#c0cbdc'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(px + 7, py + 9); ctx.lineTo(px + 12, py + 5); ctx.stroke();
+    } else if (ch === 'c') {
+      // 宝箱：小木箱（棕色箱体 + 金色盖带 + 金锁扣）
+      ctx.fillStyle = '#181425';
+      ctx.fillRect(px + 1, py + 2, S - 2, S - 4);
+      ctx.fillStyle = '#c28569';
+      ctx.fillRect(px + 2, py + 3, S - 4, S - 6);
+      ctx.fillStyle = '#ffcd75';
+      ctx.fillRect(px + 2, py + 5, S - 4, 2);
+      ctx.fillStyle = '#181425';
+      ctx.fillRect(px + S / 2 - 1, py + 6, 2, 3);
+      ctx.fillStyle = '#ffcd75';
+      ctx.fillRect(px + S / 2 - 1, py + 8, 2, 1);
+    } else if (ch === 'S' || ch === 'B' || ch === 'M' || ch === 'F' || ch === 'a' || ch === 'i' || ch === 'T' || ch === 'W' || ch === 'C' || (ch >= '1' && ch <= '9') || ch === '0') {
+      ctx.fillStyle = '#181425';
+      ctx.fillRect(px + 1, py + 1, S - 2, S - 2);
+      ctx.fillStyle = ch === 'S' ? '#ffffff' : ch === 'B' ? '#ff9a4d' : ch === 'M' ? '#c78bff' : ch === 'F' ? '#ffb347' : ch === 'a' ? '#9aa7b8' : ch === 'i' ? '#d9e2ef' : ch === 'T' ? '#8fd8ff' : ch === 'W' ? '#c28569' : ch === 'C' ? '#ff9a4d' : '#7ee0ff';
+      ctx.font = 'bold ' + (S - 2) + 'px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(ch, px + S / 2, py + S / 2 + 1);
+    }
+  }
+
+  // ---------- 路口连接：每个路口（一组相连的 E）选一个目标地图 + 同长度的目标路口，多格路口整体连接不用逐格选 ----------
+  // 旧地图「每个 E 格一条 link」自动换算成「每个路口一条」：取每组第一格那条，并把目标的「第几个 E 格」换成「第几个路口」
+  function normalizeMapLinks(mi) {
+    const m = MAPS[mi] || {};
+    const g = gridOf(m); const w = g[0].length, h = g.length;
+    const groups = portalGroups(g, w, h);
+    const raw = (Array.isArray(m.links) ? m.links : []).map((l) => ({ map: l.map | 0, portal: l.portal | 0 }));
+    if (raw.length === groups.length) return raw;
+    const allCells = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (g[y][x] === 'E') allCells.push([x, y]);
+    return groups.map((grp) => {
+      const c0 = grp.cells[0];
+      const ci = allCells.findIndex((c) => c[0] === c0[0] && c[1] === c0[1]);
+      const lk = raw[ci >= 0 ? ci : 0] || { map: (mi + 1) % MAPS.length, portal: 0 };
+      let tp = 0;
+      const tm = MAPS[lk.map];
+      if (tm) {
+        const tg = gridOf(tm); const tw = tg[0].length, th = tg.length;
+        const tCells = [];
+        for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) if (tg[y][x] === 'E') tCells.push([x, y]);
+        const tc = tCells[lk.portal] || tCells[0];
+        if (tc) {
+          const gi = targetGroupsOf(lk.map).findIndex((T) => T.cells.some((c) => c[0] === tc[0] && c[1] === tc[1]));
+          if (gi >= 0) tp = gi;
+        }
+      }
+      return { map: lk.map, portal: tp };
+    });
+  }
+  function syncLinks() {
+    const groups = portalGroups(grid, W, H);
+    while (links.length < groups.length) links.push({ map: (cur + 1) % MAPS.length, portal: 0 });
+    while (links.length > groups.length) links.pop();
+    groups.forEach((grp, i) => {
+      const lk = links[i];
+      const len = grp.cells.length;
+      let mi = (typeof lk.map === 'number' && MAPS[lk.map]) ? lk.map : ((cur + 1) % MAPS.length);
+      let list = sameLenTargets(mi, len);
+      if (!list.length) {
+        // 目标地图没有同长度路口：自动换成第一张有同长度路口的图（多格路口必须连相同长度）
+        for (let k = 0; k < MAPS.length; k++) {
+          const l2 = sameLenTargets(k, len);
+          if (l2.length) { mi = k; list = l2; break; }
+        }
+      }
+      lk.map = mi;
+      if (list.length) {
+        const keep = list.find((o) => o.k === (lk.portal | 0));
+        lk.portal = keep ? keep.k : list[0].k;
+      } else {
+        lk.portal = 0;
+      }
+    });
+  }
+  function renderLinks() {
+    const box = document.getElementById('links');
+    const groups = portalGroups(grid, W, H);
+    if (!groups.length) { box.innerHTML = '<div class="tip">当前地图还没有路口（用 E 工具绘制）</div>'; return; }
+    const arrows = { left: '←', right: '→', top: '↑', bottom: '↓' };
+    let html = '';
+    groups.forEach((grp, i) => {
+      const lk = links[i];
+      const len = grp.cells.length;
+      const c0 = grp.cells[0], c1 = grp.cells[len - 1];
+      const d = grp.dir;
+      const pos = len > 1 ? '(' + c0[0] + ',' + c0[1] + ')~(' + c1[0] + ',' + c1[1] + ')' : '(' + c0[0] + ',' + c0[1] + ')';
+      let mapOpts = '';
+      MAPS.forEach((m2, k) => {
+        const list = sameLenTargets(k, len);
+        if (!list.length && k !== lk.map) return;   // 没有同长度路口的图不列出
+        mapOpts += '<option value="' + k + '"' + (k === lk.map ? ' selected' : '') + '>' + (m2.id ? m2.id + ' ' : '') + (m2.name || ('地图 ' + k)) + (list.length ? '' : '（无同长度路口）') + '</option>';
+      });
+      let pOpts = '';
+      const tlist = sameLenTargets(lk.map, len);
+      tlist.forEach((o) => {
+        const tc = o.t.cells[0];
+        pOpts += '<option value="' + o.k + '"' + (o.k === lk.portal ? ' selected' : '') + '>路口 ' + (o.k + 1) + ' (' + tc[0] + ',' + tc[1] + ')' + (o.t.cells.length > 1 ? ' ' + o.t.cells.length + '格' : '') + (o.t.dir ? arrows[o.t.dir] : '') + '</option>';
+      });
+      if (!tlist.length) pOpts = '<option value="0">（目标地图没有同长度路口）</option>';
+      html += '<div class="prow"><span>P' + (i + 1) + ' ' + pos + ' ' + (d ? arrows[d] : '') + ' ' + len + '格</span>' +
+        '<select data-i="' + i + '" data-k="map">' + mapOpts + '</select>' +
+        '<select data-i="' + i + '" data-k="portal">' + pOpts + '</select></div>';
+    });
+    box.innerHTML = html;
+    box.querySelectorAll('select').forEach((sel) => {
+      sel.onchange = () => {
+        const i = +sel.dataset.i;
+        if (sel.dataset.k === 'map') { links[i].map = +sel.value; links[i].portal = -1; }
+        else links[i].portal = +sel.value;
+        syncLinks();
+        renderLinks();
+        draw();
+        refreshOut();
+      };
+    });
+  }
+
+  // ---------- 布局与绘制 ----------
+  function layout() {
+    W = grid[0].length; H = grid.length;
+    const groups = portalGroups(grid, W, H);
+    const rel = [];
+    groups.forEach((grp, i) => {
+      const d = grp.dir;
+      const lk = links[i];
+      if (!d || !lk || lk.map === cur || !MAPS[lk.map]) return;
+      const m2 = MAPS[lk.map];
+      const g2 = gridOf(m2);
+      const w2 = g2[0].length, h2 = g2.length;
+      const tg = portalGroups(g2, w2, h2)[lk.portal | 0];
+      if (!tg || tg.cells.length !== grp.cells.length) return;   // 只预览长度相同的已连接路口
+      // 用两个路口各自的第一格对齐（长度相同，其余格子依次对齐）
+      const s = grp.cells[0], tp = tg.cells[0];
+      let ox, oy;
+      if (d === 'right') { ox = W; oy = s[1] - tp[1]; }
+      else if (d === 'left') { ox = -w2; oy = s[1] - tp[1]; }
+      else if (d === 'bottom') { ox = s[0] - tp[0]; oy = H; }
+      else { ox = s[0] - tp[0]; oy = -h2; }
+      rel.push({ g: g2, w: w2, h: h2, ox, oy, id: m2.id || String(lk.map + 1) });
+    });
+    let minX = 0, minY = 0, maxX = W, maxY = H;
+    for (const q of rel) { minX = Math.min(minX, q.ox); minY = Math.min(minY, q.oy); maxX = Math.max(maxX, q.ox + q.w); maxY = Math.max(maxY, q.oy + q.h); }
+    padL = -minX; padT = -minY; CW = maxX - minX; CH = maxY - minY;
+    ghosts = rel.map((q) => ({ g: q.g, w: q.w, h: q.h, ox: q.ox + padL, oy: q.oy + padT, id: q.id }));
+    const pw = CW * S, ph = CH * S;
+    if (cv.width !== pw) cv.width = pw;
+    if (cv.height !== ph) cv.height = ph;
+  }
+  function draw() {
+    layout();
+    ctx.fillStyle = '#0e0f1a';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    // 上下左右邻接的地图（虚化）
+    ctx.globalAlpha = 0.35;
+    for (const q of ghosts) {
+      const gb = computeGround(q.g, q.w, q.h);
+      for (let y = 0; y < q.h; y++) for (let x = 0; x < q.w; x++) drawCell(q.g, q.w, q.h, x, y, q.ox, q.oy, gb);
+    }
+    ctx.globalAlpha = 1;
+    // 当前地图
+    const gMain = computeGround(grid, W, H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) drawCell(grid, W, H, x, y, padL, padT, gMain);
+    // 网格线 + 当前地图外框
+    ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= W; x += 4) { ctx.beginPath(); ctx.moveTo((padL + x) * S + 0.5, padT * S); ctx.lineTo((padL + x) * S + 0.5, (padT + H) * S); ctx.stroke(); }
+    for (let y = 0; y <= H; y += 4) { ctx.beginPath(); ctx.moveTo(padL * S, (padT + y) * S + 0.5); ctx.lineTo((padL + W) * S, (padT + y) * S + 0.5); ctx.stroke(); }
+    ctx.strokeStyle = '#ffcd75';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(padL * S - 1, padT * S - 1, W * S + 2, H * S + 2);
+  }
+
+  // ---------- 修改地图大小：保留左上角内容，新增区域为草地，外圈强制为边界 # ----------
+  document.getElementById('resize').onclick = () => {
+    const nw = Math.round(+document.getElementById('mw').value), nh = Math.round(+document.getElementById('mh').value);
+    if (!(nw >= 16 && nw <= 120 && nh >= 12 && nh <= 80)) { alert('地图大小范围：宽 16~120，高 12~80'); return; }
+    if (nw === W && nh === H) return;
+    const lost = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const ch = grid[y][x];
+      if (x < nw && y < nh) continue;
+      if ('ESBMTWEHDCw123456789'.includes(ch)) lost.push(ch + '(' + x + ',' + y + ')');
+    }
+    if (lost.length && !confirm('缩小后以下标记会被裁掉：\n' + lost.join('  ') + '\n继续？')) return;
+    const ng = [];
+    for (let y = 0; y < nh; y++) {
+      const row = [];
+      for (let x = 0; x < nw; x++) {
+        if (x === 0 || y === 0 || x === nw - 1 || y === nh - 1) { row.push('#'); continue; }
+        const old = (y < H && x < W) ? grid[y][x] : '.';
+        const wasOldBorder = (x === 0 || y === 0 || x === W - 1 || y === H - 1);
+        row.push(wasOldBorder ? '.' : old);   // 变大时旧边界不再算边界，还原成普通草地
+      }
+      ng.push(row);
+    }
+    grid = ng;
+    const m = MAPS[cur];
+    if (m) { m.width = nw; m.height = nh; m.grid = grid.map((r) => r.join('')); }
+    W = nw; H = nh;
+    syncLinks();
+    renderLinks();
+    draw();
+    refreshOut();
+  };
+
+  // ---------- 编辑 ----------
+  function loadChapter(i) {
+    cur = i;
+    const m = MAPS[cur] || {};
+    W = m.width || 68;
+    H = m.height || 40;
+    grid = gridOf(m);
+    links = normalizeMapLinks(i);
+    const cts = m.campTypes || [];
+    extraCampTypes = cts.slice(CAMP_COUNT).map((a) => (Array.isArray(a) && a.length ? a.map(String) : ['slime']));
+    for (let k = 0; k < CAMP_COUNT; k++) {
+      const sels = [...campsEl.querySelectorAll('select[data-camp="' + k + '"]')];
+      const arr = Array.isArray(cts[k]) ? cts[k] : [];
+      sels.forEach((sel, j) => fillMonsterSelect(sel, arr[j] || ''));
+    }
+    nmEl.value = m.name || ('地图 ' + (i + 1));
+    tgEl.value = m.tag || '';
+    chestItemsEl.value = (Array.isArray(m.chestItems) ? m.chestItems : []).join(', ');
+    document.getElementById('mw').value = W;
+    document.getElementById('mh').value = H;
+    syncLinks();
+    renderLinks();
+    draw();
+    refreshOut();
+  }
+  function paint(x, y, erase) {
+    if (x < 0 || y < 0 || x >= W || y >= H) return;
+    if (x === 0 || y === 0 || x === W - 1 || y === H - 1) return;   // 外圈边界不可改
+    const ch = erase ? '.' : tool;
+    if (ch === 'S') {
+      for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) if (grid[yy][xx] === 'S') grid[yy][xx] = '.';
+    }
+    const hadE = portalSig();
+    grid[y][x] = ch;
+    if (portalSig() !== hadE) { syncLinks(); renderLinks(); }
+    draw();
+    refreshOut();
+  }
+  let down = false;
+  const posEl = document.getElementById('pos');
+  function cell(e) {
+    const r = cv.getBoundingClientRect();
+    const gx = Math.floor((e.clientX - r.left) / r.width * CW) - padL;
+    const gy = Math.floor((e.clientY - r.top) / r.height * CH) - padT;
+    return [gx, gy];
+  }
+  cv.addEventListener('mousedown', (e) => { e.preventDefault(); down = true; const [x, y] = cell(e); paint(x, y, e.button === 2); });
+  // 鼠标所在位置对应的邻接（虚化）地图及该地图内的坐标；不在邻图上返回 null
+  function ghostAt(e) {
+    const r = cv.getBoundingClientRect();
+    const tx = Math.floor((e.clientX - r.left) / r.width * CW), ty = Math.floor((e.clientY - r.top) / r.height * CH);
+    for (const q of ghosts) {
+      if (tx >= q.ox && tx < q.ox + q.w && ty >= q.oy && ty < q.oy + q.h) return { q, x: tx - q.ox, y: ty - q.oy };
+    }
+    return null;
+  }
+  cv.addEventListener('mousemove', (e) => {
+    const [x, y] = cell(e);
+    if (x >= 0 && y >= 0 && x < W && y < H) posEl.textContent = '坐标 ' + x + ', ' + y + '   当前：' + grid[y][x];
+    else {
+      const gq = ghostAt(e);
+      posEl.textContent = gq ? '邻图 ' + gq.q.id + ' 坐标 ' + gq.x + ', ' + gq.y + '   当前：' + gq.q.g[gq.y][gq.x] : '';
+    }
+    if (down) paint(x, y, (e.buttons & 2) === 2);
+  });
+  window.addEventListener('mouseup', () => { down = false; });
+  cv.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // ---------- 新建地图（模板） ----------
+  function seeded(seed) { let s = (seed >>> 0) || 1; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
+  function blankGrid(w, h) {
+    const g = [];
+    for (let y = 0; y < h; y++) { const row = []; for (let x = 0; x < w; x++) row.push((x === 0 || y === 0 || x === w - 1 || y === h - 1) ? '#' : '.'); g.push(row); }
+    return g;
+  }
+  // 随机找一块 3x3 都是草地的空位，且离已放置的点足够远
+  function findSpot(g, w, h, rnd, pts, minDist) {
+    for (let tries = 0; tries < 600; tries++) {
+      const x = 3 + ((rnd() * (w - 6)) | 0), y = 3 + ((rnd() * (h - 6)) | 0);
+      let ok = true;
+      for (let dy = -1; dy <= 1 && ok; dy++) for (let dx = -1; dx <= 1; dx++) if (g[y + dy][x + dx] !== '.') { ok = false; break; }
+      if (!ok) continue;
+      if (pts.some((p) => Math.hypot(p[0] - x, p[1] - y) < (minDist || 7))) continue;
+      return [x, y];
+    }
+    return null;
+  }
+  const TEMPLATES = {
+    plains: {
+      label: '平原',
+      make(w, h, rnd) {
+        const g = blankGrid(w, h);
+        // 池塘
+        const px = Math.round(w * 0.7), py = Math.round(h * 0.3);
+        for (let y = py - 3; y <= py + 3; y++) for (let x = px - 6; x <= px + 6; x++) {
+          const ex = (x - px) / 6.5, ey = (y - py) / 3.2;
+          if (ex * ex + ey * ey <= 1 && x > 1 && y > 1 && x < w - 2 && y < h - 2) g[y][x] = '~';
+        }
+        // 树丛
+        for (let i = 0; i < 7; i++) {
+          const cx = 3 + ((rnd() * (w - 6)) | 0), cy = 3 + ((rnd() * (h - 6)) | 0);
+          for (let k = 0; k < 4; k++) {
+            const x = cx + ((rnd() * 3) | 0) - 1, y = cy + ((rnd() * 3) | 0) - 1;
+            if (x > 1 && y > 1 && x < w - 2 && y < h - 2 && g[y][x] === '.') g[y][x] = 't';
+          }
+        }
+        // 岩石 / 巨岩
+        for (let i = 0; i < 12; i++) { const x = 2 + ((rnd() * (w - 4)) | 0), y = 2 + ((rnd() * (h - 4)) | 0); if (g[y][x] === '.') g[y][x] = '#'; }
+        for (let i = 0; i < 3; i++) { const x = 2 + ((rnd() * (w - 4)) | 0), y = 2 + ((rnd() * (h - 4)) | 0); if (g[y][x] === '.') g[y][x] = 'R'; }
+        const pts = [];
+        const sx = 5, sy = h - 5; g[sy][sx] = 'S'; pts.push([sx, sy]);
+        let p = findSpot(g, w, h, rnd, pts, 8); if (p) { g[p[1]][p[0]] = 'B'; pts.push(p); }
+        for (let c = 0; c < 3; c++) { p = findSpot(g, w, h, rnd, pts, 7); if (p) { g[p[1]][p[0]] = String(c + 1); pts.push(p); } }
+        return g;
+      }
+    },
+    forest: {
+      label: '森林',
+      make(w, h, rnd) {
+        const g = blankGrid(w, h);
+        // 大片树丛（团状），中间留出林间空地
+        for (let i = 0; i < 20; i++) {
+          const cx = 2 + ((rnd() * (w - 4)) | 0), cy = 2 + ((rnd() * (h - 4)) | 0);
+          const r = 1 + ((rnd() * 2) | 0);
+          for (let dy = -r - 1; dy <= r + 1; dy++) for (let dx = -r - 1; dx <= r + 1; dx++) {
+            const x = cx + dx, y = cy + dy;
+            if (x < 1 || y < 1 || x > w - 2 || y > h - 2) continue;
+            if (Math.hypot(dx, dy) <= r + 0.3 && rnd() < 0.86) g[y][x] = 't';
+          }
+        }
+        // 清出几条林间小道，保证地图连通
+        for (let y = 4; y < h - 4; y += 6) { for (let x = 2; x < w - 2; x++) { g[y][x] = '.'; g[y + 1][x] = '.'; } }
+        for (let x = 6; x < w - 4; x += 9) { for (let y = 2; y < h - 2; y++) g[y][x] = '.'; }
+        for (let i = 0; i < 8; i++) { const x = 2 + ((rnd() * (w - 4)) | 0), y = 2 + ((rnd() * (h - 4)) | 0); if (g[y][x] === '.') g[y][x] = '#'; }
+        const pts = [];
+        const sx = 4, sy = 5; g[sy][sx] = 'S'; pts.push([sx, sy]);
+        let p = findSpot(g, w, h, rnd, pts, 10); if (p) { g[p[1]][p[0]] = 'B'; pts.push(p); }
+        for (let c = 0; c < 3; c++) { p = findSpot(g, w, h, rnd, pts, 8); if (p) { g[p[1]][p[0]] = String(c + 1); pts.push(p); } }
+        return g;
+      }
+    },
+    cave: {
+      label: '洞穴',
+      make(w, h, rnd) {
+        const g = blankGrid(w, h);
+        for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) g[y][x] = 'R';
+        // 几个洞厅 + 两格宽的通道相连
+        const rooms = [];
+        for (let i = 0; i < 6; i++) {
+          const rw = 7 + ((rnd() * 4) | 0), rh = 5 + ((rnd() * 3) | 0);
+          const x0 = 2 + ((rnd() * (w - 4 - rw)) | 0), y0 = 2 + ((rnd() * (h - 4 - rh)) | 0);
+          rooms.push({ x0, y0, x1: x0 + rw - 1, y1: y0 + rh - 1 });
+          for (let y = y0; y <= y0 + rh - 1; y++) for (let x = x0; x <= x0 + rw - 1; x++) g[y][x] = '.';
+          g[y0][x0] = 'R'; g[y0][x0 + rw - 1] = 'R'; g[y0 + rh - 1][x0] = 'R'; g[y0 + rh - 1][x0 + rw - 1] = 'R';
+        }
+        const carve = (x, y) => { if (x > 0 && y > 0 && x < w - 1 && y < h - 1) g[y][x] = '.'; };
+        for (let i = 0; i < rooms.length - 1; i++) {
+          const a = rooms[i], b = rooms[i + 1];
+          const ax = (a.x0 + a.x1) >> 1, ay = (a.y0 + a.y1) >> 1, bx = (b.x0 + b.x1) >> 1, by = (b.y0 + b.y1) >> 1;
+          for (let x = Math.min(ax, bx); x <= Math.max(ax, bx); x++) { carve(x, ay); carve(x, ay + 1); }
+          for (let y = Math.min(ay, by); y <= Math.max(ay, by); y++) { carve(bx, y); carve(bx + 1, y); }
+        }
+        // 洞厅里零星岩石
+        for (const r of rooms) {
+          for (let k = 0; k < 3; k++) {
+            const x = r.x0 + 1 + ((rnd() * (r.x1 - r.x0 - 1)) | 0), y = r.y0 + 1 + ((rnd() * (r.y1 - r.y0 - 1)) | 0);
+            if (g[y][x] === '.') g[y][x] = '#';
+          }
+        }
+        const c0 = (rooms[0].x0 + rooms[0].x1) >> 1, r0 = (rooms[0].y0 + rooms[0].y1) >> 1; g[r0][c0] = 'S'; if (g[r0][c0 + 1] !== 'R') g[r0][c0 + 1] = '.';
+        const c1 = (rooms[1].x0 + rooms[1].x1) >> 1, r1 = (rooms[1].y0 + rooms[1].y1) >> 1; g[r1][c1] = 'B';
+        for (let c = 0; c < 3 && c + 2 < rooms.length; c++) {
+          const rr = rooms[c + 2];
+          g[(rr.y0 + rr.y1) >> 1][(rr.x0 + rr.x1) >> 1] = String(c + 1);
+        }
+        return g;
+      }
+    }
+  };
+  document.getElementById('newmap').onclick = () => {
+    const key = document.getElementById('tpl').value;
+    const tpl = TEMPLATES[key] || TEMPLATES.plains;
+    const rnd = seeded((Date.now() & 0x7fffffff) ^ ((MAPS.length + 1) * 7919));
+    const w = 56, h = 32;
+    const g = tpl.make(w, h, rnd);
+    const curM = MAPS[cur] || {};
+    const chapter = curM.chapter || 1;
+    const prefix = chapter + '.';
+    let maxN = 0;
+    MAPS.forEach((m) => { if (m.id && String(m.id).indexOf(prefix) === 0) maxN = Math.max(maxN, parseInt(String(m.id).slice(prefix.length), 10) || 0); });
+    const id = prefix + (maxN + 1);
+    const chName = curM.chapterName || '';
+    const m = {
+      id: id, chapter: chapter, chapterName: chName,
+      name: '第' + chapter + '章 · ' + (chName ? chName + ' · ' : '') + '新' + tpl.label,
+      tag: '新' + tpl.label,
+      width: w, height: h,
+      grid: g.map((r) => r.join('')),
+      links: [],
+      campTypes: [['slime', 'slime', 'slime'], ['slime', 'slime'], ['slime', 'wasp'], ['slime', 'slime', 'brute'], ['slime']]
+    };
+    MAPS.push(m);
+    addChapterOption(m, MAPS.length - 1);
+    chSel.value = String(MAPS.length - 1);
+    loadChapter(MAPS.length - 1);
+  };
+
+  // ---------- 导出 ----------
+  function build() {
+    const m = MAPS[cur] || {};
+    const id = m.id || String(cur + 1);
+    const lines = grid.map((r) => "    '" + r.join('') + "',");
+    const types = campTypesOf().map((arr) => "    ['" + arr.join("', '") + "']");
+    const linksSrc = links.length
+      ? '  links: [\n' + links.map((l, i) => '    { map: ' + (l.map | 0) + ', portal: ' + (l.portal | 0) + ' }' + (i < links.length - 1 ? ',' : '')).join('\n') + '\n  ],'
+      : '  links: [],';
+    return [
+      '// ' + (nmEl.value || ('地图 ' + id)) + '（地图 ' + id + '）——可直接改下面的字符，也可用 mapEditor.html 可视化编辑后导出覆盖本文件',
+      '// 图例：. 草地   # 岩石   R 巨岩（不可跳过）   ~ 水（河/海）   ^ 高台   b 沙滩   W 破船   t 树（不可通过、不可跳过）   H 小屋（底边中格标记，占 3×3、不可通过）   D 木码头（可走过）   C 城堡（底边中格标记，占 19×9、不可通过）   w 断枪（破损的铁枪拾取点）   c 宝箱（内容见 chestItems）   E 路口   M 商人   F 铁匠   a 铁砧   i 铁块   T 冲刺试炼石碑   S 出生点   B 篝火存档点   1-5 敌人营地（0 = 第 10 号营地的标记，编成见 campTypes 第 10 项；旧地图 6-9 号营地的编成保留在 campTypes 后几项）',
+      '// grid 每行 width 个字符、共 height 行；外圈边界格保持 #（不绘制地形，游戏里显示为黑色，也不能走出地图）',
+      '(window.MAPS = window.MAPS || [])[' + cur + '] = {',
+      '  id: ' + JSON.stringify(id) + ',',
+      '  chapter: ' + (m.chapter || 1) + ',',
+      '  chapterName: ' + JSON.stringify(m.chapterName || '') + ',',
+      '  name: ' + JSON.stringify(nmEl.value) + ',',
+      '  tag: ' + JSON.stringify(tgEl.value) + ',',
+      (m.en ? '  en: ' + JSON.stringify(m.en) + ',' : null),
+      '  width: ' + W + ',',
+      '  height: ' + H + ',',
+      '  grid: [',
+      ...lines,
+      '  ],',
+      '  // 路口连接：第 N 个路口（连成一片的 E 整体算一个路口）通向 哪张地图（MAPS 下标）的第几个路口（从 0 开始）；多格路口只能连相同长度的路口',
+      linksSrc,
+      '  // 营地编成：第 N 项对应地图上的数字 N（怪物 id 来自 js/monsters.js，可在 monsterEditor.html 里增改）',
+      '  campTypes: [',
+      types.map((t, i) => t + (i < types.length - 1 ? ',' : '')).join('\n'),
+      '  ],',
+      '  // 宝箱内容：第 N 项对应地图上第 N 个宝箱（c，按从左到右、从上到下数）—— 装备 id（js/items.js）或道具 id（js/props.js）',
+      '  chestItems: ' + JSON.stringify(chestItemsOf()),
+      '};',
+      ''
+    ].filter((x) => x !== null).join('\n');
+  }
+  const out = document.getElementById('out');
+  function syncMapMeta() {
+    const m = MAPS[cur]; if (!m) return;
+    m.name = nmEl.value; m.tag = tgEl.value;
+    const o = chSel.options[cur]; if (o) o.textContent = (m.id ? m.id + '  ' : (cur + 1) + '. ') + (m.name || '');
+  }
+  function refreshOut() {
+    syncCampExtraHint();
+    syncChestHint();
+    // 同步到内存里的地图对象，方便其它地图的邻接预览 / 路口目标列表实时反映修改
+    const m = MAPS[cur];
+    if (m) {
+      m.grid = grid.map((r) => r.join(''));
+      m.links = links.map((l) => ({ map: l.map | 0, portal: l.portal | 0 }));
+      m.campTypes = campTypesOf();
+      m.chestItems = chestItemsOf();
+    }
+    out.value = build();
+  }
+  function mapFile() { const m = MAPS[cur] || {}; return 'js/map' + (m.id || (cur + 1)) + '.js'; }
+
+  // ---------- 保存地图：直接覆盖 js/mapX.js，并给 mapEditor.html / main.html 自动补 <script> 标签 ----------
+  // 首次保存时选一次「项目文件夹」（包含 main.html、mapEditor.html 和 js 的那层），之后记住它的句柄直接读写
+  const saveStat = document.getElementById('savestat');
+  let projectDir = null;    // 项目根文件夹句柄
+  function setStat(t) { if (saveStat) saveStat.textContent = t; }
+  function idbOpen() {
+    return new Promise((res, rej) => {
+      if (!window.indexedDB) { rej(new Error('no indexedDB')); return; }
+      const rq = indexedDB.open('dashblade-editor', 1);
+      rq.onupgradeneeded = () => { if (!rq.result.objectStoreNames.contains('files')) rq.result.createObjectStore('files'); };
+      rq.onsuccess = () => res(rq.result);
+      rq.onerror = () => rej(rq.error);
+    });
+  }
+  async function handleLoad(id) {
+    try {
+      const db = await idbOpen();
+      return await new Promise((res) => {
+        const rq = db.transaction('files', 'readonly').objectStore('files').get(id);
+        rq.onsuccess = () => res(rq.result || null);
+        rq.onerror = () => res(null);
+      });
+    } catch (e) { return null; }
+  }
+  async function handleStore(id, h) {
+    try {
+      const db = await idbOpen();
+      await new Promise((res) => {
+        const rq = db.transaction('files', 'readwrite').objectStore('files').put(h, id);
+        rq.onsuccess = () => res();
+        rq.onerror = () => res();
+      });
+    } catch (e) { /* 记不住文件夹句柄就下次再选一次 */ }
+  }
+  async function getDirHandle() {
+    let dir = projectDir || await handleLoad('__dir__');
+    if (dir) {
+      let perm = await dir.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') perm = await dir.requestPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') dir = null;
+    }
+    if (!dir) {
+      setStat('请选择项目文件夹（包含 main.html、mapEditor.html 和 js 的那个文件夹）…');
+      dir = await window.showDirectoryPicker({ mode: 'readwrite', id: 'prindash-project' });
+      await handleStore('__dir__', dir);
+    }
+    projectDir = dir;
+    return dir;
+  }
+  async function writeFileTo(dir, name, text) {
+    const fh = await dir.getFileHandle(name, { create: true });
+    const w = await fh.createWritable();
+    await w.write(text);
+    await w.close();
+  }
+  // 在 html 文件里补上 js/mapN.js 的 script 标签：已有则跳过；没有地图标签就插到 body 末尾前
+  async function addScriptTag(dir, htmlName, id) {
+    try {
+      const fh = await dir.getFileHandle(htmlName);
+      const html = await (await fh.getFile()).text();
+      if (html.indexOf('js/map' + id + '.js') >= 0) return 'exists';
+      const tag = '<script src="js/map' + id + '.js"></' + 'script>';
+      const re = /<script src="js\/map[^"]*\.js"><\/script>/g;
+      let m, last = null;
+      while ((m = re.exec(html))) last = m;
+      let outHtml;
+      if (last) {
+        const pos = last.index + last[0].length;
+        outHtml = html.slice(0, pos) + '\n' + tag + html.slice(pos);
+      } else {
+        outHtml = html.replace('</body>', tag + '\n</body>');
+      }
+      if (outHtml === html) return 'skip';
+      const w = await fh.createWritable();
+      await w.write(outHtml);
+      await w.close();
+      return 'added';
+    } catch (e) { return 'skip'; }
+  }
+  async function saveCurrent() {
+    refreshOut();
+    const text = build();
+    const m = MAPS[cur] || {};
+    const id = String(m.id || (cur + 1));
+    const fname = 'map' + id + '.js';
+    if (typeof window.showDirectoryPicker !== 'function') {
+      // 浏览器不支持直接写文件夹：退回下载
+      const blob = new Blob([text], { type: 'text/javascript' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = fname;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      setStat('当前浏览器不支持直接写入文件，已改为下载 ' + fname + '（请手动放到 js/ 下，并在 mapEditor.html / main.html 里补 <script> 标签）');
+      return;
+    }
+    setStat('保存中…');
+    try {
+      const dir = await getDirHandle();
+      const jsDir = await dir.getDirectoryHandle('js', { create: true });
+      await writeFileTo(jsDir, fname, text);
+      const r1 = await addScriptTag(dir, 'mapEditor.html', id);
+      const r2 = await addScriptTag(dir, 'main.html', id);
+      const added = [];
+      if (r1 === 'added') added.push('mapEditor.html');
+      if (r2 === 'added') added.push('main.html');
+      const note = added.length
+        ? '，并在 ' + added.join('、') + ' 里补上了 <script> 标签'
+        : (r1 === 'exists' && r2 === 'exists'
+          ? '（mapEditor.html / main.html 的 script 标签已存在）'
+          : '；没找到 mapEditor.html 或 main.html，未补 script 标签（请确认选的是项目根文件夹）');
+      setStat('已保存并覆盖：js/' + fname + note + '（' + new Date().toLocaleTimeString() + '）');
+    } catch (e) {
+      if (e && (e.name === 'AbortError' || e.name === 'NotAllowedError')) { setStat('已取消保存'); return; }
+      setStat('保存失败：' + (e && e.message ? e.message : e));
+    }
+  }
+  document.getElementById('dl').onclick = saveCurrent;
+  document.getElementById('cp').onclick = async () => {
+    refreshOut();
+    try {
+      await navigator.clipboard.writeText(out.value);
+      alert('已复制，粘贴覆盖 ' + mapFile() + ' 即可');
+    } catch (e) {
+      out.select();
+      document.execCommand('copy');
+      alert('已复制（请粘贴覆盖 ' + mapFile() + '）');
+    }
+  };
+
+  loadChapter(0);
+})();
+</script>
+</body>
+</html>

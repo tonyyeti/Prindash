@@ -1,0 +1,12 @@
+# 系统 / 编辑器临时文件（不入库）
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.tmp
+*.log
+~$*
+*.bak
+*.swp
+
+# 零依赖项目，留作备用
+node_modules/

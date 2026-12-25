@@ -1,0 +1,2124 @@
+// 游戏流程：标题 → 在固定营地清怪、在篝火（存档点）回满血并刷新全图敌人 → 阵亡后在最近用过的篝火复活
+(function () {
+  const G = window.G, ctx = G.ctx, PAL = G.PAL;
+
+  const game = (G.game = {
+    state: 'title', time: 0,
+    player: null, enemies: [], spawns: [], shots: [], thrown: [], chests: [], drops: [], orbs: [],
+    camps: [], saves: [], saveIdx: -1, saveMap: 0, mapIdx: 0,
+    kills: 0, deaths: 0, playT: 0, xp: 0,
+    quest: { anvil: false, forged: false },   // 铁匠任务：找回铁砧 / 已修好铁枪（旧档里的 block 字段读档时忽略）
+    shopped: false,                                          // 是否在商人处买过装备（NPC 对话段的事件检测 shopped 用）
+    bonfireSeen: false,                                      // 本存档是否已经看过「第一次接触篝火」的对话 + 提示（随存档保存）
+    chestGot: {},                                            // 已打开的宝箱：键为 "地图下标:宝箱序号"（随存档保存，重进地图 / 读档不会重复获得）
+    energy: 0, dashOk: false, trial: null, trialTr: null, shopTab: 'head', shopStock: {},   // shopStock：商人有限量货物的剩余数量（装备 id → 剩余件数，随存档保存）
+    slot: -1, selSlot: 0, slots: [null, null, null], menu: 'main', mainSel: 0, hero: 0,
+    pendingSlot: -1,
+    mapSel: 0, resetMap: 0,                         // DEV MODE 选角后选的地图（MAPS 下标）；resetMap = 本局起始地图（没存过档时阵亡回到这里）
+    saveFx: -1, ui: null,
+    tutorial: null, tip: null,                     // 第一章开场教学（醒来 → 拾取破损的铁枪 → 学会攻击）；tip = 底部提示条
+    banner: 0, bannerText: '', stopT: 0, shakeAmt: 0
+  });
+
+  // ================= 存档：每个档位一份（localStorage + 真实文件） =================
+  const SAVE_KEY = 'dashblade.save.';
+  const MAIN_Y0 = 92, MAIN_STEP = 22;   // 标题主菜单两行的位置
+  const SLOT_Y0 = 104, SLOT_STEP = 14;  // 选档/删档子菜单 3 个档位行的位置
+  const CHAR_Y0 = 98, CHAR_STEP = 36;   // 选角色子菜单两行的位置
+  const SAVE_FX_T = 1.2;                // 篝火保存光芒特效时长（秒）
+
+  // 可选主角来自 js/heroes.js 的 window.HEROES（可用 heroEditor.html 可视化编辑）；数组顺序即存档里的 hero 下标
+  // tmpl 行为模板：'ronin' 浪人（翻滚剑、不能换装备、自带鞋/披风/项链加成与 E、Q 技能）/ 'princess' 公主（长枪、装备与冲刺试炼）
+  const HERO_DEFS = (window.HEROES || []);
+  const HEROES = HERO_DEFS.map((d) => {
+    const p = d.params || {};
+    return {
+      id: d.id, tmpl: d.tmpl === 'princess' ? 'princess' : 'ronin',
+      name: d.name || String(d.id || '').toUpperCase(), sub: d.sub || '',
+      maxHp: p.maxHp || 3, atk: p.atk || 0,
+      speed: p.speed || 94, dashTime: p.dashTime || G.DASH_TIME,
+      spr: G.SPR.heroes[d.id]
+    };
+  });
+  if (!HEROES.length) HEROES.push({ id: 'princess', tmpl: 'princess', name: 'PRINCESS', sub: '', maxHp: 3, atk: 0, speed: 94, dashTime: G.DASH_TIME, spr: G.SPR.heroes.princess });
+  const heroIndex = (i) => { const n = i | 0; return n >= 0 && n < HEROES.length ? n : 0; };
+  const princessIndex = () => { const i = HEROES.findIndex((h) => h.tmpl === 'princess'); return i >= 0 ? i : 0; };
+  // 选角子菜单布局：主角少时两行大间距，多时自动收紧
+  function charGeom() {
+    const n = Math.max(1, HEROES.length);
+    return n <= 2 ? { n: n, step: 36, y0: 98 } : { n: n, step: Math.max(13, Math.floor(64 / n)), y0: 86 };
+  }
+  // DEV MODE 地图选择子菜单布局：列出 window.MAPS 里的全部地图
+  function mapGeom() {
+    const n = Math.max(1, (window.MAPS || []).length);
+    return { n: n, step: n <= 7 ? 12 : Math.max(8, Math.floor(74 / n)), y0: 78 };
+  }
+
+  // ================= NPC：数据来自 js/npcs.js 的 window.NPCS（可用 npcEditor.html 可视化编辑） =================
+  // tmpl：'merchant' 商人（公主可打开装备商店）/ 'blacksmith' 铁匠（修枪任务）
+  const NPC_DEFS = (window.NPCS || []);
+  function npcDef(tmpl) {
+    return NPC_DEFS.find((d) => (d.tmpl || 'merchant') === tmpl) || NPC_DEFS[0] || { id: 'npc', name: 'NPC', tmpl: tmpl || 'merchant', talks: [] };
+  }
+
+  // ================= 装备系统：7 个部位、装备目录、属性结算 =================
+  const ENERGY_MAX = 10;          // 冲刺能量上限
+  const SLOTS = [
+    { id: 'head', name: '头饰' },
+    { id: 'dress', name: '长裙' },
+    { id: 'cape', name: '披风' },
+    { id: 'shoes', name: '鞋子' },
+    { id: 'weapon', name: '武器' },
+    { id: 'neck', name: '项链' },
+    { id: 'ring', name: '戒指' }
+  ];
+  // hp = 血量上限增减（单位：颗心），atk = 攻击力增减，fx = 特殊效果标记，price = 商人处售价（XP）
+  // 装备目录来自 js/items.js 的 window.ITEMS（可用 equipEditor.html 可视化编辑：数据 + 12×12 图标）
+  const ITEMS = (window.ITEMS || []).map((d) => ({
+    id: d.id, slot: d.slot, name: d.name || d.id, hp: d.hp || 0, atk: d.atk || 0, price: d.price || 0, desc: d.desc || '', fx: d.fx || {}
+  }));
+  const ITEM_BY_ID = {};
+  for (const it of ITEMS) ITEM_BY_ID[it.id] = it;
+
+  // ================= 道具（消耗品 / 任务道具，数据在 js/props.js 的 window.PROPS）=================
+  // 拾取后进入暂停菜单的「道具」格（5×10 背包）：铁砧 / 铁块是铁匠任务道具；怪物精华（monster_essence）使用后恢复 1 颗心
+  const PROPS = (window.PROPS || []);
+  const PROP_BY_ID = {};
+  for (const it of PROPS) PROP_BY_ID[it.id] = it;
+  function addProp(p, id, n) {
+    if (!p || !PROP_BY_ID[id]) return;
+    p.props = p.props || {};
+    p.props[id] = (p.props[id] || 0) + (n || 1);
+  }
+  function removeProp(p, id, n) {
+    if (!p || !p.props || !p.props[id]) return;
+    p.props[id] -= (n || 1);
+    if (p.props[id] <= 0) delete p.props[id];
+  }
+  function propCount(p, id) { return (p && p.props && p.props[id]) || 0; }
+  // 使用道具（暂停菜单「道具」格里点击）：怪物精华 → 恢复 1 颗心并消耗 1 个；铁砧 / 铁块不能直接使用（交给铁匠）
+  function useProp(id) {
+    const def = PROP_BY_ID[id], p = game.player;
+    if (!def || !p || propCount(p, id) <= 0) return;
+    if (def.effect === 'heal1') {
+      if (p.hp >= p.maxHp) { G.audio.hit(); return; }
+      p.hp = Math.min(p.maxHp, p.hp + 1);
+      removeProp(p, id, 1);
+      G.audio.heal();
+      G.particles.burst(p.x, p.y - 6, 16, { speed: 62, life: 0.55, color: [PAL.g, PAL.n, PAL.w, PAL.y], size: 2 });
+      openPause(id);
+    }
+  }
+  // 公主模板的初始装备：只有公主长裙 + 皇家戒指（浪人模板不带装备）；「破损的铁枪」在第一章开场醒来后从破船边拾取
+  const PRINCESS_GEAR = ['d_princess', 'r_royal'];
+
+  function emptyEq() {
+    const eq = {};
+    for (const s of SLOTS) eq[s.id] = null;
+    return eq;
+  }
+  // 按基础属性（HEROES 数据）+ 当前穿戴装备重算主角数值（血量上限、攻击力、冲刺、移速、各类效果标记）
+  // 浪人模板：不能换装备，自带 飞马靴 / 风之靴 / 忍者鞋 / 风刃披风 / 结晶项链 与 潜行刺杀(E) / 螺旋手里剑(Q)
+  function recalc(p) {
+    const h = HEROES[heroIndex(p.hero)] || HEROES[0];
+    const f = { bubbles: false, thorns: false, pray: false, windBlade: false, wind: false, pegasus: false, ninja: false, silver: false, trident: false, sweep: false, crystal: false, steel: false, thornRing: false, bushi: false, ulti: false, cloak: false, stealth: false, shuriken: false };
+    let hp = 0, atk = 0;
+    if (h.tmpl === 'ronin') {
+      p.bag.length = 0;
+      for (const s of SLOTS) p.eq[s.id] = null;
+      f.pegasus = f.wind = f.ninja = f.windBlade = f.crystal = f.stealth = f.shuriken = true;
+    } else {
+      for (const s of SLOTS) {
+        const it = ITEM_BY_ID[p.eq[s.id]];
+        if (!it) continue;
+        hp += it.hp || 0;
+        atk += it.atk || 0;
+        if (it.fx) for (const k in it.fx) f[k] = true;
+      }
+    }
+    p.tmpl = h.tmpl;              // 行为模板（js/entities.js 按它选择公主 / 浪人的招式逻辑）
+    p.spr = h.spr || null;        // 该主角的精灵帧
+    p.maxHp = Math.max(1, h.maxHp + hp);
+    if (p.hp > p.maxHp) p.hp = p.maxHp;
+    p.dmg = Math.max(0, h.atk + atk);
+    p.dashTime = h.dashTime + (f.pegasus ? 0.08 : 0);
+    p.speed = h.speed * (f.wind ? 1.25 : 1);
+    p.canWalkWater = f.trident;
+    p.f = f;
+    p.thornDmg = f.thorns ? 1 + (f.thornRing ? 3 : 0) : 0;
+    p.canAttack = h.tmpl === 'ronin' || !!p.eq.weapon;   // 公主必须装备武器才能普通攻击
+  }
+
+  function makePlayer(x, y, hero) {
+    const p = new G.Player(x, y);
+    const sz = G.world.surface(p);   // 出生点若在高台上，初始高度就按台面算
+    p.z = sz; p.visSurf = sz; p.safeZ = sz;
+    p.hero = heroIndex(hero);
+    p.bag = HEROES[p.hero].tmpl === 'princess' ? PRINCESS_GEAR.slice() : [];
+    p.eq = emptyEq();
+    p.props = {};
+    for (const id of p.bag) {
+      const it = ITEM_BY_ID[id];
+      if (it && !p.eq[it.slot]) p.eq[it.slot] = id;
+    }
+    p.canDash = HEROES[p.hero].tmpl === 'ronin' || !!game.dashOk;
+    p.hp = 999;
+    recalc(p);
+    p.hp = p.maxHp;
+    return p;
+  }
+
+  function readSlot(k) {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY + (k + 1));
+      if (!raw) return null;
+      const d = JSON.parse(raw);
+      if (!d || typeof d !== 'object' || typeof d.played !== 'number' || typeof d.hp !== 'number') return null;
+      return d;
+    } catch (e) {
+      return null;
+    }
+  }
+  function refreshSlots() {
+    for (let k = 0; k < 3; k++) game.slots[k] = readSlot(k);
+  }
+  function fmtTime(sec) {
+    const t = Math.max(0, Math.floor(sec || 0));
+    const m = Math.floor(t / 60), r = t % 60;
+    return (m < 10 ? '0' : '') + m + ':' + (r < 10 ? '0' : '') + r;
+  }
+
+  // 文件层：无弹窗，直接写进浏览器源私有文件系统（OPFS）的 saves/slotN.json；localStorage 同步一份供开始菜单读取
+  async function savesDir() {
+    try {
+      if (navigator.storage && navigator.storage.getDirectory) return await navigator.storage.getDirectory();
+    } catch (e) { /* 不支持时忽略 */ }
+    return null;
+  }
+  async function writeSlotFile(slot, data) {
+    const root = await savesDir();
+    if (!root) return;
+    try {
+      const dir = await root.getDirectoryHandle('saves', { create: true });
+      const fh = await dir.getFileHandle('slot' + (slot + 1) + '.json', { create: true });
+      const w = await fh.createWritable();
+      await w.write(JSON.stringify(data, null, 2));
+      await w.close();
+    } catch (e) { /* 写入失败时仅保留 localStorage */ }
+  }
+  async function deleteSlotFile(slot) {
+    const root = await savesDir();
+    if (!root) return;
+    try {
+      const dir = await root.getDirectoryHandle('saves');
+      await dir.removeEntry('slot' + (slot + 1) + '.json');
+    } catch (e) { /* 文件不存在等，忽略 */ }
+  }
+
+  // 在篝火处写档：血量、击杀、死亡、游戏时间、所在章节与复活篝火
+  function saveNow() {
+    if (game.slot < 0) return;
+    const p = game.player;
+    const data = {
+      v: 1,
+      savedAt: Date.now(),
+      played: Math.round(game.playT * 10) / 10,
+      map: game.saveMap,
+      saveIdx: game.saveIdx,
+      hp: p.hp,
+      maxHp: p.maxHp,
+      kills: game.kills,
+      deaths: game.deaths,
+      xp: game.xp,
+      hero: p.hero | 0,
+      dash: Math.round(p.dashTime * 1000) / 1000,
+      dmg: p.dmg,
+      energy: game.energy,
+      dashOk: !!game.dashOk,
+      quest: { anvil: !!game.quest.anvil, forged: !!game.quest.forged },
+      bag: p.bag.slice(),
+      eq: Object.assign({}, p.eq),
+      props: Object.assign({}, p.props || {}),
+      bonfireSeen: !!game.bonfireSeen,
+      chestGot: Object.assign({}, game.chestGot),
+      shopStock: Object.assign({}, game.shopStock),
+      x: Math.round(p.x),
+      y: Math.round(p.y)
+    };
+    try {
+      localStorage.setItem(SAVE_KEY + (game.slot + 1), JSON.stringify(data));
+    } catch (e) { /* 存储不可用时忽略 */ }
+    refreshSlots();
+    writeSlotFile(game.slot, data);
+    game.saveFx = 0;   // 画面中央渐入光芒特效
+  }
+
+  // 从存档恢复：章节、篝火、血量、击杀/死亡、游戏时间
+  function loadSave(s) {
+    game.kills = Math.max(0, s.kills | 0);
+    game.deaths = Math.max(0, s.deaths | 0);
+    game.playT = Math.max(0, +s.played || 0);
+    game.xp = Math.max(0, s.xp | 0);
+    const maps = G.world.mapCount() || 1;
+    game.saveMap = Math.min(maps - 1, Math.max(0, s.map | 0));
+    game.saveIdx = (s.saveIdx | 0) >= 0 ? (s.saveIdx | 0) : -1;
+    enterMap(game.saveMap);
+    if (game.saveIdx >= game.saves.length) game.saveIdx = -1;
+    if (game.saveIdx >= 0) game.saves[game.saveIdx].lit = true;
+    const sp = game.saveIdx >= 0 ? game.saves[game.saveIdx] : null;
+    const x = sp ? sp.x : G.world.start.x;
+    const y = sp ? sp.y + 20 : G.world.start.y;
+    const hero = heroIndex(s.hero);
+    const p = new G.Player(x, y);
+    const sz0 = G.world.surface(p);   // 篝火 / 出生点在高台上时按台面高度落地
+    p.z = sz0; p.visSurf = sz0; p.safeZ = sz0;
+    p.hero = hero;
+    // 装备：旧存档没有 bag / eq 字段时退回初始装备
+    p.bag = Array.isArray(s.bag) ? s.bag.filter((id) => ITEM_BY_ID[id]) : (HEROES[hero].tmpl === 'princess' ? PRINCESS_GEAR.slice() : []);
+    p.eq = emptyEq();
+    if (s.eq && typeof s.eq === 'object') {
+      for (const sl of SLOTS) {
+        const it = ITEM_BY_ID[s.eq[sl.id]];
+        if (it && it.slot === sl.id && p.bag.indexOf(it.id) >= 0) p.eq[sl.id] = it.id;
+      }
+    } else {
+      for (const id of p.bag) {
+        const it = ITEM_BY_ID[id];
+        if (it && !p.eq[it.slot]) p.eq[it.slot] = id;
+      }
+    }
+    p.props = {};
+    if (s.props && typeof s.props === 'object') {
+      for (const k in s.props) if (PROP_BY_ID[k] && (s.props[k] | 0) > 0) p.props[k] = s.props[k] | 0;
+    }
+    game.dashOk = !!(s.dashOk && HEROES[hero].tmpl === 'princess');
+    game.energy = Math.max(0, Math.min(ENERGY_MAX, s.energy | 0));
+    game.bonfireSeen = !!s.bonfireSeen;   // 旧存档没有该字段 → 第一次碰篝火时提示一次
+    game.chestGot = {};
+    if (s.chestGot && typeof s.chestGot === 'object') for (const k in s.chestGot) if (s.chestGot[k]) game.chestGot[k] = 1;
+    buildChests();   // enterMap 在恢复 chestGot 之前就调用过，这里按读档后的已开状态重建当前地图的宝箱
+    game.shopStock = {};
+    if (s.shopStock && typeof s.shopStock === 'object') for (const k in s.shopStock) if (ITEM_BY_ID[k]) game.shopStock[k] = Math.max(0, s.shopStock[k] | 0);
+    game.trial = null;
+    const q = (s.quest && typeof s.quest === 'object') ? s.quest : {};
+    game.quest = { anvil: !!q.anvil, forged: !!q.forged };   // 旧档的 block 字段忽略（铁匠任务现在只需要铁砧）
+    // 旧存档只有任务标记：把已找回的铁砧补进道具栏（旧档道具栏里残留的铁块读档时清掉）
+    if (game.quest.anvil && !p.props.anvil) p.props.anvil = 1;
+    delete p.props.block;
+    // 兜底：公主存档里没有武器（开场教学途中存档 / 旧档）时补发「破损的铁枪」，避免读档后无法攻击
+    if (HEROES[hero].tmpl === 'princess' && !p.eq.weapon && p.bag.indexOf('w_broken') < 0 && p.bag.indexOf('w_iron') < 0 && !game.quest.forged) {
+      p.bag.push('w_broken');
+      p.eq.weapon = 'w_broken';
+    }
+    p.canDash = HEROES[hero].tmpl === 'ronin' || game.dashOk;
+    p.hp = 999;
+    recalc(p);
+    p.hp = Math.max(1, Math.min(p.maxHp, s.hp | 0 || p.maxHp));
+    game.hero = hero;
+    game.player = p;
+    game.tutorial = null;
+    game.tip = null;
+    closeUI();
+    game.banner = 1.6;
+    game.bannerText = 'LOADED';
+    game.stopT = 0;
+    game.shakeAmt = 0;
+    game.saveFx = -1;
+    game.menu = 'main';
+    G.world.snapCam(x, y);
+    game.state = 'play';
+  }
+
+  // 新开一局并使用档位 k（篝火保存时就写进这个档位）
+  function startNew(k) {
+    game.slot = k;
+    game.menu = 'main';
+    game.mainSel = 0;
+    reset();
+    game.state = 'play';
+    // 公主的新游戏从第一章开场教学开始（醒来 → 拾取破损的铁枪 → 学会攻击）；其它情况直接显示章节横幅
+    if (game.player && game.player.tmpl === 'princess' && game.mapIdx === 0) beginTutorial();
+    else {
+      game.banner = 1.6;
+      game.bannerText = G.world.tag;
+    }
+  }
+
+  // 新游戏先播序幕过场，看完再以公主开始
+  function startIntro(k) {
+    game.hero = princessIndex();
+    game.pendingSlot = k;
+    game.menu = 'main';
+    game.state = 'intro';
+    G.intro.start(game);
+  }
+  game.startAfterIntro = function (k) { startNew(k); };
+
+  // 开发模式：按选定的角色与地图开局（公主 + 直接拥有全部装备 + 直接解锁冲刺；浪人不带装备）
+  // 有 3 个空档位就占用一个用于篝火存档；档位全满时以 slot = -1 运行（不影响已有存档，篝火不写档）
+  function startDev() {
+    let free = -1;
+    for (let k = 0; k < 3; k++) if (!game.slots[k]) { free = k; break; }
+    game.slot = free;
+    game.menu = 'main';
+    game.mainSel = 0;
+    reset(game.mapSel);
+    const p = game.player;
+    if (p.tmpl === 'princess') {
+      for (const it of ITEMS) if (p.bag.indexOf(it.id) < 0) p.bag.push(it.id);
+      if (!p.eq.weapon) p.eq.weapon = 'w_broken';
+      const hp0 = p.hp;
+      recalc(p);
+      p.hp = Math.max(1, Math.min(p.maxHp, hp0));
+      game.dashOk = true;
+      p.canDash = true;
+    }
+    game.banner = 1.8;
+    game.bannerText = 'DEV MODE';
+    game.state = 'play';
+  }
+
+  function deleteSlot(k) {
+    try {
+      localStorage.removeItem(SAVE_KEY + (k + 1));
+    } catch (e) { /* 忽略 */ }
+    refreshSlots();
+    deleteSlotFile(k);
+  }
+
+  // 开始菜单：主菜单（NEW GAME / LOAD GAME / DEV MODE）→ 选角色 / 读档 / 满档删档 子菜单
+  function updateTitleMenu(inp) {
+    const clk = inp.click();
+    if (game.menu === 'main') {
+      if (inp.menuUp()) game.mainSel = (game.mainSel + 2) % 3;
+      if (inp.menuDown()) game.mainSel = (game.mainSel + 1) % 3;
+      let go = -1;
+      if (inp.menuConfirm()) go = game.mainSel;
+      if (clk && Math.abs(clk.x - G.W / 2) < 56) {
+        const r = Math.floor((clk.y - MAIN_Y0) / MAIN_STEP);
+        if (r >= 0 && r <= 2) {
+          game.mainSel = r;
+          go = r;
+        }
+      }
+      if (go === 2) {
+        // 开发模式：先选角色（浪人 / 公主）
+        game.menu = 'char';
+        game.selSlot = 0;
+        return;
+      }
+      if (go === 0) {
+        // 新游戏：固定以公主开局，先播序幕；有空的档位就直接开始，3 个都用了先选一个删除
+        game.hero = princessIndex();
+        let free = -1;
+        for (let k = 0; k < 3; k++) if (!game.slots[k]) { free = k; break; }
+        if (free >= 0) startIntro(free);
+        else {
+          game.menu = 'delete';
+          game.selSlot = 0;
+        }
+      } else if (go === 1) {
+        game.menu = 'load';
+        game.selSlot = 0;
+        for (let k = 0; k < 3; k++) if (game.slots[k]) { game.selSlot = k; break; }
+      }
+      return;
+    }
+
+    // 选角色子菜单（DEV MODE）：RONIN / PRINCESS
+    if (game.menu === 'char') {
+      if (inp.menuBack()) {
+        game.menu = 'main';
+        return;
+      }
+      const gm = charGeom();
+      if (inp.menuUp()) game.selSlot = (game.selSlot + gm.n - 1) % gm.n;
+      if (inp.menuDown()) game.selSlot = (game.selSlot + 1) % gm.n;
+      let pick = -1;
+      const dg0 = inp.digitPressed();
+      if (dg0 >= 1 && dg0 <= gm.n) pick = dg0 - 1;
+      if (inp.menuConfirm()) pick = game.selSlot;
+      if (clk && Math.abs(clk.x - G.W / 2) < 62) {
+        const top = gm.y0 - 13;
+        const r = Math.floor((clk.y - top) / gm.step);
+        if (r >= 0 && r < gm.n && clk.y < top + gm.n * gm.step) {
+          game.selSlot = r;
+          pick = r;
+        }
+      }
+      if (pick < 0) return;
+      game.hero = pick;
+      // 选完角色再选地图（列出 MAPS 里的全部地图，默认停在上次选的那张）
+      game.menu = 'map';
+      game.selSlot = Math.max(0, Math.min(Math.max(0, (window.MAPS || []).length - 1), game.mapSel | 0));
+      return;
+    }
+
+    // 地图子菜单（DEV MODE）：选角色之后选择要进入的地图
+    if (game.menu === 'map') {
+      const mm = mapGeom();
+      if (inp.menuBack()) {
+        game.menu = 'char';
+        game.selSlot = game.hero;
+        return;
+      }
+      if (inp.menuUp()) game.selSlot = (game.selSlot + mm.n - 1) % mm.n;
+      if (inp.menuDown()) game.selSlot = (game.selSlot + 1) % mm.n;
+      let pick = -1;
+      const dg = inp.digitPressed9();
+      if (dg >= 1 && dg <= mm.n) pick = dg - 1;
+      if (inp.menuConfirm()) pick = game.selSlot;
+      if (clk && Math.abs(clk.x - G.W / 2) < 120) {
+        const r = Math.floor((clk.y - (mm.y0 - 5)) / mm.step);
+        if (r >= 0 && r < mm.n) {
+          game.selSlot = r;
+          pick = r;
+        }
+      }
+      if (pick < 0) return;
+      game.mapSel = pick;
+      startDev();
+      return;
+    }
+
+    // 子菜单（load / delete）：3 个档位
+    if (inp.menuBack()) {
+      game.menu = 'main';
+      return;
+    }
+    if (inp.menuUp()) game.selSlot = (game.selSlot + 2) % 3;
+    if (inp.menuDown()) game.selSlot = (game.selSlot + 1) % 3;
+    let pick = -1;
+    const dg = inp.digitPressed();
+    if (dg) pick = dg - 1;
+    if (inp.menuConfirm()) pick = game.selSlot;
+    if (clk && Math.abs(clk.x - G.W / 2) < 96) {
+      const r = Math.floor((clk.y - SLOT_Y0) / SLOT_STEP);
+      if (r >= 0 && r < 3) {
+        game.selSlot = r;
+        pick = r;
+      }
+    }
+    if (pick < 0) return;
+    if (game.menu === 'load') {
+      if (game.slots[pick]) {
+        game.slot = pick;
+        loadSave(game.slots[pick]);
+      }
+      // 空档位不能读取：忽略
+    } else {
+      deleteSlot(pick);
+      startIntro(pick);
+    }
+  }
+
+  // ================= 游戏内覆盖层：商人对话 / 装备商店 / 试炼 / 暂停 / 装备 =================
+  const uiEl = document.getElementById('ui');
+  function placeUI() {
+    const r = G.canvas.getBoundingClientRect();
+    uiEl.style.left = r.left + 'px';
+    uiEl.style.top = r.top + 'px';
+    uiEl.style.width = r.width + 'px';
+    uiEl.style.height = r.height + 'px';
+    uiEl.style.setProperty('--uh', r.height + 'px');   // 对话框字号等按覆盖层高度等比缩放
+  }
+  G.placeUI = placeUI;
+  window.addEventListener('resize', () => { if (game.ui || game.state === 'intro') placeUI(); });
+  let dlg = null;   // 当前 NPC 对话状态 { id, name, tmpl, pages:[{ who, text }], i, sub, primary }
+  function openUI(kind, html) {
+    game.ui = kind;
+    placeUI();
+    uiEl.innerHTML = html;
+    uiEl.classList.remove('hidden');
+    uiEl.classList.toggle('dlgmode', kind === 'dialog');
+    uiEl.classList.toggle('pausemode', kind === 'pause');
+    if (kind !== 'dialog') dlg = null;
+  }
+  function closeUI() {
+    const cb = dlg && dlg.onClose;
+    game.ui = null;
+    dlg = null;
+    uiEl.classList.remove('cine');
+    uiEl.classList.remove('dlgmode');
+    uiEl.classList.remove('pausemode');
+    uiEl.classList.add('hidden');
+    uiEl.innerHTML = '';
+    if (cb) cb();   // 对话关闭后的回调（开场教学里推进流程）
+  }
+  // ===== NPC 对话框：底部 1/4 全宽对话框 + 对话框上方左右两侧立绘（左主角 / 右对方；正在说话的一方立绘正常，另一方置灰） =====
+  const PORTRAIT_BY_ID = { princess: 'portraitPrincess', ronin: 'portraitRonin', merchant: 'portraitMerchant', blacksmith: 'portraitBlacksmith' };
+  const porUrls = {};
+  // key：'portraitPrincess' 等内置立绘键，或 'npc:<NPC id>'（来自 js/npcs.js 的 portrait 字段）
+  function portraitUrl(key) {
+    if (!porUrls[key]) {
+      let sp = G.SPR[key];
+      if (!sp && key.indexOf('npc:') === 0) sp = (G.SPR.portraitNpc || {})[key.slice(4)];
+      porUrls[key] = sp && sp.img ? sp.img.toDataURL() : '';
+    }
+    return porUrls[key];
+  }
+  function playerPortraitKey() {
+    const p = game.player;
+    return (p && p.tmpl === 'ronin') ? 'portraitRonin' : 'portraitPrincess';
+  }
+  function playerTitle() {
+    const p = game.player;
+    return (p && p.tmpl === 'ronin') ? '浪人' : '公主';
+  }
+  function npcPortraitKey(npc) {
+    // 优先用 js/npcs.js 里这名 NPC 自己的立绘（portrait 字段），没有时退回按模板的默认立绘
+    if (npc && npc.id && (G.SPR.portraitNpc || {})[npc.id]) return 'npc:' + npc.id;
+    if (npc && npc.id && PORTRAIT_BY_ID[npc.id]) return PORTRAIT_BY_ID[npc.id];
+    return npc && npc.tmpl === 'blacksmith' ? 'portraitBlacksmith' : 'portraitMerchant';
+  }
+  // npc: { id, name, tmpl, solo }；pages: [{ who: 'npc' | 'player', text }]（text 可含 <br>）；primary: { label, fn } 在最后一页按 Enter / 点击对话框触发
+  // solo: true = 只有主角独白（不显示右侧立绘，所有页都用主角头像）；onClose: 对话框关闭后的回调
+  function talkDialog(npc, pages, primary, onClose) {
+    dlg = { id: npc.id || '', name: npc.name || 'NPC', tmpl: npc.tmpl || 'merchant', solo: !!npc.solo, pages: (pages || []).filter((pg) => pg && pg.text), i: 0, primary: primary || null, onClose: onClose || null };
+    if (!dlg.pages.length) dlg.pages.push({ who: 'npc', text: '……' });
+    renderDialog();
+  }
+  function renderDialog() {
+    if (!dlg) return;
+    const pg = dlg.pages[dlg.i] || dlg.pages[0];
+    const playerTalk = dlg.solo || pg.who === 'player';
+    const html = '<div class="dlg"><div class="dlg-stage">' +
+      '<img class="por left' + (playerTalk ? '' : ' off') + '" width="48" height="60" alt="" src="' + portraitUrl(playerPortraitKey()) + '">' +
+      (dlg.solo ? '' : '<img class="por right' + (playerTalk ? ' off' : '') + '" width="48" height="60" alt="" src="' + portraitUrl(npcPortraitKey(dlg)) + '">') + '</div>' +
+      '<div class="dlg-box" id="dlg-box"><div class="dlg-head">' +
+      '<span class="dlg-name">' + (playerTalk ? playerTitle() : dlg.name) + '</span></div>' +
+      '<div class="dlg-text">' + pg.text + '</div></div></div>';
+    openUI('dialog', html);
+    // 左键点对话框内外任意位置都翻到下一句（#dlg-box 的点击会冒泡到 .dlg）
+    const root = uiEl.querySelector('.dlg');
+    if (root) root.onclick = () => dialogConfirm();
+  }
+  // Enter / J / Space / 点击对话框：翻到下一页；最后一页有主按钮就执行主按钮，否则关闭
+  function dialogConfirm() {
+    if (!dlg) { closeUI(); return; }
+    if (dlg.i < dlg.pages.length - 1) { dlg.i++; G.audio.talk(); renderDialog(); return; }
+    if (dlg.primary) dlg.primary.fn();
+    else closeUI();
+  }
+  // ===== NPC 对话段（数据在 js/npcs.js 的 talks 数组，可用 npcEditor.html 逐句增删改）=====
+  // 事件检测：判断某个事件是否已发生
+  function npcEventOn(ev, npc) {
+    switch (ev) {
+      case 'talked': return !!(npc && npc.talked);   // 曾与这名 NPC 对话过
+      case 'forged': return !!game.quest.forged;      // 铁枪已修好（铁匠任务完成）
+      case 'dash': return !!game.dashOk;              // 已通过冲刺试炼（解锁冲刺）
+      case 'shopped': return !!game.shopped;          // 曾在商人处买过装备
+      default: return false;
+    }
+  }
+  // 物品检测：判断玩家是否持有某件武器 / 已找回某个任务道具（anvil 铁砧；block 铁块已不参与任务）
+  function npcItemOn(it, p) {
+    if (it === 'anvil') return !!game.quest.anvil;
+    return !!(p && Array.isArray(p.bag) && p.bag.indexOf(it) >= 0);
+  }
+  // 选对话段：先按从上到下的顺序在「有条件的段」（events 或 items 非空）里找第一个全部满足的；都没命中时才用第一段「无条件段」（events 与 items 都为空）兜底
+  // 这样无条件段（通常是第一次见面时的长对话）不会挡住后面带条件的段（比如只勾了「曾对话过 talked」的再次对话段）
+  function pickNpcTalk(def, npc, p) {
+    const talks = def && Array.isArray(def.talks) ? def.talks : [];
+    let fallback = null;
+    for (const t of talks) {
+      const evs = Array.isArray(t.events) ? t.events : [];
+      const its = Array.isArray(t.items) ? t.items : [];
+      if (!evs.length && !its.length) {
+        if (!fallback) fallback = t;
+        continue;
+      }
+      if (evs.every((e) => npcEventOn(e, npc)) && its.every((i) => npcItemOn(i, p))) return t;
+    }
+    return fallback;
+  }
+  function talkPages(talk, fallbackText) {
+    const lines = talk && Array.isArray(talk.lines) ? talk.lines.filter((l) => l && l.text) : [];
+    if (!lines.length) return [{ who: 'npc', text: fallbackText || '……' }];
+    return lines.map((l) => ({ who: l.who === 'player' ? 'player' : 'npc', text: String(l.text) }));
+  }
+  // NPC 对话：按对话段决定开启哪一段；最后一句确认后按该段的 action 触发：none 仅对话 / shop 打开装备商店 / forge 把铁砧交给他（修枪）
+  // 浪人（主角模板 ronin）只显示固定寒暄，不走对话段
+  function openDialog(npc) {
+    const tmpl = npc && npc.tmpl ? npc.tmpl : 'merchant';
+    const def = npcDef(tmpl);
+    const name = def.name || 'NPC';
+    const p = game.player;
+    const who = { id: def.id || tmpl, name: name, tmpl: tmpl };
+    G.audio.talk();
+    if (p && p.tmpl === 'ronin') {
+      talkDialog(who, [
+        { who: 'npc', text: tmpl === 'blacksmith' ? '“浪人一身轻装，没什么可修的。”' : '“浪人一身轻装，用不上这些。”' },
+        { who: 'player', text: '“那就不打扰了。”' }
+      ], null);
+      return;
+    }
+    const talk = pickNpcTalk(def, npc, p);
+    if (npc) npc.talked = true;   // 记下「和这名 NPC 对话过」，供后续对话段的事件检测使用
+    const pages = talkPages(talk, '……');
+    const act = talk && talk.action;
+    let primary = null;
+    if (act === 'shop') primary = { label: '进入商店', fn: openShop };
+    else if (act === 'forge') primary = { label: '把铁砧交给他', fn: () => forgeSpear(npc) };
+    talkDialog(who, pages, primary);
+  }
+  // 铁匠修枪：把「破损铁枪」(w_broken) 修复为「铁枪」(w_iron)；修好后按「铁枪已修好（forged）」事件重新选对话段显示台词
+  function forgeSpear(npc) {
+    const p = game.player;
+    if (!p) return;
+    const i = p.bag.indexOf('w_broken');
+    if (i >= 0) p.bag.splice(i, 1);
+    if (p.bag.indexOf('w_iron') < 0) p.bag.push('w_iron');
+    if (p.eq.weapon === 'w_broken') p.eq.weapon = 'w_iron';
+    removeProp(p, 'anvil', 1);   // 铁砧交给铁匠，从道具栏扣掉（旧档里若还有铁块也一并收走）
+    removeProp(p, 'block', 1);
+    const hp0 = p.hp;
+    recalc(p);
+    p.hp = Math.max(1, Math.min(p.maxHp, hp0));
+    game.quest.forged = true;
+    G.audio.chest();
+    G.audio.heal();
+    G.particles.burst(p.x, p.y - 4, 26, { speed: 95, life: 0.6, color: [PAL.y, PAL.o, PAL.w], size: 2 });
+    const def = npcDef('blacksmith');
+    const who = { id: def.id || 'blacksmith', name: def.name || '铁匠', tmpl: 'blacksmith' };
+    const talk = pickNpcTalk(def, npc || {}, p);
+    talkDialog(who, talkPages(talk, '“修好了，拿好你的铁枪！”'), null);
+  }
+  function openShop() {
+    renderShop();
+  }
+  function slotItems(slot) {
+    return ITEMS.filter((it) => it.slot === slot);
+  }
+  // 商人的货物：来自 js/npcs.js 里商人 NPC 的 goods: [{ id: 装备 id, count: 库存数量（0 = 不限量）, price: 售价（XP） }]（可在 npcEditor.html 的商人页面编辑）
+  // 没写 goods 字段时退回默认：全部装备按各自 price 不限量出售（旧的商店行为）
+  function merchantGoods() {
+    const def = npcDef('merchant');
+    if (Array.isArray(def.goods)) return def.goods.filter((g) => g && ITEM_BY_ID[g.id]);
+    return ITEMS.map((it) => ({ id: it.id, count: 0, price: it.price }));
+  }
+  function goodPrice(g) {
+    const it = ITEM_BY_ID[g.id];
+    return g.price != null ? Math.max(0, g.price | 0) : (it ? it.price : 0);
+  }
+  // 剩余可买件数：count<=0 视为不限量（Infinity）；否则取存档里扣过的剩余数，没扣过就是初始库存
+  function goodLeft(g) {
+    const n = Math.max(0, g.count | 0);
+    if (n <= 0) return Infinity;
+    return game.shopStock[g.id] !== undefined ? Math.max(0, game.shopStock[g.id] | 0) : n;
+  }
+  function shopGoodsOfSlot(slot) {
+    return merchantGoods().filter((g) => ITEM_BY_ID[g.id].slot === slot);
+  }
+  // 更换某部位的装备（id 为 null 表示卸下）：上限提高时补上新增的心，降低时截断当前血量；浪人不能换装备
+  function equipItem(p, slot, id) {
+    if (p.tmpl !== 'princess') return;
+    if (id) {
+      const it = ITEM_BY_ID[id];
+      if (!it || it.slot !== slot || p.bag.indexOf(id) < 0) return;
+    }
+    const oldMax = p.maxHp;
+    p.eq[slot] = id || null;
+    recalc(p);
+    if (p.maxHp > oldMax) p.hp = Math.min(p.maxHp, p.hp + (p.maxHp - oldMax));
+    else p.hp = Math.max(1, Math.min(p.maxHp, p.hp));
+  }
+  // 把界面里的 canvas[data-icon] 画成对应装备的像素图标（空字符串 = 空位图标）
+  function paintItemIcons(root) {
+    root.querySelectorAll('canvas[data-icon]').forEach((cv) => {
+      const id = cv.dataset.icon;
+      const s = id && id.indexOf('prop:') === 0 ? ((G.SPR.propIcon || {})[id.slice(5)] || G.SPR.iconEmpty) : ((id && G.SPR.itemIcon[id]) || G.SPR.iconEmpty);
+      const c = cv.getContext('2d');
+      c.imageSmoothingEnabled = false;
+      c.clearRect(0, 0, cv.width, cv.height);
+      c.drawImage(s.img, 0, 0, s.w, s.h, 0, 0, cv.width, cv.height);
+    });
+  }
+  function renderShop() {
+    const p = game.player;
+    let tab = game.shopTab || SLOTS[0].id;
+    if (!SLOTS.some((s) => s.id === tab)) tab = SLOTS[0].id;
+    let tabs = '';
+    for (const s of SLOTS) {
+      tabs += '<button class="tab' + (s.id === tab ? ' on' : '') + '" data-s="' + s.id + '">' + s.name + '</button>';
+    }
+    const eqIt = ITEM_BY_ID[p.eq[tab]];
+    let items = '';
+    shopGoodsOfSlot(tab).forEach((g, i) => {
+      const it = ITEM_BY_ID[g.id];
+      const own = p.bag.indexOf(it.id) >= 0;
+      const on = p.eq[tab] === it.id;
+      const left = goodLeft(g);
+      const soldOut = !own && left <= 0;
+      const price = goodPrice(g);
+      const poor = !own && !soldOut && game.xp < price;
+      const st = on ? '装备中' : own ? '点击穿戴' : soldOut ? '已售罄' : price + ' XP' + (left !== Infinity ? '（剩 ' + left + '）' : '');
+      items += '<button class="item' + (on ? ' owned on' : own ? ' owned' : soldOut ? ' poor' : poor ? ' poor' : '') + '" data-i="' + i + '">' +
+        '<span class="iname"><canvas class="icn" width="24" height="24" data-icon="' + it.id + '"></canvas>' +
+        '<span>' + it.name + '<span class="desc">' + it.desc + '</span></span></span>' +
+        '<span class="price">' + st + '</span></button>';
+    });
+    if (!items) items = '<div class="sub" style="padding:10px 2px">这个部位暂时没有货物。</div>';
+    openUI('shop',
+      '<div class="panel shop"><h2>装备商店</h2>' +
+      '<div class="xpline">当前经验：' + game.xp + ' XP　·　' + SLOTS.find((s) => s.id === tab).name + '：' + (eqIt ? eqIt.name : '（空）') + '</div>' +
+      '<div class="tabs">' + tabs + '</div>' +
+      '<div class="items">' + items + '</div>' +
+      '<div class="sub">点击购买并自动穿戴 · 点击已拥有的装备可穿戴 · Esc 离开</div>' +
+      '<div class="row-btns"><button class="btn alt" id="ui-leave">离开商店</button></div></div>');
+    paintItemIcons(uiEl);
+    uiEl.querySelectorAll('.tab').forEach((b) => { b.onclick = () => { game.shopTab = b.dataset.s; renderShop(); }; });
+    uiEl.querySelectorAll('.item').forEach((b) => { b.onclick = () => buyItem(tab, +b.dataset.i); });
+    uiEl.querySelector('#ui-leave').onclick = closeUI;
+  }
+  function buyItem(slot, idx) {
+    const p = game.player;
+    if (!p) return;
+    const g = shopGoodsOfSlot(slot)[idx];
+    if (!g) return;
+    const it = ITEM_BY_ID[g.id];
+    if (!it) return;
+    if (p.bag.indexOf(it.id) < 0) {
+      const left = goodLeft(g);
+      if (left <= 0) {           // 已售罄
+        G.audio.hit();
+        return;
+      }
+      const price = goodPrice(g);
+      if (game.xp < price) {
+        G.audio.hit();
+        return;
+      }
+      game.xp -= price;
+      if (left !== Infinity) game.shopStock[it.id] = left - 1;   // 有限量货物扣库存
+      p.bag.push(it.id);
+      game.shopped = true;   // 记下「在商人处买过装备」，供 NPC 对话段的事件检测使用
+      G.audio.heal();
+      G.particles.burst(p.x, p.y - 4, 14, { speed: 60, life: 0.4, color: ['#8fd8ff', PAL.y, PAL.w], size: 2 });
+    } else if (p.eq[slot] === it.id) {
+      return;
+    }
+    equipItem(p, slot, it.id);
+    renderShop();
+  }
+  function itemInfoHtml(id) {
+    const it = id ? ITEM_BY_ID[id] : null;
+    if (it) return '<b>' + it.name + '</b>' + it.desc;
+    const pd = id ? PROP_BY_ID[id] : null;
+    if (pd) return '<b>' + pd.name + '</b>' + pd.desc + (pd.effect === 'heal1' ? '（点击使用）' : '');
+    return '<span class="dim">指向图标查看说明 · 点击穿戴 / 卸下 · Esc 继续游戏</span>';
+  }
+  function itemInfoText(id) {
+    const it = id ? ITEM_BY_ID[id] : null;
+    if (it) return it.name + '：' + it.desc;
+    const pd = id ? PROP_BY_ID[id] : null;
+    if (pd) return pd.name + '：' + pd.desc;
+    return '指向图标查看说明 · 点击穿戴 / 卸下 · Esc 继续游戏';
+  }
+  // 装备区：每种装备一行（部位名 + 图标；最左为「空」位，其后是已拥有的该部位装备）
+  function equipRowsHtml(p) {
+    let rows = '';
+    for (const s of SLOTS) {
+      const cur = p.eq[s.id] || '';
+      let icons = '<button class="ic' + (cur ? '' : ' on') + '" data-s="' + s.id + '" data-id="">' +
+        '<canvas width="24" height="24" data-icon=""></canvas></button>';
+      for (const it of slotItems(s.id)) {
+        if (p.bag.indexOf(it.id) < 0) continue;
+        icons += '<button class="ic' + (it.id === cur ? ' on' : '') + '" data-s="' + s.id + '" data-id="' + it.id + '">' +
+          '<canvas width="24" height="24" data-icon="' + it.id + '"></canvas></button>';
+      }
+      rows += '<div class="eqrow"><span class="slotname">' + s.name + '</span><div class="icons">' + icons + '</div></div>';
+    }
+    return rows;
+  }
+  // 暂停界面（打开时游戏不暂停）：人物立绘站在上方（不在菜单框内）；下方是分栏的暂停菜单，配色与对话框一致：
+  //   左侧「角色」信息（属性竖排、行距紧凑）+ 左下「说明」框；右侧上方「装备」每种装备一行（点击图标即穿戴 / 卸下，立即生效）；
+  //   右侧下方「道具」= 5×10 背包格子（格子与装备图标同大）
+  function openPause(infoId) {
+    const p = game.player;
+    const dist = Math.round(240 * p.dashTime + 17);
+    const ronin = p.tmpl === 'ronin';
+    const stat = (label, val) => '<div><span>' + label + '</span><b>' + val + '</b></div>';
+    // 「道具」格（5×10 背包）：已拾取的道具按顺序放进格子（带数量角标），其余为空格子
+    let bag = '';
+    let bn = 0;
+    for (const id of Object.keys(p.props || {})) {
+      const def = PROP_BY_ID[id];
+      if (!def || bn >= 50) continue;
+      const c = p.props[id];
+      bag += '<button class="bagcell filled" data-prop="' + id + '" title="' + def.desc + '"><canvas width="24" height="24" data-icon="prop:' + id + '"></canvas>' + (c > 1 ? '<span class="cnt">' + c + '</span>' : '') + '</button>';
+      bn++;
+    }
+    for (; bn < 50; bn++) bag += '<div class="bagcell"></div>';
+    openUI('pause',
+      '<div class="pausewrap">' +
+      '<div class="pausestage"><img class="por" src="' + portraitUrl(playerPortraitKey()) + '" width="48" height="60" alt=""><div class="pname">' + playerTitle() + '</div></div>' +
+      '<div class="panel pause">' +
+      '<div class="hbtns"><button class="btn mini alt" id="ui-title">返回标题画面</button><button class="btn mini" id="ui-resume">继续游戏</button></div>' +
+      '<div class="pbody">' +
+      '<div class="pcol pcl-info"><div class="coltitle">角色</div>' +
+      '<div class="stats">' +
+      stat('血量', p.hp + ' / ' + p.maxHp) + stat('经验', game.xp) + stat('攻击力', p.dmg) +
+      stat('冲刺能量', game.energy + ' / ' + ENERGY_MAX) + stat('冲刺距离', p.canDash ? dist + ' px' : '未解锁') + stat('杀敌数', game.kills) +
+      '</div>' +
+      (ronin ? '' : '<div class="eqinfo" id="ui-info">' + itemInfoHtml(infoId) + '</div>') +
+      '</div>' +
+      '<div class="pcol pcl-gear"><div class="coltitle">装备</div>' +
+      (ronin
+        ? '<div class="eqinfo ronin">浪人不能更换装备，自带能力等同：飞马靴（冲刺更远）· 风之靴（移速更快）· 忍者鞋（空中冲刺可击地面敌人）· 风刃披风（冲刺伤害 +1）· 结晶项链（冲刺击杀能量 +1）　技能：E 潜行刺杀（3 能量，5 秒隐身并失去仇恨）· Q 螺旋手里剑（5 能量，伤害 5，穿过整个屏幕）</div>'
+        : '<div class="eqflow">' + equipRowsHtml(p) + '</div>') +
+      '<div class="bagrow"><span class="bagtag">道具</span><div class="baggrid">' + bag + '</div></div>' +
+      '</div>' +
+      '</div></div></div>');
+    paintItemIcons(uiEl);
+    const infoEl = uiEl.querySelector('#ui-info');
+    if (infoEl) infoEl.title = itemInfoText(infoId);
+    uiEl.querySelectorAll('.ic').forEach((b) => {
+      const slot = b.dataset.s, id = b.dataset.id || null;
+      b.onmouseenter = b.onfocus = () => { infoEl.innerHTML = itemInfoHtml(id); infoEl.title = itemInfoText(id); };
+      b.onclick = () => {
+        // 再点一次已穿戴的图标 = 卸下
+        equipItem(p, slot, id && p.eq[slot] !== id ? id : null);
+        openPause(id);
+      };
+    });
+    // 道具格：悬停 / 点击在左下说明框显示说明；怪物精华点击即使用（恢复 1 颗心）
+    uiEl.querySelectorAll('.bagcell.filled').forEach((b) => {
+      const id = b.dataset.prop;
+      const show = () => { if (infoEl) { infoEl.innerHTML = itemInfoHtml(id); infoEl.title = itemInfoText(id); } };
+      b.onmouseenter = b.onfocus = show;
+      b.onclick = () => {
+        const def = PROP_BY_ID[id];
+        if (!def) return;
+        if (def.effect === 'heal1') {
+          if (p.hp >= p.maxHp) { G.audio.hit(); if (infoEl) infoEl.innerHTML = '<b>' + def.name + '</b>血量已满，暂时用不上。'; return; }
+          useProp(id);
+        } else show();
+      };
+    });
+    uiEl.querySelector('#ui-resume').onclick = closeUI;
+    uiEl.querySelector('#ui-title').onclick = toTitle;
+  }
+  // 从暂停界面返回标题画面（本局进度丢弃；已写入档位的存档不受影响）
+  function toTitle() {
+    closeUI();
+    refreshSlots();
+    game.menu = 'main';
+    game.mainSel = 0;
+    game.selSlot = 0;
+    game.banner = 0;
+    game.bannerText = '';
+    game.stopT = 0;
+    game.shakeAmt = 0;
+    game.saveFx = -1;
+    game.tutorial = null;
+    game.tip = null;
+    game.state = 'title';
+  }
+  // 冲刺试炼石碑：对话确认后召唤 4 只幻影史莱姆
+  function openTrialDialog(tr) {
+    G.audio.talk();
+    game.trialTr = tr;
+    openUI('trial',
+      '<div class="panel"><h2>冲刺试炼</h2>' +
+      '<div style="font-size:15px;margin:6px 0 2px">“以长枪击败 4 只幻影，证明你的迅捷！”</div>' +
+      '<div class="sub">完成试炼即可领悟冲刺（右键 / K / Shift，朝光标方向）</div>' +
+      '<div class="row-btns"><button class="btn" id="ui-next">开始试炼</button><button class="btn alt" id="ui-leave">离开</button></div></div>');
+    uiEl.querySelector('#ui-next').onclick = () => startTrial(game.trialTr);
+    uiEl.querySelector('#ui-leave').onclick = closeUI;
+  }
+  function startTrial(tr) {
+    closeUI();
+    if (!tr || game.trial) return;
+    const types = ['slime', 'slime', 'slime', 'slime'];
+    const n = types.length;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + 0.4;
+      let x = tr.x + Math.cos(a) * 26, y = tr.y + Math.sin(a) * 26;
+      if (!G.world.isFree(x, y, 12, 8)) { x = tr.x + Math.cos(a) * 14; y = tr.y + Math.sin(a) * 14; }
+      game.spawns.push({ type: types[i], x: x, y: y, t: 0.6 + i * 0.12, camp: -1, trial: true });
+    }
+    game.trial = { left: n, tr: tr };
+    game.banner = 1.3;
+    game.bannerText = 'TRIAL START';
+    G.audio.charge();
+  }
+  function updateUI(inp) {
+    if (game.ui === 'dialog') {
+      // Enter / J / Space：翻到下一页；最后一页有主按钮就按主按钮（进入商店 / 把材料交给他），否则关闭；Esc 关闭
+      if (inp.menuConfirm()) dialogConfirm();
+      else if (inp.menuBack()) closeUI();
+    } else if (game.ui === 'trial') {
+      if (inp.menuConfirm()) startTrial(game.trialTr);
+      else if (inp.menuBack()) closeUI();
+    } else if (game.ui === 'shop') {
+      if (inp.menuBack()) closeUI();
+      else {
+        const d = inp.digitPressed();
+        const tab = game.shopTab || SLOTS[0].id;
+        if (d && shopGoodsOfSlot(tab)[d - 1]) buyItem(tab, d - 1);
+      }
+    } else if (game.ui === 'pause') {
+      // 暂停菜单打开时游戏不暂停：只有 Esc / Backspace（或点「继续游戏」）才关闭，避免走跳时空格误关
+      if (inp.menuBack()) closeUI();
+    }
+  }
+
+  // 全部营地的敌人重新出现在各自的固定点位
+  function spawnAll() {
+    game.enemies.length = 0;
+    game.spawns.length = 0;
+    game.shots.length = 0;
+    for (let ci = 0; ci < game.camps.length; ci++) {
+      const camp = game.camps[ci];
+      camp.essence = false;
+      const n = camp.types.length;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + ci * 0.7;
+        const r = n > 1 ? 11 : 0;
+        game.spawns.push({
+          type: camp.types[i],
+          x: camp.x + Math.cos(a) * r,
+          y: camp.y + Math.sin(a) * r,
+          t: 0.7 + ci * 0.05,
+          camp: ci
+        });
+      }
+    }
+  }
+
+  // 当前地图的宝箱（world 'c' 地形）：按地图上的顺序建列表；已打开的状态记在 game.chestGot（"地图下标:序号"）
+  function buildChests() {
+    const mi = game.mapIdx;
+    game.chests = G.world.chests.map((c, k) => ({ x: c.x, y: c.y, id: c.id, key: mi + ':' + k, opened: !!game.chestGot[mi + ':' + k] }));
+  }
+  // 打开宝箱：给装备（进背包，不加自动穿戴）或道具（进道具格），并弹出横幅提示「获得装备 / 获得道具：名字」——和捡到怪物精华一样
+  function openChest(c, p) {
+    c.opened = true;
+    game.chestGot[c.key] = 1;
+    G.audio.chest();
+    G.particles.burst(c.x, c.y - 6, 22, { speed: 88, life: 0.6, color: [PAL.y, PAL.o, PAL.w, '#fff3c0'], size: 2 });
+    const it = ITEM_BY_ID[c.id];
+    const pd = PROP_BY_ID[c.id];
+    if (it) {
+      if (p.bag.indexOf(it.id) < 0) p.bag.push(it.id);
+      game.banner = 2.0;
+      game.bannerText = '获得装备：' + it.name;
+    } else if (pd) {
+      addProp(p, pd.id, 1);
+      game.banner = 2.0;
+      game.bannerText = '获得道具：' + pd.name;
+    } else {
+      game.banner = 1.4;
+      game.bannerText = '宝箱是空的……';
+    }
+  }
+
+  // 切换到第 i 张地图：重建营地/篝火/敌人（玩家对象保留）
+  function enterMap(i) {
+    G.world.load(i);
+    game.mapIdx = i;
+    game.camps = G.world.camps.map((c) => ({ x: c.x, y: c.y, types: c.types }));
+    game.saves = G.world.saves.map((s) => ({ x: s.x, y: s.y, cool: false, lit: false }));
+    if (game.saveMap === i && game.saveIdx >= 0 && game.saves[game.saveIdx]) game.saves[game.saveIdx].lit = true;
+    buildChests();
+    game.drops.length = 0;
+    game.orbs.length = 0;
+    game.thrown.length = 0;
+    G.particles.list.length = 0;
+    game.trial = null;
+    game.tip = null;
+    spawnAll();
+  }
+
+  // ================= 第一章开场教学：醒来 → 独白 → 移动/跳跃提示 → 在破船边拾取「破损的铁枪」→ 学会攻击 =================
+  // 此时公主身上没有武器（canAttack = false，不能攻击）；拾取并装备破损的铁枪后才算正式开始
+  // 开场醒来时间轴（秒）：黑屏保持 hold → 渐亮 fadeT（同时公主趴着）→ lieEnd 开始起身 → upEnd 站直 → dialogAt 弹出独白
+  const WAKE = { hold: 0.45, fadeT: 1.55, glow0: 1.9, glowT: 1.3, lieEnd: 0.9, upEnd: 2.7, dialogAt: 3.25 };
+  function beginTutorial() {
+    const p = game.player;
+    if (!p || !G.world.spear) return;
+    game.tutorial = { phase: 'wake', t: 0 };
+    p.facing = Math.PI / 2;
+    p.vx = 0; p.vy = 0; p.kx = 0; p.ky = 0;
+    G.world.snapCam(p.x, p.y - 6);
+  }
+  const TUT_PRINCESS = { id: 'princess', name: '公主', tmpl: 'princess', solo: true };
+  // 提示框（和 NPC 对话框同款：底部 1/4 全宽深蓝半透明 + 金边，只是不显示立绘）；按鼠标左键结束
+  function showTip(text, tag) {
+    game.tip = { text: text, tag: tag || '' };
+  }
+  function dismissTip() {
+    const tip = game.tip;
+    if (!tip || game.state !== 'play') return;
+    game.tip = null;
+    const tut = game.tutorial;
+    if (!tut) return;
+    if (tip.tag === 'got' && tut.phase === 'got') {
+      tut.phase = 'atk';
+      showTip('鼠标左键攻击', 'atk');
+    } else if (tip.tag === 'atk' && tut.phase === 'atk') {
+      G.input.simulateAttack();   // 这一下左键同时打出普通攻击，教学随之结束
+    }
+  }
+  // 过场独白来自 js/story.js 的 window.STORY（可用 storyEditor.html 编辑：增删改每一句）；缺省 / 为空时用内置默认台词
+  const STORY = window.STORY || {};
+  function storyPages(key, def) {
+    const a = STORY[key];
+    if (!Array.isArray(a)) return def;
+    const pages = a.map((p) => (typeof p === 'string' ? { who: 'player', text: p } : p))
+      .filter((p) => p && p.text)
+      .map((p) => ({ who: 'player', text: String(p.text) }));
+    return pages.length ? pages : def;
+  }
+  function tutorialAsk() {
+    const pages = storyPages('wake', [
+      { who: 'player', text: '“这是哪里？”' },
+      { who: 'player', text: '“好像是一个小岛。”' }
+    ]);
+    talkDialog(TUT_PRINCESS, pages, null, () => {
+      if (!game.tutorial) return;
+      game.tutorial.phase = 'roam';
+      showTip('使用 WASD 移动，空格键跳跃', 'move');
+    });
+  }
+  function tutorialPick() {
+    const pages = storyPages('pickup', [
+      { who: 'player', text: '“这是护卫骑士的铁枪！”' },
+      { who: 'player', text: '“谢谢你，护卫骑士。”' },
+      { who: 'player', text: '“我会保护好自己的。”' },
+      { who: 'player', text: '“护卫骑士...”' }
+    ]);
+    talkDialog(TUT_PRINCESS, pages, null, () => {
+      const p = game.player, tut = game.tutorial;
+      if (!p || !tut) return;
+      if (p.bag.indexOf('w_broken') < 0) p.bag.push('w_broken');
+      p.eq.weapon = 'w_broken';
+      const hp0 = p.hp;
+      recalc(p);
+      p.hp = Math.max(1, Math.min(p.maxHp, hp0));
+      G.audio.chest();
+      G.audio.heal();
+      G.particles.burst(p.x, p.y - 4, 22, { speed: 80, life: 0.55, color: [PAL.y, PAL.o, PAL.w], size: 2 });
+      tut.phase = 'got';
+      showTip('公主拾起了“破损的铁枪”。', 'got');
+    });
+  }
+  // 每帧（非 wake / 非对话时）推进教学：接触破船边的断枪即拾取；在「鼠标左键攻击」提示上按左键打出攻击后结束教学并显示章节横幅
+  function updateTutorial(dt, p, inp) {
+    const tut = game.tutorial;
+    if (!tut) return;
+    if (tut.phase === 'roam') {
+      // 破船边的断枪：走上去（接触）即触发拾取，不需要按键
+      const sp = G.world.spear;
+      if (sp && Math.abs(p.x - sp.x) < 14 && Math.abs(p.y - sp.y) < 18) {
+        tut.phase = 'pick';
+        game.tip = null;
+        tutorialPick();
+      }
+    } else if (tut.phase === 'atk') {
+      if (inp.attackPressed() && p.canAttack) {
+        game.tutorial = null;
+        game.tip = null;
+        game.banner = 2.0;
+        game.bannerText = G.world.tag;
+      }
+    }
+  }
+
+  function reset(startMap) {
+    const mi = Math.max(0, Math.min(Math.max(0, (window.MAPS || []).length - 1), startMap | 0));
+    game.resetMap = mi;
+    game.saveMap = 0;
+    game.saveIdx = -1;
+    game.energy = 0;
+    game.dashOk = false;
+    game.quest = { anvil: false, forged: false };
+    game.shopped = false;
+    game.bonfireSeen = false;
+    game.chestGot = {};
+    game.trial = null;
+    game.tutorial = null;
+    game.tip = null;
+    game.shopTab = SLOTS[0].id;
+    game.shopStock = {};
+    enterMap(mi);
+    game.player = makePlayer(G.world.start.x, G.world.start.y, game.hero);
+    closeUI();
+    game.kills = 0;
+    game.deaths = 0;
+    game.playT = 0;
+    game.xp = 0;
+    game.orbs.length = 0;
+    game.saveFx = -1;
+    game.banner = 0;
+    game.bannerText = '';
+    game.stopT = 0;
+    game.shakeAmt = 0;
+    G.world.snapCam(game.player.x, game.player.y);
+  }
+
+  // 阵亡后：在最近用过的篝火复活（没存过档就回本局起始地图的出生点），回满血并刷新全图敌人
+  function respawn() {
+    const sp = game.saveIdx >= 0 ? game.saves[game.saveIdx] : null;
+    const map = sp ? game.saveMap : (game.resetMap | 0);
+    if (game.mapIdx !== map) {
+      enterMap(map);
+    } else {
+      buildChests();
+      game.drops.length = 0;
+      game.orbs.length = 0;
+      game.thrown.length = 0;
+      G.particles.list.length = 0;
+      spawnAll();
+    }
+    const x = sp ? sp.x : G.world.start.x;
+    const y = sp ? sp.y + 20 : G.world.start.y;
+    const old = game.player;
+    const np = new G.Player(x, y);
+    const sz1 = G.world.surface(np);   // 篝火 / 出生点在高台上时按台面高度复活
+    np.z = sz1; np.visSurf = sz1; np.safeZ = sz1;
+    if (old) {
+      // 阵亡不丢主角、装备与已解锁的冲刺试炼，复活后回满血
+      np.hero = old.hero;
+      np.bag = old.bag.slice();
+      np.eq = Object.assign({}, old.eq);
+      np.canDash = old.canDash;
+      np.props = Object.assign({}, old.props || {});
+    }
+    np.hp = 999;
+    recalc(np);
+    np.hp = np.maxHp;
+    game.player = np;
+    game.trial = null;
+    for (const tr of G.world.trials) tr.cool = false;
+    closeUI();
+    game.banner = 1.6;
+    game.bannerText = sp ? 'RESPAWNED' : 'BACK TO START';
+    game.stopT = 0;
+    game.shakeAmt = 0;
+    G.world.snapCam(x, y);
+    game.state = 'play';
+  }
+
+  // 在篝火处休息：回满血 + 刷新全图敌人 + 设为复活点（记录所在章节）
+  function restAt(p, i) {
+    const sp = game.saves[i];
+    game.saveIdx = i;
+    game.saveMap = game.mapIdx;
+    for (const s of game.saves) s.lit = false;
+    sp.lit = true;
+    p.hp = p.maxHp;
+    game.banner = 1.5;
+    game.bannerText = game.slot >= 0 ? 'SAVED' : 'DEV MODE';   // 档位全满时开发模式不写档
+    G.audio.heal();
+    G.audio.chest();
+    G.particles.burst(sp.x, sp.y - 6, 22, { speed: 80, life: 0.6, color: [PAL.y, PAL.o, PAL.w], size: 2 });
+    spawnAll();
+    saveNow();   // 存到当前档位（记录血量、击杀、游戏时间等）
+  }
+
+  // 踩上地图边缘的路口：按该路口配置的连接（目标地图 + 目标路口）跳转；未配置时退回旧规则（下一张地图的同序号路口）
+  // 一个路口可能由多格 E 组成：从第 N 格踩进去，就落在目标路口的第 N 格（多格路口连接的目标路口长度相同）
+  function goPortal(k, cellIdx) {
+    const count = G.world.mapCount();
+    const src = G.world.portals[k];
+    if (count < 2 && !(src && src.link)) return;
+    if (game.ui === 'pause') closeUI();   // 暂停菜单不暂停游戏：换图时顺手收起菜单
+    let targetMap = (game.mapIdx + 1) % count, targetPortal = k;
+    if (src && src.link) {
+      targetMap = ((src.link.map % count) + count) % count;
+      targetPortal = src.link.portal | 0;
+    }
+    enterMap(targetMap);
+    const tg = G.world.portals.length
+      ? G.world.portals[Math.min(Math.max(targetPortal, 0), G.world.portals.length - 1)]
+      : null;
+    const tc = tg ? (tg.cells[Math.min(Math.max(cellIdx | 0, 0), tg.cells.length - 1)] || tg.cells[0]) : G.world.start;
+    if (tg) tg.cool = true;
+    const p = game.player;
+    p.x = tc.x;
+    p.y = tc.y;
+    const sz2 = G.world.surface(p);   // 路口若在高台上，落地高度按台面算
+    p.vx = 0; p.vy = 0; p.vz = 0; p.kx = 0; p.ky = 0; p.z = sz2; p.dashT = 0;
+    p.air = false;
+    p.visSurf = sz2;
+    p.safeX = tc.x; p.safeY = tc.y; p.safeZ = sz2;
+    G.world.snapCam(p.x, p.y);
+    game.banner = 1.6;
+    game.bannerText = G.world.tag;
+    G.audio.chest();
+  }
+
+  game.hitStop = (t) => {
+    if (t > game.stopT) game.stopT = t;
+  };
+  game.shake = (a) => {
+    if (a > game.shakeAmt) game.shakeAmt = a;
+  };
+
+  // src：伤害来源 'dash' 冲刺 / 'swing' 普通攻击 / 'ulti' 终结突刺 / 'parry' 十字斩 / 'thorns' 荆冠；kb：击退倍率（可选）
+  game.hitEnemy = function (e, fx, fy, dmg, src, kb) {
+    if (!(dmg > 0) || e.dead) return;
+    e.hurt(dmg, fx, fy, kb);
+    G.audio.hit();
+    game.hitStop(0.045);
+    game.shake(2);
+    const p = game.player;
+    // 珍珠头冠的泡泡在出招时已经由主角冒过（每次攻击固定 2 个，空挥 / 命中都一样，见 entities.js 的 BUBBLE_N），命中处不再额外冒泡
+    if (e.dead) {
+      game.kills++;
+      G.audio.kill();
+      game.shake(3);
+      // 冲刺击杀敌人 → 获得冲刺能量（结晶项链额外 +1）
+      if (src === 'dash' && p) {
+        const gain = 1 + (p.f && p.f.crystal ? 1 : 0);
+        const before = game.energy;
+        game.energy = Math.min(ENERGY_MAX, game.energy + gain);
+        if (game.energy > before) {
+          G.particles.burst(p.x, p.y - 6, 10, { speed: 60, life: 0.4, color: [PAL.y, PAL.o, PAL.w], size: 2 });
+        }
+      }
+      // 冲刺试炼：击败全部幻影后解锁冲刺
+      if (e.trial && game.trial) {
+        game.trial.left--;
+        if (game.trial.left <= 0) {
+          game.trial = null;
+          game.dashOk = true;
+          if (p) {
+            p.canDash = true;
+            G.particles.burst(p.x, p.y - 6, 28, { speed: 110, life: 0.7, color: [PAL.y, PAL.w, '#8fd8ff'], size: 2 });
+          }
+          G.audio.chest();
+          G.audio.heal();
+          game.banner = 2.0;
+          game.bannerText = 'DASH UNLOCKED';
+        }
+      }
+      // 掉落经验颗粒（数量由敌人类型决定：史莱姆 1、黄蜂/魔眼 2、巨汉 4）
+      const n = e.t.xp || 1;
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = 40 + Math.random() * 55;
+        game.orbs.push({ x: e.x, y: e.y - 2, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: 0, seed: Math.random() * 6 });
+      }
+      // 营地全部清空 → 按营地怪物的数量与强度算概率，掉落「怪物精华」道具（概率见 essenceChance，上限 90%）
+      const camp = game.camps[e.camp];
+      if (camp && !camp.essence &&
+          !game.enemies.some((o) => o !== e && !o.dead && o.camp === e.camp) &&
+          !game.spawns.some((s) => s.camp === e.camp)) {
+        camp.essence = true;
+        if (Math.random() < essenceChance(camp.types)) game.drops.push({ id: 'monster_essence', x: camp.x, y: camp.y, t: 0 });
+      }
+    }
+  };
+  // 清空营地后掉落「怪物精华」的概率：按该营地每种怪物的数量与强度累计（史莱姆 hp2 dmg1 xp1 → 每只 10%，3 只史莱姆 = 30%），
+  // 怪物越多 / 越强概率越大，上限 90%
+  function essenceChance(types) {
+    let pc = 0;
+    for (const id of (types || [])) {
+      const t = (G.TYPES || {})[id] || { hp: 2, dmg: 1, xp: 1 };
+      pc += 4 + (t.hp || 2) * 2 + (t.dmg || 1) * 2 + Math.max(0, (t.xp || 1) - 1) * 2;
+    }
+    return Math.min(0.9, pc / 100);
+  }
+  game.essenceChance = essenceChance;
+
+  // 武士道指环「十字斩」：以主角为中心、半径 AOE_R 的范围伤害
+  game.crossSlash = function (p, dmg) {
+    G.particles.burst(p.x, p.y - 4, 18, { speed: 120, life: 0.4, color: [PAL.w, PAL.y, PAL.o], size: 2 });
+    for (const e of game.enemies) {
+      if (e.dead) continue;
+      const dx = e.x - p.x, dy = e.y - p.y;
+      if (dx * dx + dy * dy > 46 * 46) continue;
+      if (!(e.z + (e.floor || 0) < p.z + G.P_HZ + 8 && e.z + (e.floor || 0) + e.hz > p.z - 4)) continue;
+      game.hitEnemy(e, p.x, p.y, dmg, 'parry');
+    }
+  };
+  // 荆冠：受击时对周围敌人造成反伤（佩戴荆棘戒指时 +3）
+  game.thorns = function (p) {
+    for (const e of game.enemies) {
+      if (e.dead) continue;
+      const dx = e.x - p.x, dy = e.y - p.y;
+      if (dx * dx + dy * dy > 46 * 46) continue;
+      if (!(e.z + (e.floor || 0) < p.z + G.P_HZ + 8 && e.z + (e.floor || 0) + e.hz > p.z - 4)) continue;
+      G.audio.swing();
+      game.hitEnemy(e, p.x, p.y, p.thornDmg, 'thorns');
+    }
+  };
+
+  game.die = function () {
+    game.state = 'dead';
+    game.deaths++;
+    G.audio.die();
+    game.shake(8);
+    G.particles.burst(game.player.x, game.player.y - 4, 30, {
+      speed: 140, life: 0.8, color: [PAL.r, PAL.w, PAL.b], size: 2
+    });
+  };
+
+  // 主角是否踏在地面上（不在跳跃 / 下落中）：高台上 z 的基准是台面高度（CLIFF_H），按相对脚下台面的高度判断
+  function onGround(p) { return p.z - G.world.surface(p) < 10; }
+
+  function update(dt) {
+    game.time += dt;
+    const inp = G.input;
+
+    if (game.state === 'title') {
+      updateTitleMenu(inp);
+      return;
+    }
+    if (game.state === 'intro') {
+      G.intro.update(dt, game);
+      return;
+    }
+    if (game.state === 'dead') {
+      G.particles.update(dt);
+      if (inp.restart()) respawn();
+      return;
+    }
+
+    // 暂停菜单打开时游戏不暂停（可以一边看菜单一边跑动 / 战斗）；对话 / 商店 / 试炼仍然暂停
+    let uiJustClosed = false;
+    if (game.ui === 'pause') {
+      updateUI(inp);
+      if (!game.ui) uiJustClosed = true;   // 本帧刚用 Esc 关掉，别马上又打开
+    } else if (game.ui) {
+      // 对话 / 商店 / 试炼：不推进游戏，游戏时间也停止
+      updateUI(inp);
+      return;
+    }
+    if (!uiJustClosed && inp.menuBack()) {
+      if (!game.ui) openPause();
+      return;
+    }
+    game.playT += dt;   // 游戏时间（仅游戏中累计）
+    if (game.saveFx >= 0) {
+      game.saveFx += dt;
+      if (game.saveFx > SAVE_FX_T) game.saveFx = -1;
+    }
+    if (game.stopT > 0) {
+      game.stopT -= dt;
+      return;
+    }
+
+    const p = game.player;
+    const tut = game.tutorial;
+    if (tut && tut.phase === 'wake') {
+      // 开场醒来：黑屏 → 亮屏，公主先趴在地上再慢慢站起来，然后才弹出对话框（这段时间不处理操作，也不会被敌人攻击）
+      tut.t += dt;
+      if (tut.t >= WAKE.dialogAt) {
+        tut.phase = 'ask';
+        G.audio.talk();
+        tutorialAsk();
+      }
+      G.particles.update(dt);
+      return;
+    }
+    p.update(dt, game);
+    if (game.banner > 0) game.banner -= dt;
+    if (game.tutorial) updateTutorial(dt, p, inp);
+
+    // 固定点位的敌人从传送预警中出现
+    for (let i = game.spawns.length - 1; i >= 0; i--) {
+      const s = game.spawns[i];
+      s.t -= dt;
+      if (s.t <= 0) {
+        game.spawns.splice(i, 1);
+        const en = new G.Enemy(s.type, s.x, s.y, s.camp);
+        en.trial = !!s.trial;
+        game.enemies.push(en);
+        G.particles.burst(s.x, s.y, 8, { speed: 50, life: 0.3, color: [PAL.p, PAL.m] });
+      }
+    }
+
+    for (const e of game.enemies) e.update(dt, game);
+
+    // 敌人之间、敌人与主角之间互相推开，避免叠在一起
+    const es = game.enemies;
+    for (let i = 0; i < es.length; i++) {
+      for (let j = i + 1; j < es.length; j++) {
+        const a = es[i], b = es[j];
+        const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.01;
+        const min = (a.w + b.w) / 2;
+        if (d < min) {
+          const push = (min - d) / 2;
+          G.world.move(a, (-dx / d) * push, (-dy / d) * push);
+          G.world.move(b, (dx / d) * push, (dy / d) * push);
+        }
+      }
+    }
+    for (const e of es) {
+      const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 0.01;
+      const min = (e.w + p.w) / 2;
+      if (d < min) G.world.move(e, (dx / d) * (min - d), (dy / d) * (min - d));
+    }
+    for (let i = es.length - 1; i >= 0; i--) {
+      if (es[i].dead) es.splice(i, 1);
+    }
+
+    // 魔眼弹丸：贴地飞行，跳起来或冲刺无敌都能躲
+    for (let i = game.shots.length - 1; i >= 0; i--) {
+      const s = game.shots[i];
+      s.life -= dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      if (Math.random() < 0.35) {
+        G.particles.burst(s.x, s.y - (s.vs != null ? s.vs : s.z), 1, { speed: 12, life: 0.2, color: PAL.m });
+      }
+      let gone = s.life <= 0;
+      if (!gone && G.world.blocksShot(s.x, s.y, s.z)) {
+        gone = true;
+        G.particles.burst(s.x, s.y, 5, { speed: 40, life: 0.25, color: [PAL.m, PAL.w] });
+      }
+      // 隐身斗篷：免疫敌人弹丸（弹丸直接穿过）
+      if (!gone && !(p.f && p.f.cloak) && Math.abs(p.x - s.x) < p.w / 2 + 2 && Math.abs(p.y - s.y) < p.h / 2 + 2
+          && s.z < p.z + G.P_HZ && p.z < s.z + 6) {
+        const hp0 = p.hp;
+        p.hurt(game, s.x, s.y, 1);
+        if (p.hp < hp0) gone = true;
+      }
+      if (gone) game.shots.splice(i, 1);
+    }
+
+    // 浪人「螺旋手里剑」：直线飞过整个屏幕，途中每个敌人只结算一次（5 点伤害）
+    for (let i = game.thrown.length - 1; i >= 0; i--) {
+      const s = game.thrown[i];
+      s.t += dt;
+      s.life -= dt;
+      s.x += Math.cos(s.ang) * 330 * dt;
+      s.y += Math.sin(s.ang) * 330 * dt;
+      if (Math.random() < 0.5) {
+        G.particles.burst(s.x, s.y, 1, { speed: 18, life: 0.25, color: [PAL.s, PAL.w, PAL.S] });
+      }
+      for (const e of game.enemies) {
+        if (e.dead || s.hit.has(e)) continue;
+        // 判定半径 28 = 浪人冲刺斩击（挥砍弧）的半径；再外扩敌人半个身位
+        if (Math.hypot(e.x - s.x, e.y - s.y) < 28 + e.w / 2) {
+          s.hit.add(e);
+          game.hitEnemy(e, s.x, s.y, 5, 'shuriken');
+        }
+      }
+      if (s.life <= 0) game.thrown.splice(i, 1);
+    }
+
+    // 宝箱（地图上的 'c' 地形）：实心障碍，贴着它（相邻格）即打开，获得装备或道具（只触发一次，状态记在 game.chestGot）
+    for (const c of game.chests) {
+      if (c.opened) continue;
+      if (onGround(p) && Math.abs(p.x - c.x) < 15 && Math.abs(p.y - c.y) < 14) openChest(c, p);
+    }
+
+    // 篝火存档点：走上去回满血并刷新全图敌人；离开后才重新生效
+    for (let i = 0; i < game.saves.length; i++) {
+      const sp = game.saves[i];
+      const near = onGround(p) && Math.abs(p.x - sp.x) < 12 && Math.abs(p.y - sp.y) < 10;
+      if (near && !sp.cool) {
+        sp.cool = true;
+        const firstBonfire = !game.bonfireSeen;
+        if (firstBonfire) game.bonfireSeen = true;   // 先记下（restAt 里会写档），保证每个存档只提示一次
+        restAt(p, i);
+        if (firstBonfire) {
+          // 第一次接触篝火：公主独白 + 提示框（按鼠标左键结束）
+          G.audio.talk();
+          talkDialog(TUT_PRINCESS, [
+            { who: 'player', text: '“这是一个营火，火焰非常温暖。”' }
+          ], null, () => {
+            showTip('在营火处休息，可以恢复所有体力，旅行中的遭遇也可以随时记录下来。但是怪物在你休息时会重新聚集。', 'bonfire');
+          });
+        }
+      } else if (!near && (Math.abs(p.x - sp.x) > 20 || Math.abs(p.y - sp.y) > 18)) {
+        sp.cool = false;
+      }
+    }
+
+    // NPC：接触触发对话（离开后才会再次触发）；按 NPC 模板分派（商人开商店 / 铁匠修枪任务）
+    for (const n of G.world.npcs) {
+      const near = Math.abs(p.x - n.x) < 12 && Math.abs(p.y - n.y) < 11;
+      if (near && !n.cool) {
+        n.cool = true;
+        openDialog(n);
+        break;
+      } else if (!near && (Math.abs(p.x - n.x) > 20 || Math.abs(p.y - n.y) > 18)) {
+        n.cool = false;
+      }
+    }
+
+    // 铁匠任务道具：铁砧（'a'；'i' 铁块标记仍保留支持，目前没有地图摆放），走上去即拾取（每个只拾取一次，状态记在 game.quest 里）
+    for (const pk of G.world.pickups) {
+      if (game.quest[pk.kind]) continue;
+      if (onGround(p) && Math.abs(p.x - pk.x) < 10 && Math.abs(p.y - pk.y) < 9) {
+        game.quest[pk.kind] = true;
+        addProp(p, pk.kind, 1);   // 铁砧 / 铁块是道具：拾取后进入暂停菜单的「道具」格
+        G.audio.chest();
+        G.particles.burst(pk.x, pk.y - 4, 16, { speed: 80, life: 0.5, color: [PAL.s, PAL.w, PAL.y], size: 2 });
+        game.banner = 1.6;
+        game.bannerText = '获得道具：' + (PROP_BY_ID[pk.kind] ? PROP_BY_ID[pk.kind].name : pk.kind);
+      }
+    }
+
+    // 营地掉落的道具（怪物精华）：走上去拾取，进入暂停菜单的「道具」格
+    for (let i = game.drops.length - 1; i >= 0; i--) {
+      const d = game.drops[i];
+      d.t += dt;
+      if (onGround(p) && Math.abs(p.x - d.x) < 10 && Math.abs(p.y - d.y) < 9) {
+        const def = PROP_BY_ID[d.id];
+        addProp(p, d.id, 1);
+        game.drops.splice(i, 1);
+        G.audio.chest();
+        G.particles.burst(d.x, d.y - 4, 16, { speed: 80, life: 0.5, color: [PAL.g, PAL.n, PAL.w, PAL.y], size: 2 });
+        game.banner = 1.6;
+        game.bannerText = '获得道具：' + (def ? def.name : d.id);
+      }
+    }
+
+    // 沙滩上的破船：走近时弹出提示框（按鼠标左键结束；走远也会收起；离开后再靠近会再次提示；开场教学期间提示框另有用途，先不打扰）
+    if (!game.tutorial) {
+      for (const bt of G.world.boats) {
+        const near = onGround(p) && Math.abs(p.x - bt.x) < 20 && Math.abs(p.y - bt.y) < 12;
+        if (near && !bt.cool && !game.tip) {
+          bt.cool = true;
+          showTip('这艘船已经彻底坏了。', 'boat');
+        } else if (!near && (Math.abs(p.x - bt.x) > 28 || Math.abs(p.y - bt.y) > 20)) {
+          bt.cool = false;
+          if (game.tip && game.tip.tag === 'boat') game.tip = null;
+        }
+      }
+    }
+
+    // 冲刺试炼石碑：尚未解锁冲刺的公主靠近时触发
+    if (!game.ui && !game.trial) {
+      for (const tr of G.world.trials) {
+        const near = p.z < 12 && Math.abs(p.x - tr.x) < 14 && Math.abs(p.y - tr.y) < 12;
+        if (near && !tr.cool) {
+          if (p.tmpl === 'princess' && !p.canDash) {
+            tr.cool = true;
+            openTrialDialog(tr);
+            break;
+          }
+        } else if (!near && (Math.abs(p.x - tr.x) > 22 || Math.abs(p.y - tr.y) > 20)) {
+          tr.cool = false;
+        }
+      }
+    }
+
+    // 地图路口：踩上 E 格切到另一张地图（一个路口 = 一组相连的 E 格；离开整个路口后才会再次触发）
+    for (let k = 0; k < G.world.portals.length; k++) {
+      const pt = G.world.portals[k];
+      let hit = -1, far = true;
+      for (let ci = 0; ci < pt.cells.length; ci++) {
+        const c = pt.cells[ci];
+        const dx = Math.abs(p.x - c.x), dy = Math.abs(p.y - c.y);
+        if (dx <= 18 && dy <= 18) far = false;
+        if (hit < 0 && onGround(p) && dx < 8 && dy < 8) hit = ci;
+      }
+      if (hit >= 0 && !pt.cool) {
+        pt.cool = true;
+        goPortal(k, hit);
+        break;
+      } else if (hit < 0 && far) {
+        pt.cool = false;
+      }
+    }
+
+    // 经验颗粒：先向外散开，再被主角吸引并吸收
+    for (let i = game.orbs.length - 1; i >= 0; i--) {
+      const o = game.orbs[i];
+      o.t += dt;
+      const dx = p.x - o.x, dy = p.y - o.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (o.t > 0.28) {
+        const sp = Math.min(270, 70 + o.t * 300);
+        const k = Math.min(1, 9 * dt);
+        o.vx += ((dx / d) * sp - o.vx) * k;
+        o.vy += ((dy / d) * sp - o.vy) * k;
+      } else {
+        const dr = Math.pow(0.05, dt);
+        o.vx *= dr;
+        o.vy *= dr;
+      }
+      o.x += o.vx * dt;
+      o.y += o.vy * dt;
+      if (d < 9) {
+        game.orbs.splice(i, 1);
+        game.xp++;
+        G.particles.burst(o.x, o.y - 4, 3, { speed: 30, life: 0.25, color: ['#8fd8ff', '#3d8bfd', '#ffffff'] });
+        G.audio.xp();
+      }
+    }
+
+    G.particles.update(dt);
+    G.world.updateCam(p.x, p.y - 6, dt);
+    game.shakeAmt = Math.max(0, game.shakeAmt - dt * 18);
+  }
+
+  function hud() {
+    const p = game.player;
+    for (let i = 0; i < p.maxHp; i++) {
+      G.draw(i < p.hp ? G.SPR.heart.img : G.SPR.heartEmpty.img, 6 + i * 9, 6);
+    }
+    // 血条下方：冲刺能量黄条（10 格，冲刺击杀获得）
+    G.px(6, 15, 40, 4, PAL.k);
+    for (let i = 0; i < ENERGY_MAX; i++) {
+      const full = i < game.energy;
+      G.px(7 + i * 4, 16, 3, 2, full ? PAL.y : '#3d3a2e');
+      if (full) G.px(7 + i * 4, 16, 1, 1, PAL.w);
+    }
+    // 能量条下方：已穿戴的带技能装备 → 竖排的技能图标 + 按键（能量不足时变暗）
+    const skills = [];
+    const F = p.f || {};
+    if (F.stealth) skills.push({ icon: 'stealth', key: 'E', ok: p.stealthT <= 0 && game.energy >= 3 });
+    if (F.shuriken) skills.push({ icon: 'shuriken', key: 'Q', ok: game.energy >= 5 });
+    if (F.pray) skills.push({ icon: 'pray', key: 'E', ok: p.hp < p.maxHp && game.energy >= 5 });
+    if (F.ulti) skills.push({ icon: 'ulti', key: 'Q', ok: game.energy >= 5 });
+    if (F.sweep) skills.push({ icon: 'sweep', key: 'LMB', ok: game.energy >= 1 });
+    if (F.bushi) skills.push({ icon: 'cross', key: 'LMB', ok: true });
+    let sy = 23;
+    for (const sk of skills) {
+      ctx.globalAlpha = sk.ok ? 1 : 0.4;
+      G.draw(G.SPR.skillIcon[sk.icon].img, 6, sy);
+      if (sk.key === 'LMB') {
+        G.draw(G.SPR.keyMouse.img, 21, sy + 1);
+      } else {
+        const kx = 20, ky = sy + 1;
+        G.px(kx, ky, 9, 9, sk.ok ? PAL.y : PAL.S);
+        G.px(kx + 1, ky + 1, 7, 6, PAL.d);
+        G.px(kx + 1, ky + 7, 7, 1, PAL.k);
+        G.text(sk.key, kx + 3, ky + 2, sk.ok ? PAL.w : PAL.S);
+      }
+      ctx.globalAlpha = 1;
+      sy += 16;
+    }
+
+    // 右上角只显示经验值
+    const xx = 'XP ' + game.xp;
+    G.text(xx, G.W - 6 - G.textWidth(xx), 6, '#8fd8ff', { shadow: PAL.k });
+
+    // 横幅：纯英文用像素字体画在画布上；含中文的（章节名等）用 HTML 横幅显示在画布上方
+    if (game.banner > 0 && !hasCJK(game.bannerText) && (game.banner > 0.3 || ((game.time * 12) | 0) % 2 === 0)) {
+      G.textCenter(game.bannerText, 58, PAL.w, { scale: 3, shadow: PAL.k });
+    }
+  }
+
+  function hasCJK(s) { return /[^\x00-\x7f]/.test(s || ''); }
+  const bannerEl = document.getElementById('banner');
+  function syncBanner() {
+    const on = game.state === 'play' && game.banner > 0 && hasCJK(game.bannerText);
+    if (!on) {
+      if (bannerEl.style.display !== 'none') { bannerEl.style.display = 'none'; bannerEl.textContent = ''; }
+      return;
+    }
+    const r = G.canvas.getBoundingClientRect();
+    bannerEl.style.display = 'block';
+    bannerEl.textContent = game.bannerText;
+    bannerEl.style.left = (r.left + r.width / 2) + 'px';
+    bannerEl.style.top = (r.top + r.height * 0.3) + 'px';
+    bannerEl.style.fontSize = Math.max(15, Math.round(r.width * 0.04)) + 'px';
+    bannerEl.style.opacity = game.banner > 0.3 || ((game.time * 12) | 0) % 2 === 0 ? 1 : 0.25;
+  }
+
+  // 提示框（HTML）：与 NPC 对话框同款（底部 1/4 全宽深蓝半透明 + 金边），只是不显示立绘；覆盖画布，按鼠标左键结束
+  const tipEl = document.getElementById('tip');
+  const tipTextEl = tipEl ? tipEl.querySelector('.dlg-text') : null;
+  let tipShown = null;
+  function syncTip() {
+    if (!tipEl) return;
+    const tip = game.tip;
+    if (!tip || game.state !== 'play' || game.ui) {
+      if (tipEl.style.display !== 'none') { tipEl.style.display = 'none'; tipShown = null; }
+      return;
+    }
+    const r = G.canvas.getBoundingClientRect();
+    if (tipEl.style.display !== 'flex') tipEl.style.display = 'flex';
+    tipEl.style.left = r.left + 'px';
+    tipEl.style.top = r.top + 'px';
+    tipEl.style.width = r.width + 'px';
+    tipEl.style.height = r.height + 'px';
+    tipEl.style.setProperty('--uh', r.height + 'px');
+    if (tipShown !== tip) {
+      tipShown = tip;
+      if (tipTextEl) tipTextEl.textContent = tip.text;
+    }
+  }
+  if (tipEl) {
+    tipEl.onclick = () => dismissTip();
+    tipEl.oncontextmenu = (e) => e.preventDefault();
+  }
+
+  function slotLabel(k, s) {
+    if (!s) return 'SLOT ' + (k + 1) + '  EMPTY';
+    const m = (window.MAPS || [])[s.map | 0];
+    const mid = m && m.id ? m.id : String((s.map | 0) + 1);
+    return 'SLOT ' + (k + 1) + '  M' + mid + '  XP' + (s.xp | 0) + '  K' + (s.kills | 0) + '  ' + fmtTime(s.played);
+  }
+
+  function titleScreen() {
+    ctx.fillStyle = 'rgba(14,15,26,0.72)';
+    ctx.fillRect(0, 0, G.W, G.H);
+    G.textCenter('PRINDASH', 34, PAL.y, { scale: 4, shadow: PAL.R });
+    const blink = ((game.time * 3) | 0) % 2 === 0;
+    const row = (label, y, sel, sc) => {
+      const s = sc || 1;
+      G.textCenter(label, y, sel ? PAL.y : PAL.S, { scale: s, shadow: PAL.k });
+      if (sel) {
+        const w = G.textWidth(label, s);
+        G.text('>', Math.round((G.W - w) / 2 - 6 - 4 * s), y, blink ? PAL.y : PAL.o, { scale: s, shadow: PAL.k });
+      }
+    };
+    if (game.menu === 'main') {
+      row('NEW GAME', MAIN_Y0, game.mainSel === 0, 2);
+      row('LOAD GAME', MAIN_Y0 + MAIN_STEP, game.mainSel === 1, 2);
+      row('DEV MODE', MAIN_Y0 + 2 * MAIN_STEP, game.mainSel === 2, 2);
+    } else if (game.menu === 'char') {
+      G.textCenter('DEV MODE : CHOOSE HERO', 66, PAL.w, { scale: 2, shadow: PAL.k });
+      const gm = charGeom();
+      const big = gm.step >= 24;
+      for (let k = 0; k < gm.n; k++) {
+        const h = HEROES[k];
+        const y = gm.y0 + k * gm.step;
+        const sel = k === game.selSlot;
+        const w = G.textWidth(h.name);
+        const tx = Math.round((G.W - w) / 2);
+        // 角色小像（来自 js/heroes.js 的精灵）
+        const spr = h.spr || (h.tmpl === 'princess' ? G.SPR.princess : G.SPR.ronin);
+        if (spr && spr.down && spr.down[0]) {
+          ctx.drawImage(spr.down[0].img, 0, 0, 12, 13, tx - (big ? 36 : 22), y - (big ? 13 : 6), big ? 24 : 12, big ? 26 : 13);
+        }
+        G.text(h.name, tx, y, sel ? PAL.y : PAL.S, { shadow: PAL.k });
+        G.textCenter(h.sub, y + 8, sel ? PAL.l : PAL.S, { shadow: PAL.k });
+        if (sel) G.text('>', tx - (big ? 48 : 34), y, blink ? PAL.y : PAL.o, { shadow: PAL.k });
+      }
+    } else if (game.menu === 'map') {
+      G.textCenter('DEV MODE : CHOOSE MAP', 62, PAL.w, { scale: 2, shadow: PAL.k });
+      const mm = mapGeom();
+      const maps = window.MAPS || [];
+      for (let k = 0; k < mm.n; k++) {
+        const m = maps[k] || {};
+        const y = mm.y0 + k * mm.step;
+        const sel = k === game.selSlot;
+        const label = (k + 1) + '. MAP ' + (m.id || (k + 1)) + (m.en ? '  ' + m.en : '');
+        const tx = Math.round((G.W - G.textWidth(label)) / 2);
+        G.text(label, tx, y, sel ? PAL.y : PAL.S, { shadow: PAL.k });
+        if (sel) G.text('>', tx - 8, y, blink ? PAL.y : PAL.o, { shadow: PAL.k });
+      }
+    } else if (game.menu === 'load') {
+      G.textCenter('LOAD GAME', 78, PAL.w, { scale: 2, shadow: PAL.k });
+      for (let k = 0; k < 3; k++) row(slotLabel(k, game.slots[k]), SLOT_Y0 + k * SLOT_STEP, k === game.selSlot);
+    } else {
+      G.textCenter('ALL SLOTS FULL', 72, PAL.o, { scale: 2, shadow: PAL.k });
+      G.textCenter('DELETE ONE TO START', 92, PAL.S, { shadow: PAL.k });
+      for (let k = 0; k < 3; k++) row(slotLabel(k, game.slots[k]), SLOT_Y0 + k * SLOT_STEP, k === game.selSlot);
+    }
+    G.textCenter('tonyyeti+deepseek', 160, PAL.S, { shadow: PAL.k });
+  }
+
+  // 篝火保存时的光芒特效：画面中央放射光 + 光晕，渐入 → 短暂保持 → 淡出
+  function drawSaveFx(p) {
+    let a;
+    if (p < 0.38) {
+      const k = p / 0.38;
+      a = k * k * (3 - 2 * k);
+    } else if (p < 0.62) a = 1;
+    else {
+      const k = Math.min(1, (p - 0.62) / 0.38);
+      a = 1 - k * k * (3 - 2 * k);
+    }
+    if (a <= 0.01) return;
+    const cx = G.W / 2, cy = G.H / 2;
+    const R = 56 + 76 * Math.min(1, p * 1.7);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(p * 1.1);
+    for (let i = 0; i < 12; i++) {
+      ctx.rotate((Math.PI * 2) / 12);
+      const len = R * (i % 2 === 0 ? 1.3 : 0.95);
+      const g = ctx.createLinearGradient(0, 0, len, 0);
+      g.addColorStop(0, 'rgba(255,226,140,' + (0.20 * a).toFixed(3) + ')');
+      g.addColorStop(1, 'rgba(255,226,140,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(0, -3.2);
+      ctx.lineTo(len, 0);
+      ctx.lineTo(0, 3.2);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+    const g2 = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
+    g2.addColorStop(0, 'rgba(255,247,210,' + (0.62 * a).toFixed(3) + ')');
+    g2.addColorStop(0.35, 'rgba(255,216,120,' + (0.30 * a).toFixed(3) + ')');
+    g2.addColorStop(1, 'rgba(255,200,90,0)');
+    ctx.fillStyle = g2;
+    ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+    ctx.restore();
+  }
+
+  function deadScreen() {
+    ctx.fillStyle = 'rgba(40,8,16,0.6)';
+    ctx.fillRect(0, 0, G.W, G.H);
+    G.textCenter('YOU DIED', 44, PAL.r, { scale: 4, shadow: PAL.k });
+    G.textCenter('KILLS ' + game.kills + '   DEATHS ' + game.deaths, 80, PAL.l, { shadow: PAL.k });
+    G.textCenter(game.saveIdx >= 0 ? 'RESPAWN AT BONFIRE' : 'RESPAWN AT START', 92, PAL.S, { shadow: PAL.k });
+    if (((game.time * 2) | 0) % 2 === 0) {
+      G.textCenter('PRESS R TO RESPAWN', 120, PAL.w, { shadow: PAL.k });
+    }
+  }
+
+  function draw() {
+    syncTip();
+    if (game.state === 'intro') {
+      G.intro.draw(ctx);
+      return;
+    }
+    syncBanner();
+    const sa = game.shakeAmt;
+    const ox = sa > 0.3 ? Math.round((Math.random() * 2 - 1) * sa) : 0;
+    const oy = sa > 0.3 ? Math.round((Math.random() * 2 - 1) * sa) : 0;
+    const c = { x: G.world.cam.x + ox, y: G.world.cam.y + oy };
+
+    G.world.draw(ox, oy);
+
+    if (game.state === 'title') {
+      titleScreen();
+      return;
+    }
+
+    for (const s of game.spawns) {
+      const k = Math.min(1, Math.max(0, 1 - s.t / 0.7));
+      const r = 4 + ((k * 6) | 0);
+      const blink = ((game.time * 16) | 0) % 2 === 0;
+      G.px(s.x - r - c.x, s.y - 1 - c.y, r * 2, 3, PAL.P);
+      G.px(s.x - r + 2 - c.x, s.y - 3 - c.y, (r - 2) * 2, 7, 'rgba(59,31,71,0.55)');
+      G.px(s.x - r + 3 - c.x, s.y - 1 - c.y, (r - 3) * 2, 3, blink ? PAL.m : PAL.p);
+    }
+
+    // 篝火存档点
+    for (const sp of game.saves) {
+      const sox = Math.round(sp.x - c.x), soy = Math.round(sp.y - c.y);
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(sox - 7, soy + 2, 14, 3);
+      const fi = ((game.time * 7 + sp.x * 0.02) | 0) % 2;
+      G.draw(G.SPR.fire[fi].img, sox - 7, soy - 10);
+      if (sp.lit) {
+        const bl = ((game.time * 5 + sp.x) | 0) % 3;
+        if (bl === 0) {
+          G.px(sox - 1, soy - 19, 1, 3, PAL.w);
+          G.px(sox - 2, soy - 18, 3, 1, PAL.w);
+        } else if (bl === 1) {
+          G.px(sox - 6, soy - 13, 1, 1, PAL.y);
+          G.px(sox + 5, soy - 15, 1, 1, PAL.y);
+        }
+      }
+    }
+
+    // 宝箱（地图 'c' 地形）：没打开时轻轻浮动 + 闪光；打开后显示掀开的盖子
+    for (const ch of game.chests) {
+      const ox2 = Math.round(ch.x - c.x), oy2 = Math.round(ch.y - c.y);
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(ox2 - 6, oy2 + 2, 12, 3);
+      if (ch.opened) { G.draw(G.SPR.chestOpen.img, ox2 - 6, oy2 - 9); continue; }
+      const bob = Math.round(Math.sin(game.time * 3 + ch.x * 0.1) * 1);
+      G.draw(G.SPR.chest.img, ox2 - 6, oy2 - 7 + bob);
+      const bl = ((game.time * 5 + ch.x * 0.05) | 0) % 4;
+      if (bl === 0) {
+        G.px(ox2 - 1, oy2 - 14 + bob, 1, 3, PAL.w);
+        G.px(ox2 - 2, oy2 - 13 + bob, 3, 1, PAL.w);
+      } else if (bl === 2) {
+        G.px(ox2 + 6, oy2 - 9 + bob, 1, 1, PAL.y);
+      }
+    }
+
+    // NPC（来自 js/npcs.js：按模板取精灵与头顶标记；不会被攻击）
+    for (const n of G.world.npcs) {
+      const def = npcDef(n.tmpl);
+      const spr = (G.SPR.npcs && G.SPR.npcs[def.id]) || [];
+      const nx = Math.round(n.x - c.x), ny = Math.round(n.y - c.y);
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(nx - 5, ny + 1, 10, 3);
+      if (spr.length) G.draw(spr[spr.length > 1 ? ((game.time * 2) | 0) % spr.length : 0].img, nx - 6, ny - 10);
+      else if (G.SPR.npc) G.draw(G.SPR.npc.img, nx - 6, ny - 10);
+      const bob = Math.round(Math.sin(game.time * 4 + n.x * 0.1) * 1.5);
+      const p0 = game.player;
+      if (n.tmpl === 'blacksmith' && p0 && p0.tmpl === 'princess' && !game.quest.forged) {
+        // 铁匠：头顶橙色感叹号（任务进行中 / 可交付）
+        G.px(nx - 1, ny - 21 + bob, 3, 7, PAL.o);
+        G.px(nx - 1, ny - 12 + bob, 3, 3, PAL.o);
+        if (game.quest.anvil) G.px(nx - 1, ny - 21 + bob, 1, 3, PAL.w);
+      } else {
+        G.px(nx - 2, ny - 18 + bob, 5, 1, PAL.y);
+        G.px(nx, ny - 20 + bob, 1, 5, PAL.y);
+      }
+    }
+
+    // 铁匠任务道具：铁砧（'a'）/ 铁块（'i'，目前无地图摆放）（还没拾取时显示，轻微浮动 + 闪光）
+    for (const pk of G.world.pickups) {
+      if (game.quest[pk.kind]) continue;
+      const sx = Math.round(pk.x - c.x), sy = Math.round(pk.y - c.y);
+      const bob = Math.round(Math.sin(game.time * 3 + pk.x * 0.1) * 1.2);
+      const sp = pk.kind === 'anvil' ? G.SPR.anvil : G.SPR.ingot;
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(sx - 5, sy + 2, 10, 3);
+      G.draw(sp.img, sx - Math.round(sp.w / 2), sy + 3 - sp.h + bob);
+      const bl = ((game.time * 5 + pk.x) | 0) % 4;
+      if (bl === 0) {
+        G.px(sx + 6, sy - 4 - sp.h + bob, 1, 3, PAL.w);
+        G.px(sx + 5, sy - 3 - sp.h + bob, 3, 1, PAL.w);
+      }
+    }
+
+    // 冲刺试炼石碑
+    for (const tr of G.world.trials) {
+      const sx = Math.round(tr.x - c.x), sy = Math.round(tr.y - c.y);
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(sx - 6, sy + 2, 12, 3);
+      G.draw(G.SPR.stele.img, sx - 6, sy - 11);
+      const lit = game.player && game.player.canDash;
+      const bl = ((game.time * 4 + tr.x) | 0) % 3;
+      if (!lit && bl === 0) {
+        G.px(sx - 1, sy - 8, 3, 3, PAL.b);
+        G.px(sx, sy - 10, 1, 1, PAL.l);
+      } else if (!lit && bl === 1) {
+        G.px(sx + 5, sy - 12, 1, 1, PAL.l);
+        G.px(sx - 6, sy - 9, 1, 1, PAL.b);
+      }
+    }
+
+    // 沙滩上的破船（第一章起点，可走过的装饰）
+    for (const bt of G.world.boats) {
+      const bx = Math.round(bt.x - c.x), by = Math.round(bt.y - c.y);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.fillRect(bx - 11, by + 2, 22, 4);
+      G.draw(G.SPR.boat.img, bx - 12, by - 11);
+    }
+
+    // 营地掉落的道具（怪物精华）：漂浮 + 闪光
+    for (const d of game.drops) {
+      const dx = Math.round(d.x - c.x), dy = Math.round(d.y - c.y + Math.sin(d.t * 3 + d.x * 0.1) * 1.5);
+      const sp = (G.SPR.propIcon || {})[d.id];
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(dx - 5, Math.round(d.y - c.y) + 2, 10, 3);
+      if (sp) G.draw(sp.img, dx - Math.round(sp.w / 2), dy - sp.h + 3);
+      const bh = sp ? sp.h : 12;
+      const bl = ((d.t * 5 + d.x) | 0) % 4;
+      if (bl === 0) { G.px(dx + 6, dy - bh - 1, 1, 3, PAL.w); G.px(dx + 5, dy - bh, 3, 1, PAL.w); }
+      else if (bl === 2) { G.px(dx - 8, dy - 6, 1, 1, PAL.n); G.px(dx + 7, dy - 2, 1, 1, PAL.y); }
+    }
+
+    // 破船旁的断枪（第一章开场教学里的「破损的铁枪」拾取物）：公主拿到之前一直躺在沙滩上
+    const spk = G.world.spear, pl0 = game.player;
+    if (spk && pl0 && pl0.bag.indexOf('w_broken') < 0 && pl0.bag.indexOf('w_iron') < 0) {
+      const sx = Math.round(spk.x - c.x), sy = Math.round(spk.y - c.y);
+      ctx.fillStyle = 'rgba(0,0,0,0.26)';
+      ctx.fillRect(sx - 8, sy + 1, 16, 3);
+      G.drawSpear(sx - 5, sy - 2, 0.32, 13);
+      const bl = ((game.time * 5 + spk.x) | 0) % 4;
+      if (bl === 0) {
+        G.px(sx - 1, sy - 9, 1, 3, PAL.w);
+        G.px(sx - 2, sy - 8, 3, 1, PAL.w);
+      } else if (bl === 1) {
+        G.px(sx + 12, sy - 4, 1, 1, PAL.l);
+        G.px(sx - 9, sy - 2, 1, 1, PAL.l);
+      }
+    }
+
+    const list = game.enemies.slice();
+    // 开场醒来：公主不按普通方式绘制，由 drawWaking 画成“趴着 → 慢慢站起”
+    const waking = !!(game.tutorial && game.tutorial.phase === 'wake');
+    if (game.state !== 'dead' && !waking) list.push(game.player);
+    for (const tr of G.world.trees) list.push(tr);   // 树也参与 y 排序：树冠能挡住站在它北侧的角色
+    for (const bo of G.world.boulders) list.push(bo);   // 巨岩同样按 y 排序（比普通岩石高，挡在角色前面）
+    for (const ro of G.world.rocks) list.push(ro);      // 普通岩石也动态绘制（比其他图块宽，可按 y 遮挡）
+    for (const hs of G.world.houses) list.push(hs);     // 小屋也按 y 排序（站在屋子南侧时挡住屋檐，北侧时被屋子挡住）
+    for (const cs of G.world.castles) list.push(cs);    // 城堡也按 y 排序（序章的地图）
+    list.sort((a, b) => a.y - b.y);
+    for (const e of list) e.shadow(c);
+    for (const e of list) e.draw(c);
+    if (waking) drawWaking(c);
+    for (const s of game.shots) {
+      const sxo = Math.round(s.x - c.x), syo = Math.round(s.y - c.y), sy = syo - (s.vs != null ? s.vs : s.z);   // s.z 是绝对高度（高台上的弹丸更高）；绘制按相对台面的高度 s.vs
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.fillRect(sxo - 2, syo - 1, 4, 2);
+      G.px(sxo - 2, sy - 1, 5, 3, PAL.m);
+      G.px(sxo - 1, sy - 2, 3, 5, PAL.m);
+      G.px(sxo - 1, sy - 1, 3, 3, PAL.r);
+      G.px(sxo, sy - 1, 1, 3, PAL.w);
+      G.px(sxo - 1, sy, 3, 1, PAL.w);
+    }
+    // 浪人的螺旋手里剑：两帧交替旋转的巨型四刃飞镖（25x25）
+    for (const s of game.thrown) {
+      const fi = ((s.t * 18) | 0) % 2;
+      G.draw(G.SPR.shuriken[fi].img, Math.round(s.x - c.x) - 12, Math.round(s.y - c.y) - 12);
+    }
+    // 经验颗粒：蓝色小光点
+    for (const o of game.orbs) {
+      const ox3 = Math.round(o.x - c.x), oy3 = Math.round(o.y - c.y + Math.sin(o.t * 9 + o.seed) * 1.5);
+      G.px(ox3 - 2, oy3, 5, 1, '#8fd8ff');
+      G.px(ox3, oy3 - 2, 1, 5, '#8fd8ff');
+      G.px(ox3 - 1, oy3 - 1, 3, 3, '#3d9bff');
+      G.px(ox3, oy3, 1, 1, '#ffffff');
+    }
+    G.particles.draw(c);
+    if (game.saveFx >= 0) drawSaveFx(game.saveFx / SAVE_FX_T);
+    hud();
+
+    // 开场醒来：黑屏 → 亮屏（盖住包括 HUD 在内的一切）；亮起后散开一层柔光
+    if (game.tutorial && game.tutorial.phase === 'wake') {
+      const k = Math.min(1, Math.max(0, (game.tutorial.t - WAKE.hold) / WAKE.fadeT));
+      const a = 1 - k * k * (3 - 2 * k);
+      if (a > 0.005) {
+        ctx.fillStyle = 'rgba(6,7,14,' + a.toFixed(3) + ')';
+        ctx.fillRect(0, 0, G.W, G.H);
+      }
+      const g = Math.min(1, Math.max(0, (game.tutorial.t - WAKE.glow0) / WAKE.glowT));
+      if (g > 0 && g < 1) {
+        ctx.fillStyle = 'rgba(255,244,214,' + (0.16 * Math.sin(g * Math.PI)).toFixed(3) + ')';
+        ctx.fillRect(0, 0, G.W, G.H);
+      }
+    }
+
+    if (game.state === 'dead') deadScreen();
+  }
+
+  // 开场醒来动画：公主先趴在地上（整张精灵旋转 90° 躺倒、身下一道长长的影子），再随黑屏褪去慢慢转正站起；
+  // 站直后与普通的站立绘制完全重合（以脚底为轴）
+  function drawWaking(c) {
+    const p = game.player, t = game.tutorial.t;
+    const sx = Math.round(p.x - c.x), sy = Math.round(p.y - c.y);
+    const k = Math.min(1, Math.max(0, (t - WAKE.lieEnd) / (WAKE.upEnd - WAKE.lieEnd)));
+    const kk = k * k * (3 - 2 * k);
+    const th = (Math.PI / 2) * (1 - kk);
+    const py = sy - 4 * (1 - kk);
+    const set = p.spr || G.SPR.princess;
+    const fr = set.down[0];
+    // 影子：趴着时是身下一条长影，站起来收回到脚下
+    ctx.fillStyle = 'rgba(0,0,0,0.26)';
+    ctx.fillRect(sx - 5 + Math.round(2 * (1 - kk)), sy + 1, Math.round(18 - 8 * kk), 3);
+    ctx.save();
+    ctx.translate(sx, Math.round(py));
+    if (th) ctx.rotate(th);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(fr.img, -6, -10);
+    ctx.restore();
+  }
+
+  const STEP = 1 / 60;
+  let last = performance.now(), acc = 0;
+  function frame(now) {
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    acc += dt;
+    while (acc >= STEP) {
+      update(STEP);
+      G.input.endFrame();
+      acc -= STEP;
+    }
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  G.world.load(0);
+  G.world.snapCam(G.world.start.x, G.world.start.y);
+  refreshSlots();
+  requestAnimationFrame(frame);
+})();

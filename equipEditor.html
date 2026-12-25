@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PRINDASH 装备编辑器</title>
+<style>
+  body { margin: 0; padding: 16px; background: #14151f; color: #c0cbdc; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  h1 { font-size: 16px; margin: 0; color: #ffcd75; }
+  #top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  #top select, #top input[type=text] { width: auto; margin: 0; }
+  select, input[type=text], input[type=number] { background: #1d2133; border: 1px solid #333c57; color: #c0cbdc; padding: 4px 6px; font-size: 12px; box-sizing: border-box; font-family: inherit; }
+  .act { padding: 6px 12px; background: #3b5dc9; border: 0; color: #fff; cursor: pointer; border-radius: 3px; font-size: 13px; font-family: inherit; }
+  .act.alt { background: #257179; }
+  .act.sm { padding: 4px 9px; font-size: 12px; }
+  .act.danger { background: #73303f; }
+  #stat { color: #8fd8ff; font-size: 12px; }
+  #main { display: flex; gap: 18px; align-items: flex-start; }
+  #left { flex: none; width: 360px; }
+  #right { flex: 1; min-width: 360px; max-width: 620px; }
+  .lab { color: #8b9bb4; font-size: 12px; margin: 8px 0 4px; }
+  #pc { display: block; border: 2px solid #2a2f45; cursor: crosshair; image-rendering: pixelated; background: #0e0f1a; }
+  #pinfo { color: #8b9bb4; font-size: 12px; height: 16px; margin: 4px 0; }
+  #palette { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .sw { width: 22px; height: 22px; border: 1px solid #333c57; cursor: pointer; border-radius: 3px; position: relative; padding: 0; }
+  .sw.on { outline: 2px solid #ffcd75; outline-offset: 1px; }
+  .sw span { position: absolute; right: 1px; bottom: 0; font-size: 9px; line-height: 1; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+  .sw.eraser { background: repeating-conic-gradient(#333c57 0% 25%, #1d2133 0% 50%) 50% / 10px 10px; }
+  #pvwrap { display: flex; gap: 12px; align-items: center; margin-top: 10px; }
+  #pv { border: 2px solid #2a2f45; background: #1d2133; image-rendering: pixelated; }
+  .row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .row label { width: 96px; flex: none; color: #8b9bb4; font-size: 12px; }
+  .row input[type=text], .row input[type=number], .row select { flex: 1; min-width: 0; }
+  .tip { color: #6f7f9a; font-size: 12px; margin-top: 4px; line-height: 1.6; }
+  #fxbox { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; background: #1d2133; border: 1px solid #333c57; border-radius: 3px; padding: 6px 8px; }
+  #fxbox label { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #c0cbdc; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #fxbox input { flex: none; margin: 0; }
+  #fxbox code { color: #8fd8ff; font-size: 11px; }
+  #out { width: 100%; height: 120px; margin-top: 6px; background: #0e0f1a; color: #8b9bb4; border: 1px solid #333c57; font: 11px monospace; box-sizing: border-box; }
+  .mini { color: #ffcd75; font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="top">
+  <h1>装备编辑器</h1>
+  <select id="item"></select>
+  <button class="act sm" id="newitem">新建装备</button>
+  <button class="act sm danger" id="delitem">删除</button>
+  <button class="act sm" id="save">保存到 js/items.js</button>
+  <button class="act sm alt" id="copy">复制文本</button>
+  <span id="stat"></span>
+</div>
+<div id="main">
+  <div id="left">
+    <div class="lab">装备图标（左键画 / 右键擦；选好颜色后拖动连续画）</div>
+    <canvas id="pc"></canvas>
+    <div id="pinfo"></div>
+    <div id="palette"></div>
+    <div id="pvwrap">
+      <canvas id="pv" width="120" height="120"></canvas>
+      <div class="tip">预览（6 倍放大，游戏里显示在商店 / 暂停面板 / 装备栏的 24×24 格子里）<br>画布尺寸（宽 × 高，像素格，默认 12×12）</div>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <label>尺寸</label>
+      <input type="number" id="e-sw" min="4" max="24" step="1">
+      <input type="number" id="e-sh" min="4" max="24" step="1">
+      <button class="act sm" id="applySize">应用</button>
+    </div>
+  </div>
+  <div id="right">
+    <div class="row"><label>名称 name</label><input type="text" id="e-name"></div>
+    <div class="row"><label>id（英文）</label><input type="text" id="e-id"></div>
+    <div class="row"><label>部位 slot</label>
+      <select id="e-slot"></select>
+    </div>
+    <div class="row"><label>血量上限 hp</label><input type="number" id="e-hp" step="1"><label style="width:auto">攻击力 atk</label><input type="number" id="e-atk" step="1"></div>
+    <div class="row"><label>售价 price（XP）</label><input type="number" id="e-price" min="0" step="10"></div>
+    <div class="row"><label>说明 desc</label><input type="text" id="e-desc"></div>
+    <div class="lab">特殊效果 fx（勾选即启用对应效果；多项可同时启用）</div>
+    <div id="fxbox"></div>
+    <div class="tip" id="idtip"></div>
+    <div class="lab">导出文本（保存时会写入 js/items.js）</div>
+    <textarea id="out" readonly></textarea>
+    <div class="tip">数据说明：hp = 血量上限增减（颗心），atk = 攻击力增减，price = 商人处售价（0 表示非卖品），desc 显示在商店和暂停面板里。<br>注意：公主初始装备 / 铁匠任务按 id 引用 <span class="mini">d_princess、r_royal、w_broken、w_iron</span>，改这几个的 id 会导致开局装备或修枪失效。<br>保存：第一次点「保存到 js/items.js」会让你选择一次项目文件夹（含 main.html、js 的那层），之后直接覆盖 js/items.js；main.html 里没有 items.js 的 &lt;script&gt; 标签时会自动补上。改完刷新 main.html 即可生效。</div>
+  </div>
+</div>
+<script src="js/items.js"></script>
+<script>
+(function () {
+  const PAL = {
+    k: '#181425', w: '#ffffff', l: '#ead4aa', s: '#c0cbdc', S: '#8b9bb4', b: '#3b5dc9', B: '#29366f', r: '#b13e53', R: '#73172d',
+    y: '#ffcd75', o: '#ef7d57', g: '#38b764', G: '#257179', n: '#a7f070', p: '#5d275d', P: '#3b1f47', m: '#b55088',
+    e: '#94b0c2', E: '#566c86', d: '#333c57', t: '#c28569', T: '#8a5a3c'
+  };
+  const SLOTS = [['head', '头饰'], ['dress', '长裙'], ['cape', '披风'], ['shoes', '鞋子'], ['weapon', '武器'], ['neck', '项链'], ['ring', '戒指']];
+  const SLOT_IDS = SLOTS.map((s) => s[0]);
+  const FX = [
+    ['bubbles', '泡泡特效：攻击命中时冒泡泡（珍珠头冠）'],
+    ['thorns', '受击反伤：受击时对周围敌人造成 1 点伤害（荆冠）'],
+    ['thornRing', '荆棘戒指：佩戴荆冠时反伤 +3'],
+    ['pray', '技能「祈祷」：按住 E 蓄力 3 秒，消耗 5 点冲刺能量，回复 1 颗心（修女长裙）'],
+    ['wind', '移速提升（风之靴）'],
+    ['pegasus', '冲刺距离增加（飞马靴）'],
+    ['ninja', '空中冲刺也能命中地面上的敌人（忍者鞋）'],
+    ['windBlade', '冲刺伤害 +1（风刃披风）'],
+    ['silver', '对不死类敌人额外 +2 伤害（银枪）'],
+    ['trident', '可以行走在水面上（三叉戟）'],
+    ['sweep', '普通攻击变为「横劈」（单刃枪）'],
+    ['crystal', '冲刺击杀敌人额外获得 1 点冲刺能量（结晶项链）'],
+    ['steel', '钢铁之心：无法普通攻击 · 冲刺无伤 · 每 15 秒回 1 颗心（钢铁之心）'],
+    ['cloak', '免疫敌人发射的弹丸（隐身斗篷）'],
+    ['bushi', '受击瞬间按左键格挡并释放「十字斩」（武士道指环）'],
+    ['ulti', '按 Q 释放「终结突刺」（终极戒指）'],
+    ['stealth', '按 E 潜行刺杀（浪人自带）'],
+    ['shuriken', '按 Q 螺旋手里剑（浪人自带）']
+  ];
+  const FX_KEYS = FX.map((f) => f[0]);
+  const PX = 20;
+  const $ = (id) => document.getElementById(id);
+  function clampSize(v) { return Math.max(4, Math.min(24, Math.round(v) || 12)); }
+  function blankGrid(sw, sh) { const g = []; for (let y = 0; y < sh; y++) g.push(Array(sw).fill('.')); return g; }
+  function toEdit(d) {
+    const raw = Array.isArray(d.icon) && d.icon.length ? d.icon : blankGrid(12, 12).map((r) => r.join(''));
+    const sh = clampSize(d.icon && d.icon.length ? d.icon.length : 12);
+    const sw = clampSize(d.icon && d.icon[0] ? d.icon[0].length : 12);
+    const grid = [];
+    for (let y = 0; y < sh; y++) grid.push(((raw[y] || '') + '.'.repeat(sw)).slice(0, sw).split(''));
+    const fx = {};
+    for (const k of FX_KEYS) fx[k] = !!(d.fx && d.fx[k]);
+    return {
+      id: d.id || '', slot: SLOT_IDS.indexOf(d.slot) >= 0 ? d.slot : 'head', name: d.name || '',
+      hp: d.hp || 0, atk: d.atk || 0, price: d.price || 0, desc: d.desc || '',
+      fx: fx, sw: sw, sh: sh, grid: grid
+    };
+  }
+  const items = (window.ITEMS || []).map(toEdit);
+  let cur = 0, brush = 'k';
+  const E = () => items[cur];
+
+  // ---------- 左侧：像素画 ----------
+  const pc = $('pc'), pctx = pc.getContext('2d');
+  const pv = $('pv'), vctx = pv.getContext('2d');
+  const itemSel = $('item'), paletteEl = $('palette'), pinfo = $('pinfo');
+
+  function renderList() {
+    itemSel.innerHTML = '';
+    items.forEach((e, i) => {
+      const o = document.createElement('option');
+      o.value = i;
+      const sn = (SLOTS.find((s) => s[0] === e.slot) || [0, e.slot])[1];
+      o.textContent = (i + 1) + '. ' + (e.name || '(未命名)') + '  [' + e.id + ' · ' + sn + ']';
+      itemSel.appendChild(o);
+    });
+    itemSel.value = String(cur);
+  }
+  function renderPalette() {
+    paletteEl.innerHTML = '';
+    Object.keys(PAL).concat(['.']).forEach((ch) => {
+      const b = document.createElement('button');
+      b.className = 'sw' + (ch === brush ? ' on' : '') + (ch === '.' ? ' eraser' : '');
+      if (ch !== '.') b.style.background = PAL[ch];
+      b.title = ch === '.' ? '橡皮（透明）' : ch;
+      const s = document.createElement('span');
+      s.textContent = ch === '.' ? '' : ch;
+      b.appendChild(s);
+      b.onclick = () => { brush = ch; renderPalette(); };
+      paletteEl.appendChild(b);
+    });
+  }
+  function drawPx() {
+    const e = E();
+    const w = e.sw, h = e.sh;
+    if (pc.width !== w * PX) pc.width = w * PX;
+    if (pc.height !== h * PX) pc.height = h * PX;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      pctx.fillStyle = (x + y) % 2 ? '#1a1c2c' : '#22253a';
+      pctx.fillRect(x * PX, y * PX, PX, PX);
+    }
+    const g = e.grid;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const ch = g[y][x];
+      if (ch === '.' || !PAL[ch]) continue;
+      pctx.fillStyle = PAL[ch];
+      pctx.fillRect(x * PX + 1, y * PX + 1, PX - 2, PX - 2);
+    }
+    pctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    pctx.lineWidth = 1;
+    for (let x = 0; x <= w; x++) { pctx.beginPath(); pctx.moveTo(x * PX + 0.5, 0); pctx.lineTo(x * PX + 0.5, h * PX); pctx.stroke(); }
+    for (let y = 0; y <= h; y++) { pctx.beginPath(); pctx.moveTo(0, y * PX + 0.5); pctx.lineTo(w * PX, y * PX + 0.5); pctx.stroke(); }
+  }
+  function drawPreview() {
+    const e = E();
+    vctx.imageSmoothingEnabled = false;
+    const gr = vctx.createLinearGradient(0, 0, 0, pv.height);
+    gr.addColorStop(0, '#2a4a86');
+    gr.addColorStop(1, '#12224e');
+    vctx.fillStyle = gr;
+    vctx.fillRect(0, 0, pv.width, pv.height);
+    vctx.strokeStyle = '#ffcd75';
+    vctx.lineWidth = 2;
+    vctx.strokeRect(1, 1, pv.width - 2, pv.height - 2);
+    const sc = 7;
+    const ox = Math.round(pv.width / 2 - (e.sw * sc) / 2), oy = Math.round(pv.height / 2 - (e.sh * sc) / 2);
+    for (let y = 0; y < e.sh; y++) for (let x = 0; x < e.sw; x++) {
+      const ch = e.grid[y][x];
+      if (ch === '.' || !PAL[ch]) continue;
+      vctx.fillStyle = PAL[ch];
+      vctx.fillRect(ox + x * sc, oy + y * sc, sc, sc);
+    }
+  }
+  let down = false, downErase = false;
+  function cellOf(ev) {
+    const r = pc.getBoundingClientRect();
+    const e = E();
+    return [Math.floor((ev.clientX - r.left) / r.width * e.sw), Math.floor((ev.clientY - r.top) / r.height * e.sh)];
+  }
+  function paintAt(ev, erase) {
+    const e = E();
+    const [x, y] = cellOf(ev);
+    if (x < 0 || y < 0 || x >= e.sw || y >= e.sh) return;
+    const ch = erase ? '.' : brush;
+    if (e.grid[y][x] === ch) return;
+    e.grid[y][x] = ch;
+    drawPx(); drawPreview(); refreshOut();
+  }
+  pc.addEventListener('mousedown', (ev) => { ev.preventDefault(); down = true; downErase = ev.button === 2; paintAt(ev, downErase); });
+  pc.addEventListener('mousemove', (ev) => {
+    const e = E();
+    const [x, y] = cellOf(ev);
+    if (x >= 0 && y >= 0 && x < e.sw && y < e.sh) pinfo.textContent = '坐标 ' + x + ', ' + y + '   像素：' + e.grid[y][x];
+    else pinfo.textContent = '';
+    if (down) paintAt(ev, downErase || (ev.buttons & 2) === 2);
+  });
+  window.addEventListener('mouseup', () => { down = false; });
+  pc.addEventListener('contextmenu', (ev) => ev.preventDefault());
+
+  // ---------- 右侧：数据表单 ----------
+  const f = {
+    name: $('e-name'), id: $('e-id'), slot: $('e-slot'), hp: $('e-hp'), atk: $('e-atk'), price: $('e-price'), desc: $('e-desc'),
+    sw: $('e-sw'), sh: $('e-sh')
+  };
+  const fxbox = $('fxbox');
+  SLOTS.forEach(([id, name]) => {
+    const o = document.createElement('option');
+    o.value = id;
+    o.textContent = id + ' · ' + name;
+    f.slot.appendChild(o);
+  });
+  FX.forEach(([k, desc]) => {
+    const lab = document.createElement('label');
+    lab.title = desc;
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.dataset.fx = k;
+    cb.onchange = () => { E().fx[k] = cb.checked; refreshOut(); };
+    const code = document.createElement('code');
+    code.textContent = k;
+    const sp = document.createElement('span');
+    sp.textContent = desc.split('：')[0].split('（')[0].slice(0, 10);
+    lab.appendChild(cb); lab.appendChild(code); lab.appendChild(sp);
+    fxbox.appendChild(lab);
+  });
+  function loadForm() {
+    const e = E();
+    f.name.value = e.name; f.id.value = e.id; f.slot.value = e.slot;
+    f.hp.value = e.hp; f.atk.value = e.atk; f.price.value = e.price; f.desc.value = e.desc;
+    f.sw.value = e.sw; f.sh.value = e.sh;
+    fxbox.querySelectorAll('input[data-fx]').forEach((cb) => { cb.checked = !!e.fx[cb.dataset.fx]; });
+    $('idtip').textContent = ['d_princess', 'r_royal', 'w_broken', 'w_iron'].indexOf(e.id) >= 0
+      ? '注意：id「' + e.id + '」被开局装备 / 铁匠任务引用，改名会导致开局装备或修枪失效。'
+      : '';
+  }
+  function bindForm() {
+    f.name.oninput = () => { E().name = f.name.value; renderList(); refreshOut(); };
+    f.id.oninput = () => { E().id = f.id.value.trim(); renderList(); loadFormIdTip(); refreshOut(); };
+    f.slot.onchange = () => { E().slot = SLOT_IDS.indexOf(f.slot.value) >= 0 ? f.slot.value : 'head'; renderList(); refreshOut(); };
+    const num = (el, key) => { el.oninput = () => { E()[key] = Math.round(+el.value) || 0; refreshOut(); }; };
+    num(f.hp, 'hp'); num(f.atk, 'atk');
+    f.price.oninput = () => { E().price = Math.max(0, Math.round(+f.price.value) || 0); refreshOut(); };
+    f.desc.oninput = () => { E().desc = f.desc.value; refreshOut(); };
+    $('applySize').onclick = () => {
+      const e = E();
+      const nw = clampSize(+f.sw.value), nh = clampSize(+f.sh.value);
+      if (nw === e.sw && nh === e.sh) return;
+      const ng = [];
+      for (let y = 0; y < nh; y++) { const row = []; for (let x = 0; x < nw; x++) row.push((y < e.sh && x < e.sw) ? e.grid[y][x] : '.'); ng.push(row); }
+      e.grid = ng; e.sw = nw; e.sh = nh;
+      afterEdit();
+    };
+  }
+  function loadFormIdTip() {
+    const e = E();
+    $('idtip').textContent = ['d_princess', 'r_royal', 'w_broken', 'w_iron'].indexOf(e.id) >= 0
+      ? '注意：id「' + e.id + '」被开局装备 / 铁匠任务引用，改名会导致开局装备或修枪失效。'
+      : '';
+  }
+  function afterEdit() { drawPx(); drawPreview(); refreshOut(); }
+
+  itemSel.onchange = () => { cur = +itemSel.value; loadForm(); afterEdit(); };
+  $('newitem').onclick = () => {
+    let n = 1;
+    const ids = items.map((e) => e.id);
+    while (ids.indexOf('new_item_' + n) >= 0) n++;
+    const slot = SLOT_IDS.indexOf(f.slot.value) >= 0 ? f.slot.value : 'head';
+    items.push(toEdit({
+      id: 'new_item_' + n, slot: slot, name: '新装备' + n, hp: 0, atk: 0, price: 100, desc: '',
+      fx: {}, icon: blankGrid(12, 12).map((r) => r.join(''))
+    }));
+    cur = items.length - 1;
+    renderList(); loadForm(); afterEdit();
+  };
+  $('delitem').onclick = () => {
+    if (items.length <= 1) { alert('至少保留一件装备'); return; }
+    if (!confirm('删除装备「' + (E().name || E().id) + '」？')) return;
+    items.splice(cur, 1);
+    cur = Math.max(0, cur - 1);
+    renderList(); loadForm(); afterEdit();
+  };
+
+  // ---------- 导出文本（js/items.js） ----------
+  function build() {
+    const out = [];
+    out.push('// 公主的装备数据（可用 equipEditor.html 可视化编辑后保存覆盖本文件）');
+    out.push('// window.ITEMS：装备数组，每件装备：');
+    out.push('//   id     唯一标识（PRINCESS_GEAR / 存档 / 铁匠任务按 id 引用：d_princess、r_royal、w_broken、w_iron）');
+    out.push("//   slot   部位：'head' 头饰 / 'dress' 长裙 / 'cape' 披风 / 'shoes' 鞋子 / 'weapon' 武器 / 'neck' 项链 / 'ring' 戒指");
+    out.push('//   name   显示名；desc 说明（商店 / 暂停面板里显示）');
+    out.push('//   hp     血量上限增减（颗心）；atk 攻击力增减；price 商人处售价（XP，0 = 非卖品）');
+    out.push('//   fx     特殊效果标记（键名对应 game.js 的 recalc）：' + FX_KEYS.join(' / '));
+    out.push("//   icon   像素图标字符网格（字符对应 gfx.js 调色板，'.' 透明）");
+    out.push('window.ITEMS = [');
+    items.forEach((e, i) => {
+      const fxKeys = FX_KEYS.filter((k) => e.fx[k]);
+      const fxStr = fxKeys.length ? '{ ' + fxKeys.map((k) => k + ': true').join(', ') + ' }' : '{}';
+      out.push('  {');
+      out.push('    id: ' + JSON.stringify(e.id) + ', slot: ' + JSON.stringify(e.slot) + ', name: ' + JSON.stringify(e.name) + ',');
+      out.push('    hp: ' + (e.hp | 0) + ', atk: ' + (e.atk | 0) + ', price: ' + Math.max(0, e.price | 0) + ',');
+      out.push('    desc: ' + JSON.stringify(e.desc) + ',');
+      out.push('    fx: ' + fxStr + ',');
+      out.push('    icon: [');
+      const rows = e.grid.map((r) => r.join(''));
+      rows.forEach((r, ri) => out.push("      '" + r + "'" + (ri < rows.length - 1 ? ',' : '')));
+      out.push('    ]');
+      out.push('  }' + (i < items.length - 1 ? ',' : ''));
+    });
+    out.push('];');
+    out.push('');
+    return out.join('\n');
+  }
+  const out = $('out');
+  function refreshOut() { out.value = build(); }
+
+  // ---------- 保存到项目文件夹 ----------
+  const stat = $('stat');
+  let projectDir = null;
+  function setStat(t) { stat.textContent = t; }
+  function idbOpen() {
+    return new Promise((res, rej) => {
+      if (!window.indexedDB) { rej(new Error('no indexedDB')); return; }
+      const rq = indexedDB.open('prindash-equip-editor', 1);
+      rq.onupgradeneeded = () => { if (!rq.result.objectStoreNames.contains('files')) rq.result.createObjectStore('files'); };
+      rq.onsuccess = () => res(rq.result);
+      rq.onerror = () => rej(rq.error);
+    });
+  }
+  async function handleLoad(id) {
+    try {
+      const db = await idbOpen();
+      return await new Promise((res) => {
+        const rq = db.transaction('files', 'readonly').objectStore('files').get(id);
+        rq.onsuccess = () => res(rq.result || null);
+        rq.onerror = () => res(null);
+      });
+    } catch (e) { return null; }
+  }
+  async function handleStore(id, h) {
+    try {
+      const db = await idbOpen();
+      await new Promise((res) => {
+        const rq = db.transaction('files', 'readwrite').objectStore('files').put(h, id);
+        rq.onsuccess = () => res();
+        rq.onerror = () => res();
+      });
+    } catch (e) { /* 记不住文件夹句柄就下次再选一次 */ }
+  }
+  async function getDirHandle() {
+    let d = window.__root || projectDir || await handleLoad('__root__');
+    if (d) {
+      let perm = await d.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') perm = await d.requestPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') d = null;
+    }
+    if (!d) {
+      setStat('请选择项目文件夹（包含 main.html、js 的那层）…');
+      d = await window.showDirectoryPicker({ mode: 'readwrite', id: 'prindash-project' });
+      await handleStore('__root__', d);
+    }
+    projectDir = d;
+    return d;
+  }
+  async function writeFileTo(d, name, text) {
+    const fh = await d.getFileHandle(name, { create: true });
+    const w = await fh.createWritable();
+    await w.write(text);
+    await w.close();
+  }
+  // 确保 main.html 里有 js/items.js 的 script 标签（没有就插在 js/story.js 或 js/world.js 之前）
+  async function ensureScript(d) {
+    try {
+      const fh = await d.getFileHandle('main.html');
+      const html = await (await fh.getFile()).text();
+      if (html.indexOf('js/items.js') >= 0) return 'exists';
+      const tag = '<script src="js/items.js"></' + 'script>';
+      const anchors = ['<script src="js/story.js"></' + 'script>', '<script src="js/world.js"></' + 'script>', '<script src="js/entities.js"></' + 'script>'];
+      let pos = -1;
+      for (const a of anchors) { pos = html.indexOf(a); if (pos >= 0) break; }
+      const outHtml = pos >= 0 ? html.slice(0, pos) + tag + '\n' + html.slice(pos) : html.replace('</body>', tag + '\n</body>');
+      if (outHtml === html) return 'skip';
+      const w = await fh.createWritable();
+      await w.write(outHtml);
+      await w.close();
+      return 'added';
+    } catch (e) { return 'skip'; }
+  }
+  $('save').onclick = async () => {
+    refreshOut();
+    const text = build();
+    if (!window.__root && typeof window.showDirectoryPicker !== 'function') {
+      const blob = new Blob([text], { type: 'text/javascript' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'items.js';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      setStat('当前浏览器不支持直接写入文件，已改为下载 items.js（请手动放到 js/ 下覆盖）');
+      return;
+    }
+    setStat('保存中…');
+    try {
+      const d = await getDirHandle();
+      const jsDir = await d.getDirectoryHandle('js', { create: true });
+      await writeFileTo(jsDir, 'items.js', text);
+      const r = await ensureScript(d);
+      const note = r === 'added' ? '，并在 main.html 里补上了 <script> 标签' : (r === 'exists' ? '' : '；没找到 main.html，未检查 script 标签（请确认选的是项目根文件夹）');
+      setStat('已保存并覆盖：js/items.js' + note + '（' + new Date().toLocaleTimeString() + '）');
+    } catch (e) {
+      if (e && (e.name === 'AbortError' || e.name === 'NotAllowedError')) { setStat('已取消保存'); return; }
+      setStat('保存失败：' + (e && e.message ? e.message : e));
+    }
+  };
+  $('copy').onclick = async () => {
+    refreshOut();
+    try {
+      await navigator.clipboard.writeText(out.value);
+      setStat('已复制，粘贴覆盖 js/items.js 即可');
+    } catch (e) {
+      out.select(); document.execCommand('copy');
+      setStat('已复制（请粘贴覆盖 js/items.js）');
+    }
+  };
+
+  // ---------- 初始化 ----------
+  bindForm();
+  renderList();
+  renderPalette();
+  if (items.length) { loadForm(); afterEdit(); }
+  else setStat('没有读到装备数据：请确认 js/items.js 与 equipEditor.html 在同一项目里');
+})();
+</script>
+</body>
+</html>

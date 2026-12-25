@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PRINDASH NPC 编辑器</title>
+<style>
+  body { margin: 0; padding: 16px; background: #14151f; color: #c0cbdc; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  h1 { font-size: 16px; margin: 0; color: #ffcd75; }
+  #top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  #top select, #top input[type=text] { width: auto; margin: 0; }
+  select, input[type=text], input[type=number] { background: #1d2133; border: 1px solid #333c57; color: #c0cbdc; padding: 4px 6px; font-size: 12px; box-sizing: border-box; font-family: inherit; }
+  .act { padding: 6px 12px; background: #3b5dc9; border: 0; color: #fff; cursor: pointer; border-radius: 3px; font-size: 13px; font-family: inherit; }
+  .act.alt { background: #257179; }
+  .act.sm { padding: 4px 9px; font-size: 12px; }
+  .act.danger { background: #73303f; }
+  #stat { color: #8fd8ff; font-size: 12px; }
+  #main { display: flex; gap: 18px; align-items: flex-start; }
+  #left { flex: none; width: 360px; }
+  #left.wide { width: 520px; }
+  #right { flex: 1; min-width: 420px; max-width: 760px; }
+  .lab { color: #8b9bb4; font-size: 12px; margin: 8px 0 4px; }
+  .tabbar { display: flex; gap: 6px; margin-bottom: 8px; }
+  .tabbar .fbtn { padding: 5px 12px; font-size: 13px; font-family: inherit; }
+  .frameBar { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; align-items: center; }
+  .fbtn { padding: 3px 8px; border: 1px solid #333c57; background: #1d2133; color: #c0cbdc; cursor: pointer; font-size: 12px; border-radius: 3px; font-family: inherit; }
+  .fbtn.on { border-color: #ffcd75; background: #3b2f1d; color: #ffcd75; }
+  #pc { display: block; border: 2px solid #2a2f45; cursor: crosshair; image-rendering: pixelated; background: #0e0f1a; }
+  #ppwrap { max-height: 560px; overflow: auto; border: 2px solid #2a2f45; background: #0e0f1a; width: fit-content; }
+  #ppc { display: block; cursor: crosshair; image-rendering: pixelated; }
+  #ppv { display: block; border: 2px solid #2a2f45; background: #1d2133; image-rendering: pixelated; }
+  #pinfo, #ppinfo { color: #8b9bb4; font-size: 12px; height: 16px; margin: 4px 0; }
+  #palette { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .sw { width: 22px; height: 22px; border: 1px solid #333c57; cursor: pointer; border-radius: 3px; position: relative; padding: 0; }
+  .sw.on { outline: 2px solid #ffcd75; outline-offset: 1px; }
+  .sw span { position: absolute; right: 1px; bottom: 0; font-size: 9px; line-height: 1; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+  .sw.eraser { background: repeating-conic-gradient(#333c57 0% 25%, #1d2133 0% 50%) 50% / 10px 10px; }
+  #pvwrap, #ppvwrap { display: flex; gap: 12px; align-items: center; margin-top: 10px; }
+  #pv { border: 2px solid #2a2f45; background: #1d2133; image-rendering: pixelated; }
+  .row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .row > label { width: 96px; flex: none; color: #8b9bb4; font-size: 12px; }
+  .row input[type=text], .row input[type=number], .row select { flex: 1; min-width: 0; }
+  .tip { color: #6f7f9a; font-size: 12px; margin-top: 4px; line-height: 1.6; }
+  #tmdesc { background: #1d2133; border: 1px solid #333c57; border-radius: 3px; padding: 6px 8px; font-size: 12px; color: #c0cbdc; min-height: 18px; line-height: 1.5; margin-bottom: 6px; }
+  /* 对话段卡片 */
+  #talks { display: flex; flex-direction: column; gap: 8px; }
+  .talk { background: #1a1c2c; border: 1px solid #333c57; border-radius: 4px; padding: 6px 8px 8px; }
+  .thead { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .tno { color: #ffcd75; font-size: 13px; font-weight: bold; flex: none; }
+  .tsum { flex: 1 1 auto; min-width: 0; color: #8fd8ff; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tbtns { display: flex; gap: 4px; flex: none; }
+  .mini { width: 26px; height: 24px; padding: 0; background: #333c57; border: 0; color: #fff; border-radius: 3px; cursor: pointer; font-size: 12px; font-family: inherit; }
+  .mini:hover { background: #3b5dc9; }
+  .mini.del { background: #73303f; }
+  .condrow { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 3px 0; font-size: 12px; }
+  .clab { color: #8b9bb4; flex: none; width: 56px; }
+  .condrow label { display: inline-flex; align-items: center; gap: 3px; color: #c0cbdc; cursor: pointer; white-space: nowrap; }
+  .condrow label input { margin: 0; }
+  .condrow code { color: #8fd8ff; font-size: 11px; }
+  .condrow select { flex: none; }
+  .lines { display: flex; flex-direction: column; gap: 4px; margin-top: 5px; }
+  .lrow { display: flex; align-items: center; gap: 5px; }
+  .lrow select { flex: none; width: 108px; }
+  .lrow input { flex: 1 1 auto; min-width: 0; }
+  .lrow .idx { width: 20px; flex: none; color: #6f7f9a; font-size: 12px; text-align: right; }
+  .addline { margin-top: 6px; }
+  #addtalk { margin-top: 8px; }
+  #out { width: 100%; height: 120px; margin-top: 6px; background: #0e0f1a; color: #8b9bb4; border: 1px solid #333c57; font: 11px monospace; box-sizing: border-box; }
+  .mini-t { color: #ffcd75; }
+  /* 商人货物行 */
+  #goods { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+  .grow { display: flex; align-items: center; gap: 5px; }
+  .grow select { flex: 1 1 auto; min-width: 0; }
+  .grow input[type=number] { width: 64px; flex: none; }
+  .grow .gl { color: #6f7f9a; font-size: 11px; flex: none; }
+  .grow .idx { width: 30px; flex: none; color: #6f7f9a; font-size: 12px; text-align: right; }
+</style>
+</head>
+<body>
+<div id="top">
+  <h1>NPC 编辑器</h1>
+  <select id="npc"></select>
+  <button class="act sm" id="newnpc">新建 NPC</button>
+  <button class="act sm danger" id="delnpc">删除</button>
+  <button class="act sm" id="save">保存到 js/npcs.js</button>
+  <button class="act sm alt" id="copy">复制文本</button>
+  <span id="stat"></span>
+</div>
+<div id="main">
+  <div id="left">
+    <div class="tabbar">
+      <button class="fbtn on" id="tabSprite">精灵图</button>
+      <button class="fbtn" id="tabPortrait">立绘（48×60）</button>
+    </div>
+    <div class="lab">调色板（精灵图 / 立绘共用；左键画、右键擦）</div>
+    <div id="palette"></div>
+    <div id="spritePane">
+      <div class="lab">像素画（左键画 / 右键擦；选好颜色后拖动连续画）</div>
+      <div class="frameBar" id="frameBar"></div>
+      <canvas id="pc"></canvas>
+      <div id="pinfo"></div>
+      <div id="pvwrap">
+        <canvas id="pv" width="120" height="120"></canvas>
+        <div class="tip">预览：循环播放全部帧<br>（多帧时游戏里自动做待机动画）<br>画布尺寸（宽 × 高，像素格）</div>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <label>尺寸</label>
+        <input type="number" id="e-sw" min="6" max="32" step="1">
+        <input type="number" id="e-sh" min="6" max="32" step="1">
+        <button class="act sm" id="applySize">应用</button>
+      </div>
+    </div>
+    <div id="portraitPane" style="display:none">
+      <div class="lab">立绘（对话框右侧的大头像，48×60；左键画 / 右键擦，颜色用上面的调色板）</div>
+      <div id="ppinfo"></div>
+      <div id="ppwrap"><canvas id="ppc"></canvas></div>
+      <div id="ppvwrap">
+        <canvas id="ppv" width="96" height="120"></canvas>
+        <div class="tip">预览（2 倍）<br>玩家与这名 NPC 对话时，右侧显示的就是这张立绘</div>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <button class="act sm danger" id="ppClear">清空立绘</button>
+      </div>
+    </div>
+  </div>
+  <div id="right">
+    <div class="row"><label>名称 name</label><input type="text" id="e-name"></div>
+    <div class="row"><label>id（英文）</label><input type="text" id="e-id"></div>
+    <div class="row"><label>行为模板 tmpl</label>
+      <select id="e-tmpl">
+        <option value="merchant">merchant · 商人</option>
+        <option value="blacksmith">blacksmith · 铁匠</option>
+      </select>
+    </div>
+    <div id="tmdesc"></div>
+    <div id="goodsPane" style="display:none">
+      <div class="lab">货物（商人商店出售的装备；可增删、上下移，编辑 货物 / 数量 / 价格。数量 0 = 不限量，卖完会显示「已售罄」）</div>
+      <div id="goods"></div>
+      <button class="act sm" id="addgood">+ 新增货物</button>
+    </div>
+    <div class="lab">对话段（和剧情编辑器一样逐句增删改；条件段优先：带「事件检测 / 物品检测」的段按从上到下顺序检测，第一个全部满足的生效；什么都不勾的无条件段只在其它段都不命中时兜底）</div>
+    <div id="talks"></div>
+    <button class="act sm" id="addtalk">+ 新增对话段</button>
+    <div class="lab">导出文本（保存时会写入 js/npcs.js）</div>
+    <textarea id="out" readonly></textarea>
+    <div class="tip">「事件检测 / 物品检测」可以多选，勾选的必须<b>全部满足</b>才算命中；同一段里不勾任何一项表示不限制。对话段先在带条件的段里按从上到下顺序找第一段命中的；带条件的都没命中时，才用第一段无条件的（什么都不勾）兜底；连无条件段也没有时 NPC 只说“……”。<br>「触发」是最后一句确认后执行的行动：<span class="mini-t">仅对话</span> / <span class="mini-t">打开装备商店</span>（商人）/ <span class="mini-t">把铁砧和铁块交给他</span>（铁匠修枪：把破损的铁枪修成铁枪）。<br>立绘：点左上「立绘（48×60）」切到立绘页修改（对话框里显示的大头像）；「清空立绘」会变成透明。<br>说明：浪人（主角模板 tmpl=ronin）与 NPC 对话只显示固定寒暄，不走对话段；铁匠修好铁枪后会按「铁枪已修好（forged）」事件重新选段显示台词。<br>保存：第一次点「保存到 js/npcs.js」会让你选择一次项目文件夹（含 main.html、js 的那层），之后直接覆盖 js/npcs.js；main.html 里没有 npcs.js 的 &lt;script&gt; 标签时会自动补上。改完刷新 main.html 即可生效。</div>
+  </div>
+</div>
+<script src="js/items.js"></script>
+<script src="js/npcs.js"></script>
+<script>
+(function () {
+  const PAL = {
+    k: '#181425', w: '#ffffff', l: '#ead4aa', s: '#c0cbdc', S: '#8b9bb4', b: '#3b5dc9', B: '#29366f', r: '#b13e53', R: '#73172d',
+    y: '#ffcd75', o: '#ef7d57', g: '#38b764', G: '#257179', n: '#a7f070', p: '#5d275d', P: '#3b1f47', m: '#b55088',
+    e: '#94b0c2', E: '#566c86', d: '#333c57', t: '#c28569', T: '#8a5a3c'
+  };
+  const TMPLS = ['merchant', 'blacksmith'];
+  const TM_DESC = {
+    merchant: '商人模板：公主接触后触发对话（按下面的对话段检测决定开哪一段），常见做法是最后一句的「触发」选「打开装备商店」，可以花经验购买装备。商店里卖什么由下面的「货物」列表决定：每件货物可设 数量（库存件数，0 = 不限量，卖完显示「已售罄」）和 价格（XP）；列表为空时商店里什么都不卖，不写 goods 字段的旧数据默认按 js/items.js 各自的价格不限量出售。',
+    blacksmith: '铁匠模板：公主接触后触发对话（按下面的对话段检测决定开哪一段）。默认三段：①事件 forged（已修好）→ 寒暄；②物品 anvil + block（铁砧和铁块都已找回）→ 触发「把铁砧和铁块交给他」把破损的铁枪修成铁枪；③无条件兜底 → 请公主去找铁砧和铁块。'
+  };
+  // 事件检测 / 物品检测可选项（键名与 game.js 的 npcEventOn / npcItemOn 对应）
+  const EVENTS = [
+    ['talked', '曾与这名 NPC 对话过'],
+    ['forged', '铁枪已修好（铁匠任务完成）'],
+    ['dash', '已通过冲刺试炼（解锁冲刺）'],
+    ['shopped', '曾在商人处买过装备']
+  ];
+  const ITEMS = [
+    ['w_broken', '持有「破损的铁枪」'],
+    ['w_iron', '持有「铁枪」'],
+    ['w_silver', '持有「银枪」'],
+    ['w_sharp', '持有「锋利铁枪」'],
+    ['w_trident', '持有「三叉戟」'],
+    ['w_glaive', '持有「单刃枪」'],
+    ['anvil', '已找到铁砧（铁匠任务）'],
+    ['block', '已找到铁块（铁匠任务）']
+  ];
+  const EV_KEYS = EVENTS.map((e) => e[0]);
+  const IT_KEYS = ITEMS.map((e) => e[0]);
+  const ACTIONS = [
+    ['none', '仅对话'],
+    ['shop', '最后一句后：打开装备商店'],
+    ['forge', '最后一句后：把铁砧和铁块交给他（修枪）']
+  ];
+  const ACT_KEYS = ACTIONS.map((a) => a[0]);
+  const ACT_SHORT = { none: '仅对话', shop: '开商店', forge: '修枪' };
+  // 商人的货物：可售装备来自 js/items.js 的 window.ITEMS（可在 equipEditor.html 里增改）
+  const GEAR = (window.ITEMS || []);
+  const SLOT_NAME = { head: '头饰', dress: '长裙', cape: '披风', shoes: '鞋子', weapon: '武器', neck: '项链', ring: '戒指' };
+  const goodItem = (id) => GEAR.find((it) => it.id === id) || null;
+  // 默认货物（新商人 / 旧数据没有 goods 字段时）：全部有标价的装备，不限量，按各自 price 出售
+  const defaultGoods = () => GEAR.filter((it) => (it.price || 0) > 0).map((it) => ({ id: it.id, count: 0, price: it.price | 0 }));
+  const PW = 48, PH = 60, PPX = 10;   // 立绘画布 48×60，每格 10px
+  const PX = 20;
+  const $ = (id) => document.getElementById(id);
+  function clampSize(v) { return Math.max(6, Math.min(32, Math.round(v) || 12)); }
+  function blankGrid(sw, sh) { const g = []; for (let y = 0; y < sh; y++) g.push(Array(sw).fill('.')); return g; }
+  function normPortrait(rows) {
+    const g = [];
+    for (let y = 0; y < PH; y++) g.push(((rows && rows[y]) || '').padEnd(PW, '.').slice(0, PW).split(''));
+    return g;
+  }
+  function toEdit(d) {
+    const sw = clampSize(d.sw || 12), sh = clampSize(d.sh || 13);
+    const tmpl0 = TMPLS.indexOf(d.tmpl) >= 0 ? d.tmpl : 'merchant';
+    const raw = Array.isArray(d.frames) ? d.frames : [];
+    const frames = raw.map((rows) => {
+      const g = [];
+      for (let y = 0; y < sh; y++) g.push(((rows && rows[y]) || '').padEnd(sw, '.').slice(0, sw).split(''));
+      return g;
+    });
+    if (!frames.length) frames.push(blankGrid(sw, sh));
+    const talks = (Array.isArray(d.talks) ? d.talks : []).map((t) => ({
+      events: (Array.isArray(t.events) ? t.events : []).filter((k) => EV_KEYS.indexOf(k) >= 0),
+      items: (Array.isArray(t.items) ? t.items : []).filter((k) => IT_KEYS.indexOf(k) >= 0),
+      action: ACT_KEYS.indexOf(t.action) >= 0 ? t.action : 'none',
+      lines: (Array.isArray(t.lines) ? t.lines : []).filter((l) => l && l.text != null).map((l) => ({ who: l.who === 'player' ? 'player' : 'npc', text: String(l.text) }))
+    }));
+    const goods = Array.isArray(d.goods)
+      ? d.goods.filter((g) => g && goodItem(g.id)).map((g) => ({ id: g.id, count: Math.max(0, g.count | 0), price: Math.max(0, g.price | 0) }))
+      : (tmpl0 === 'merchant' ? defaultGoods() : []);
+    return {
+      id: d.id || '', name: d.name || '', tmpl: tmpl0,
+      sw: sw, sh: sh, talks: talks, goods: goods, frames: frames,
+      portrait: normPortrait(d.portrait)
+    };
+  }
+  function fromEdit(e) {
+    const out = {
+      id: e.id, name: e.name, tmpl: e.tmpl, sw: e.sw, sh: e.sh,
+      talks: e.talks.map((t) => ({ events: t.events.slice(), items: t.items.slice(), action: t.action, lines: t.lines.map((l) => ({ who: l.who, text: l.text })) })),
+      portrait: e.portrait.map((r) => r.join('')),
+      frames: e.frames.map((g) => g.map((r) => r.join('')))
+    };
+    if (e.tmpl === 'merchant') out.goods = (e.goods || []).map((g) => ({ id: g.id, count: g.count | 0, price: g.price | 0 }));
+    return out;
+  }
+  const items = (window.NPCS || []).map(toEdit);
+  let cur = 0, fr = 0, brush = 'k', pvFr = 0, tab = 'sprite';
+  const E = () => items[cur];
+
+  // ---------- 左侧：像素画（精灵图）与立绘 ----------
+  const pc = $('pc'), pctx = pc.getContext('2d');
+  const pv = $('pv'), vctx = pv.getContext('2d');
+  const ppc = $('ppc'), ppctx = ppc.getContext('2d');
+  const ppv = $('ppv'), ppvctx = ppv.getContext('2d');
+  const npcSel = $('npc'), frameBar = $('frameBar'), paletteEl = $('palette'), pinfo = $('pinfo'), ppinfo = $('ppinfo'), leftEl = $('left');
+
+  function renderNpcList() {
+    npcSel.innerHTML = '';
+    items.forEach((e, i) => {
+      const o = document.createElement('option');
+      o.value = i;
+      o.textContent = (i + 1) + '. ' + (e.name || '(未命名)') + '  [' + e.id + ' · ' + e.tmpl + ']';
+      npcSel.appendChild(o);
+    });
+    npcSel.value = String(cur);
+  }
+  function renderPalette() {
+    paletteEl.innerHTML = '';
+    Object.keys(PAL).concat(['.']).forEach((ch) => {
+      const b = document.createElement('button');
+      b.className = 'sw' + (ch === brush ? ' on' : '') + (ch === '.' ? ' eraser' : '');
+      if (ch !== '.') b.style.background = PAL[ch];
+      b.title = ch === '.' ? '橡皮（透明）' : ch;
+      const s = document.createElement('span');
+      s.textContent = ch === '.' ? '' : ch;
+      b.appendChild(s);
+      b.onclick = () => { brush = ch; renderPalette(); };
+      paletteEl.appendChild(b);
+    });
+  }
+  function renderFrames() {
+    frameBar.innerHTML = '';
+    E().frames.forEach((_, i) => {
+      const b = document.createElement('button');
+      b.className = 'fbtn' + (i === fr ? ' on' : '');
+      b.textContent = '帧' + (i + 1);
+      b.onclick = () => { fr = i; renderFrames(); drawPx(); drawPreview(); };
+      frameBar.appendChild(b);
+    });
+    const g = E().frames;
+    const add = document.createElement('button'); add.className = 'fbtn'; add.textContent = '+ 新增帧';
+    add.onclick = () => { g.push(blankGrid(E().sw, E().sh)); fr = g.length - 1; afterEdit(); };
+    const dup = document.createElement('button'); dup.className = 'fbtn'; dup.textContent = '复制当前帧';
+    dup.onclick = () => { g.splice(fr + 1, 0, g[fr].map((r) => r.slice())); fr++; afterEdit(); };
+    const del = document.createElement('button'); del.className = 'fbtn'; del.textContent = '删除当前帧';
+    del.onclick = () => {
+      if (g.length <= 1) { alert('至少保留一帧'); return; }
+      g.splice(fr, 1); fr = Math.min(fr, g.length - 1); afterEdit();
+    };
+    frameBar.appendChild(add); frameBar.appendChild(dup); frameBar.appendChild(del);
+    const nfo = document.createElement('span'); nfo.className = 'tip'; nfo.style.marginTop = '0'; nfo.textContent = '共 ' + g.length + ' 帧（多帧时循环播放）';
+    frameBar.appendChild(nfo);
+  }
+  function drawPx() {
+    const e = E();
+    const w = e.sw, h = e.sh;
+    if (pc.width !== w * PX) pc.width = w * PX;
+    if (pc.height !== h * PX) pc.height = h * PX;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      pctx.fillStyle = (x + y) % 2 ? '#1a1c2c' : '#22253a';
+      pctx.fillRect(x * PX, y * PX, PX, PX);
+    }
+    const g = e.frames[fr] || e.frames[0];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const ch = g[y][x];
+      if (ch === '.' || !PAL[ch]) continue;
+      pctx.fillStyle = PAL[ch];
+      pctx.fillRect(x * PX + 1, y * PX + 1, PX - 2, PX - 2);
+    }
+    pctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    pctx.lineWidth = 1;
+    for (let x = 0; x <= w; x++) { pctx.beginPath(); pctx.moveTo(x * PX + 0.5, 0); pctx.lineTo(x * PX + 0.5, h * PX); pctx.stroke(); }
+    for (let y = 0; y <= h; y++) { pctx.beginPath(); pctx.moveTo(0, y * PX + 0.5); pctx.lineTo(w * PX, y * PX + 0.5); pctx.stroke(); }
+  }
+  function drawPreview() {
+    const e = E();
+    vctx.imageSmoothingEnabled = false;
+    vctx.fillStyle = '#1d2133';
+    vctx.fillRect(0, 0, pv.width, pv.height);
+    vctx.fillStyle = 'rgba(0,0,0,0.35)';
+    vctx.fillRect(pv.width / 2 - 14, pv.height / 2 + e.sh * 2 + 2, 28, 4);
+    const g = e.frames[pvFr % e.frames.length];
+    const sc = 4;
+    const ox = Math.round(pv.width / 2 - (e.sw * sc) / 2), oy = Math.round(pv.height / 2 - (e.sh * sc) / 2);
+    for (let y = 0; y < e.sh; y++) for (let x = 0; x < e.sw; x++) {
+      const ch = g[y][x];
+      if (ch === '.' || !PAL[ch]) continue;
+      vctx.fillStyle = PAL[ch];
+      vctx.fillRect(ox + x * sc, oy + y * sc, sc, sc);
+    }
+  }
+  // 立绘（48×60，每格 10px）与 2 倍预览
+  function drawPortrait() {
+    const g = E().portrait;
+    if (ppc.width !== PW * PPX) { ppc.width = PW * PPX; ppc.height = PH * PPX; }
+    for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
+      ppctx.fillStyle = (x + y) % 2 ? '#1a1c2c' : '#22253a';
+      ppctx.fillRect(x * PPX, y * PPX, PPX, PPX);
+    }
+    for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
+      const ch = g[y][x];
+      if (ch === '.' || !PAL[ch]) continue;
+      ppctx.fillStyle = PAL[ch];
+      ppctx.fillRect(x * PPX + 1, y * PPX + 1, PPX - 2, PPX - 2);
+    }
+    ppctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ppctx.lineWidth = 1;
+    for (let x = 0; x <= PW; x++) { ppctx.beginPath(); ppctx.moveTo(x * PPX + 0.5, 0); ppctx.lineTo(x * PPX + 0.5, PH * PPX); ppctx.stroke(); }
+    for (let y = 0; y <= PH; y++) { ppctx.beginPath(); ppctx.moveTo(0, y * PPX + 0.5); ppctx.lineTo(PW * PPX, y * PPX + 0.5); ppctx.stroke(); }
+    ppvctx.imageSmoothingEnabled = false;
+    ppvctx.fillStyle = '#1d2133';
+    ppvctx.fillRect(0, 0, ppv.width, ppv.height);
+    for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
+      const ch = g[y][x];
+      if (ch === '.' || !PAL[ch]) continue;
+      ppvctx.fillStyle = PAL[ch];
+      ppvctx.fillRect(x * 2, y * 2, 2, 2);
+    }
+  }
+  let down = false, downErase = false, ppDown = false, ppErase = false;
+  function cellOf(ev) {
+    const r = pc.getBoundingClientRect();
+    const e = E();
+    return [Math.floor((ev.clientX - r.left) / r.width * e.sw), Math.floor((ev.clientY - r.top) / r.height * e.sh)];
+  }
+  function paintAt(ev, erase) {
+    const e = E();
+    const [x, y] = cellOf(ev);
+    if (x < 0 || y < 0 || x >= e.sw || y >= e.sh) return;
+    const ch = erase ? '.' : brush;
+    const g = e.frames[fr];
+    if (g[y][x] === ch) return;
+    g[y][x] = ch;
+    drawPx(); drawPreview(); refreshOut();
+  }
+  pc.addEventListener('mousedown', (ev) => { ev.preventDefault(); down = true; downErase = ev.button === 2; paintAt(ev, downErase); });
+  pc.addEventListener('mousemove', (ev) => {
+    const e = E();
+    const [x, y] = cellOf(ev);
+    if (x >= 0 && y >= 0 && x < e.sw && y < e.sh) pinfo.textContent = '帧' + (fr + 1) + '   坐标 ' + x + ', ' + y + '   像素：' + e.frames[fr][y][x];
+    else pinfo.textContent = '';
+    if (down) paintAt(ev, downErase || (ev.buttons & 2) === 2);
+  });
+  window.addEventListener('mouseup', () => { down = false; ppDown = false; });
+  pc.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  function ppCell(ev) {
+    const r = ppc.getBoundingClientRect();
+    return [Math.floor((ev.clientX - r.left) / r.width * PW), Math.floor((ev.clientY - r.top) / r.height * PH)];
+  }
+  function ppPaint(ev, erase) {
+    const [x, y] = ppCell(ev);
+    if (x < 0 || y < 0 || x >= PW || y >= PH) return;
+    const ch = erase ? '.' : brush;
+    const g = E().portrait;
+    if (g[y][x] === ch) return;
+    g[y][x] = ch;
+    drawPortrait(); refreshOut();
+  }
+  ppc.addEventListener('mousedown', (ev) => { ev.preventDefault(); ppDown = true; ppErase = ev.button === 2; ppPaint(ev, ppErase); });
+  ppc.addEventListener('mousemove', (ev) => {
+    const [x, y] = ppCell(ev);
+    if (x >= 0 && y >= 0 && x < PW && y < PH) ppinfo.textContent = '立绘 坐标 ' + x + ', ' + y + '   像素：' + E().portrait[y][x];
+    else ppinfo.textContent = '';
+    if (ppDown) ppPaint(ev, ppErase || (ev.buttons & 2) === 2);
+  });
+  ppc.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  function setTab(mode) {
+    tab = mode === 'portrait' ? 'portrait' : 'sprite';
+    $('tabSprite').classList.toggle('on', tab === 'sprite');
+    $('tabPortrait').classList.toggle('on', tab === 'portrait');
+    $('spritePane').style.display = tab === 'sprite' ? '' : 'none';
+    $('portraitPane').style.display = tab === 'portrait' ? '' : 'none';
+    leftEl.classList.toggle('wide', tab === 'portrait');
+    if (tab === 'portrait') drawPortrait(); else { drawPx(); drawPreview(); }
+  }
+  $('tabSprite').onclick = () => setTab('sprite');
+  $('tabPortrait').onclick = () => setTab('portrait');
+  $('ppClear').onclick = () => {
+    if (!confirm('把这张立绘清空（变透明）？')) return;
+    E().portrait = normPortrait(null);
+    drawPortrait(); refreshOut();
+  };
+
+  // ---------- 右侧：模板与对话段 ----------
+  const f = { name: $('e-name'), id: $('e-id'), tmpl: $('e-tmpl'), sw: $('e-sw'), sh: $('e-sh') };
+  const tmdesc = $('tmdesc'), talksEl = $('talks');
+  function loadForm() {
+    const e = E();
+    f.name.value = e.name; f.id.value = e.id; f.tmpl.value = e.tmpl;
+    f.sw.value = e.sw; f.sh.value = e.sh;
+    tmdesc.textContent = TM_DESC[e.tmpl] || '';
+    renderGoods();
+  }
+  function talkSummary(t) {
+    const parts = [];
+    if (t.events.length) parts.push('事件 ' + t.events.join('+'));
+    if (t.items.length) parts.push('物品 ' + t.items.join('+'));
+    if (!parts.length) parts.push('无条件（兜底）');
+    parts.push('→ ' + (ACT_SHORT[t.action] || '仅对话'));
+    parts.push('（' + t.lines.length + ' 句）');
+    return parts.join(' ');
+  }
+  function refreshSummaries() {
+    Array.from(talksEl.children).forEach((card, i) => {
+      const t = E().talks[i];
+      const sm = card.querySelector('.tsum');
+      if (sm && t) sm.textContent = talkSummary(t);
+    });
+  }
+  function renderTalks() {
+    const e = E();
+    talksEl.innerHTML = '';
+    e.talks.forEach((t, ti) => {
+      const card = document.createElement('div');
+      card.className = 'talk';
+      const head = document.createElement('div');
+      head.className = 'thead';
+      const no = document.createElement('span');
+      no.className = 'tno';
+      no.textContent = '对话段 ' + (ti + 1);
+      const sum = document.createElement('span');
+      sum.className = 'tsum';
+      sum.textContent = talkSummary(t);
+      const btns = document.createElement('span');
+      btns.className = 'tbtns';
+      const mk = (label, title, fn, cls) => { const b = document.createElement('button'); b.className = 'mini' + (cls ? ' ' + cls : ''); b.textContent = label; b.title = title; b.onclick = fn; return b; };
+      btns.appendChild(mk('↑', '上移这个对话段（越靠前越优先检测）', () => { if (ti > 0) { const a = e.talks; const tmp = a[ti - 1]; a[ti - 1] = a[ti]; a[ti] = tmp; renderTalks(); refreshOut(); } }));
+      btns.appendChild(mk('↓', '下移这个对话段', () => { if (ti < e.talks.length - 1) { const a = e.talks; const tmp = a[ti + 1]; a[ti + 1] = a[ti]; a[ti] = tmp; renderTalks(); refreshOut(); } }));
+      btns.appendChild(mk('✕', '删除这个对话段', () => { e.talks.splice(ti, 1); renderTalks(); refreshOut(); }, 'del'));
+      head.appendChild(no); head.appendChild(sum); head.appendChild(btns);
+      card.appendChild(head);
+
+      // 事件检测
+      const evRow = document.createElement('div');
+      evRow.className = 'condrow';
+      const evLab = document.createElement('span'); evLab.className = 'clab'; evLab.textContent = '事件检测';
+      evRow.appendChild(evLab);
+      EVENTS.forEach(([k, desc]) => {
+        const lab = document.createElement('label');
+        lab.title = desc;
+        const cb = document.createElement('input');
+        cb.type = 'checkbox'; cb.dataset.ev = k; cb.checked = t.events.indexOf(k) >= 0;
+        cb.onchange = () => {
+          const i = t.events.indexOf(k);
+          if (cb.checked && i < 0) t.events.push(k);
+          if (!cb.checked && i >= 0) t.events.splice(i, 1);
+          refreshSummaries(); refreshOut();
+        };
+        const code = document.createElement('code'); code.textContent = k;
+        lab.appendChild(cb); lab.appendChild(code);
+        evRow.appendChild(lab);
+      });
+      card.appendChild(evRow);
+
+      // 物品检测
+      const itRow = document.createElement('div');
+      itRow.className = 'condrow';
+      const itLab = document.createElement('span'); itLab.className = 'clab'; itLab.textContent = '物品检测';
+      itRow.appendChild(itLab);
+      ITEMS.forEach(([k, desc]) => {
+        const lab = document.createElement('label');
+        lab.title = desc;
+        const cb = document.createElement('input');
+        cb.type = 'checkbox'; cb.dataset.it = k; cb.checked = t.items.indexOf(k) >= 0;
+        cb.onchange = () => {
+          const i = t.items.indexOf(k);
+          if (cb.checked && i < 0) t.items.push(k);
+          if (!cb.checked && i >= 0) t.items.splice(i, 1);
+          refreshSummaries(); refreshOut();
+        };
+        const code = document.createElement('code'); code.textContent = k;
+        lab.appendChild(cb); lab.appendChild(code);
+        itRow.appendChild(lab);
+      });
+      card.appendChild(itRow);
+
+      // 触发行动
+      const acRow = document.createElement('div');
+      acRow.className = 'condrow';
+      const acLab = document.createElement('span'); acLab.className = 'clab'; acLab.textContent = '触发';
+      const acSel = document.createElement('select');
+      ACTIONS.forEach(([k, label]) => { const o = document.createElement('option'); o.value = k; o.textContent = label; acSel.appendChild(o); });
+      acSel.value = t.action;
+      acSel.onchange = () => { t.action = ACT_KEYS.indexOf(acSel.value) >= 0 ? acSel.value : 'none'; refreshSummaries(); refreshOut(); };
+      acRow.appendChild(acLab); acRow.appendChild(acSel);
+      card.appendChild(acRow);
+
+      // 台词（可增、改、删、上下移）
+      const linesEl = document.createElement('div');
+      linesEl.className = 'lines';
+      t.lines.forEach((ln, li) => {
+        const row = document.createElement('div');
+        row.className = 'lrow';
+        const idx = document.createElement('span');
+        idx.className = 'idx'; idx.textContent = (li + 1) + '.';
+        const sel = document.createElement('select');
+        [['npc', 'NPC'], ['player', '主角']].forEach(([v, txt]) => { const o = document.createElement('option'); o.value = v; o.textContent = txt; sel.appendChild(o); });
+        sel.value = ln.who === 'player' ? 'player' : 'npc';
+        sel.onchange = () => { ln.who = sel.value === 'player' ? 'player' : 'npc'; refreshOut(); };
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.value = ln.text;
+        inp.placeholder = '输入这一句台词（可带引号）…';
+        inp.oninput = () => { ln.text = inp.value; refreshOut(); };
+        const mk2 = (label, title, fn, cls) => { const b = document.createElement('button'); b.className = 'mini' + (cls ? ' ' + cls : ''); b.textContent = label; b.title = title; b.onclick = fn; return b; };
+        row.appendChild(idx); row.appendChild(sel); row.appendChild(inp);
+        row.appendChild(mk2('↑', '上移', () => { if (li > 0) { const tmp = t.lines[li - 1]; t.lines[li - 1] = t.lines[li]; t.lines[li] = tmp; renderTalks(); refreshOut(); } }));
+        row.appendChild(mk2('↓', '下移', () => { if (li < t.lines.length - 1) { const tmp = t.lines[li + 1]; t.lines[li + 1] = t.lines[li]; t.lines[li] = tmp; renderTalks(); refreshOut(); } }));
+        row.appendChild(mk2('✕', '删除这一句', () => { t.lines.splice(li, 1); renderTalks(); refreshOut(); }, 'del'));
+        linesEl.appendChild(row);
+      });
+      if (!t.lines.length) {
+        const e2 = document.createElement('div'); e2.className = 'tip'; e2.style.marginTop = '0';
+        e2.textContent = '这一段还没有台词（游戏里会显示“……”，然后按「触发」执行）。';
+        linesEl.appendChild(e2);
+      }
+      card.appendChild(linesEl);
+      const addL = document.createElement('button');
+      addL.className = 'act sm addline'; addL.textContent = '+ 新增一句';
+      addL.onclick = () => { t.lines.push({ who: 'npc', text: '' }); renderTalks(); refreshOut(); const cards = talksEl.querySelectorAll('.talk'); const last = cards[ti].querySelectorAll('.lrow input[type=text]'); if (last.length) last[last.length - 1].focus(); };
+      card.appendChild(addL);
+      talksEl.appendChild(card);
+    });
+  }
+  // ---------- 商人的货物（只有 merchant 模板显示；货物 / 数量 / 价格，可增删、上下移） ----------
+  const goodsPane = $('goodsPane'), goodsEl = $('goods');
+  function renderGoods() {
+    const e = E();
+    goodsPane.style.display = e.tmpl === 'merchant' ? '' : 'none';
+    if (e.tmpl !== 'merchant') return;
+    goodsEl.innerHTML = '';
+    e.goods.forEach((g, gi) => {
+      const row = document.createElement('div');
+      row.className = 'grow';
+      const idx = document.createElement('span'); idx.className = 'idx'; idx.textContent = (gi + 1) + '.';
+      const sel = document.createElement('select');
+      sel.title = '货物：商店里出售的装备（列表来自 js/items.js，可在 equipEditor.html 里增改）';
+      if (g.id && !goodItem(g.id)) { const o = document.createElement('option'); o.value = g.id; o.textContent = '（未知装备 ' + g.id + '）'; sel.appendChild(o); }
+      GEAR.forEach((it) => {
+        const o = document.createElement('option');
+        o.value = it.id;
+        o.textContent = it.name + '（' + it.id + ' · ' + (SLOT_NAME[it.slot] || it.slot) + '）';
+        sel.appendChild(o);
+      });
+      sel.value = g.id;
+      sel.onchange = () => { g.id = sel.value; const it = goodItem(g.id); if (it) g.price = it.price | 0; renderGoods(); refreshOut(); };
+      const mkL = (t) => { const s = document.createElement('span'); s.className = 'gl'; s.textContent = t; return s; };
+      const cnt = document.createElement('input');
+      cnt.type = 'number'; cnt.min = 0; cnt.step = 1; cnt.value = g.count;
+      cnt.title = '数量：库存件数；0 = 不限量';
+      cnt.oninput = () => { g.count = Math.max(0, Math.floor(+cnt.value) || 0); refreshOut(); };
+      const pr = document.createElement('input');
+      pr.type = 'number'; pr.min = 0; pr.step = 10; pr.value = g.price;
+      pr.title = '价格：售价（XP）';
+      pr.oninput = () => { g.price = Math.max(0, Math.floor(+pr.value) || 0); refreshOut(); };
+      const mk2 = (label, title, fn, cls) => { const b = document.createElement('button'); b.className = 'mini' + (cls ? ' ' + cls : ''); b.textContent = label; b.title = title; b.onclick = fn; return b; };
+      row.appendChild(idx); row.appendChild(sel);
+      row.appendChild(mkL('数量')); row.appendChild(cnt);
+      row.appendChild(mkL('价格')); row.appendChild(pr);
+      row.appendChild(mk2('↑', '上移这件货物（商店里按这个顺序显示）', () => { if (gi > 0) { const a = e.goods; const tmp = a[gi - 1]; a[gi - 1] = a[gi]; a[gi] = tmp; renderGoods(); refreshOut(); } }));
+      row.appendChild(mk2('↓', '下移这件货物', () => { if (gi < e.goods.length - 1) { const a = e.goods; const tmp = a[gi + 1]; a[gi + 1] = a[gi]; a[gi] = tmp; renderGoods(); refreshOut(); } }));
+      row.appendChild(mk2('✕', '删除这件货物（商店里不再出售）', () => { e.goods.splice(gi, 1); renderGoods(); refreshOut(); }, 'del'));
+      goodsEl.appendChild(row);
+    });
+    if (!e.goods.length) {
+      const t = document.createElement('div'); t.className = 'tip'; t.style.marginTop = '0';
+      t.textContent = '还没有货物：商店里什么都不会卖。点下面「+ 新增货物」添加。';
+      goodsEl.appendChild(t);
+    }
+  }
+  $('addgood').onclick = () => {
+    const e = E();
+    const used = e.goods.map((g) => g.id);
+    const it = GEAR.find((x) => used.indexOf(x.id) < 0) || GEAR[0];
+    if (!it) { alert('js/items.js 里没有装备数据'); return; }
+    e.goods.push({ id: it.id, count: 1, price: it.price | 0 });
+    renderGoods(); refreshOut();
+  };
+  function bindForm() {
+    f.name.oninput = () => { E().name = f.name.value; renderNpcList(); refreshOut(); };
+    f.id.oninput = () => { E().id = f.id.value; renderNpcList(); refreshOut(); };
+    f.tmpl.onchange = () => {
+      E().tmpl = TMPLS.indexOf(f.tmpl.value) >= 0 ? f.tmpl.value : 'merchant';
+      tmdesc.textContent = TM_DESC[E().tmpl] || '';
+      renderGoods();
+      renderNpcList(); refreshOut();
+    };
+    $('applySize').onclick = () => {
+      const e = E();
+      const nw = clampSize(+f.sw.value), nh = clampSize(+f.sh.value);
+      if (nw === e.sw && nh === e.sh) return;
+      e.frames = e.frames.map((g) => {
+        const ng = [];
+        for (let y = 0; y < nh; y++) { const row = []; for (let x = 0; x < nw; x++) row.push((y < e.sh && x < e.sw && g[y] && g[y][x]) ? g[y][x] : '.'); ng.push(row); }
+        return ng;
+      });
+      e.sw = nw; e.sh = nh;
+      afterEdit();
+    };
+  }
+  function afterEdit() { renderFrames(); drawPx(); drawPreview(); drawPortrait(); refreshOut(); }
+
+  npcSel.onchange = () => { cur = +npcSel.value; fr = 0; pvFr = 0; loadForm(); renderFrames(); drawPx(); drawPreview(); drawPortrait(); renderTalks(); refreshOut(); };
+  $('addtalk').onclick = () => {
+    E().talks.push({ events: [], items: [], action: 'none', lines: [{ who: 'npc', text: '' }] });
+    renderTalks(); refreshOut();
+    const cards = talksEl.querySelectorAll('.talk');
+    if (cards.length) { const last = cards[cards.length - 1]; const inp = last.querySelector('.lrow input[type=text]'); if (inp) inp.focus(); }
+  };
+  $('newnpc').onclick = () => {
+    let n = 1;
+    const ids = items.map((e) => e.id);
+    while (ids.indexOf('npc' + n) >= 0) n++;
+    const tmpl = TMPLS.indexOf($('e-tmpl').value) >= 0 ? $('e-tmpl').value : 'merchant';
+    const e = toEdit({
+      id: 'npc' + n, name: 'NPC' + n, tmpl: tmpl, sw: 12, sh: 13,
+      talks: tmpl === 'blacksmith'
+        ? [
+            { events: ['forged'], items: [], action: 'none', lines: [{ who: 'npc', text: '“修好了，用得还顺手吗？”' }, { who: 'player', text: '“很顺手，谢谢！”' }] },
+            { events: [], items: ['anvil', 'block'], action: 'forge', lines: [{ who: 'npc', text: '“材料齐了，交给我吧！”' }, { who: 'player', text: '“都在这里，麻烦你了！”' }] },
+            { events: [], items: [], action: 'none', lines: [{ who: 'npc', text: '“先帮我把铁砧和铁块找回来吧。”' }, { who: 'player', text: '“交给我吧！”' }] }
+          ]
+        : [
+            { events: ['talked'], items: [], action: 'shop', lines: [{ who: 'npc', text: '“又见面了！”' }, { who: 'player', text: '“让我看看新货。”' }] },
+            { events: [], items: [], action: 'shop', lines: [{ who: 'npc', text: '“欢迎光临！”' }, { who: 'player', text: '“让我看看有什么好东西。”' }] }
+          ],
+      frames: []
+    });
+    items.push(e);
+    cur = items.length - 1; fr = 0;
+    renderNpcList(); loadForm(); afterEdit(); renderTalks();
+  };
+  $('delnpc').onclick = () => {
+    if (items.length <= 1) { alert('至少保留一个 NPC'); return; }
+    if (!confirm('删除 NPC「' + (E().name || E().id) + '」？')) return;
+    items.splice(cur, 1);
+    cur = Math.max(0, cur - 1); fr = 0;
+    renderNpcList(); loadForm(); afterEdit(); renderTalks();
+  };
+
+  // ---------- 导出文本（js/npcs.js） ----------
+  function build() {
+    const out = [];
+    out.push('// NPC 数据（可用 npcEditor.html 可视化编辑后保存覆盖本文件）');
+    out.push('// window.NPCS：NPC 数组，每个 NPC：');
+    out.push('//   id     唯一标识；name 显示名');
+    out.push("//   tmpl   行为模板：'merchant' 商人（可打开装备商店）/ 'blacksmith' 铁匠（把「破损铁枪」修成「铁枪」：需要先找回铁砧和铁块）");
+    out.push("//   sw, sh 精灵尺寸；frames 动画帧字符网格（字符对应 gfx.js 调色板，'.' 透明；多帧自动循环播放）");
+    out.push('//   portrait 立绘字符网格 48×60（对话框右侧的大头像）');
+    out.push('//   goods  商人的货物（只有 merchant 模板用）：[{ id 装备 id（js/items.js）, count 库存数量（0 = 不限量）, price 售价（XP） }]；不写 goods 字段时默认全部装备按各自 price 不限量出售');
+    out.push('//   talks  对话段数组：先在带条件（events 或 items 非空）的段落里按从上到下顺序找第一个全部满足的；都没命中时用第一段无条件的（events 与 items 都为空）兜底；都没有时只说“……”');
+    out.push('//          events 事件检测：' + EVENTS.map((e) => e[0] + ' ' + e[1]).join(' / '));
+    out.push('//          items  物品检测：' + ITEMS.map((e) => e[0] + ' ' + e[1]).join(' / '));
+    out.push("//          action 最后一句确认后触发：'none' 仅对话 / 'shop' 打开装备商店 / 'forge' 把铁砧和铁块交给他（修枪）");
+    out.push("//          lines  台词数组 [{ who: 'npc' | 'player', text: '台词' }]");
+    out.push("// 地图摆放：'M' = 商人模板（站在高台顶面），'F' = 铁匠模板；任务道具：'a' 铁砧、'i' 铁块");
+    out.push('(window.NPCS = window.NPCS || []);');
+    out.push('window.NPCS.length = 0;');
+    for (const e of items) {
+      const d = fromEdit(e);
+      out.push('window.NPCS.push({');
+      out.push('  id: ' + JSON.stringify(d.id) + ',');
+      out.push('  name: ' + JSON.stringify(d.name) + ',');
+      out.push('  tmpl: ' + JSON.stringify(d.tmpl) + ',');
+      out.push('  sw: ' + d.sw + ', sh: ' + d.sh + ',');
+      if (d.tmpl === 'merchant' && d.goods) {
+        out.push('  // 货物：商店里出售的装备 [{ id 装备 id（js/items.js）, count 库存数量（0 = 不限量）, price 售价（XP） }]（可用 npcEditor.html 的商人页面编辑）');
+        out.push('  goods: [');
+        d.goods.forEach((g, gi) => out.push('    { id: ' + JSON.stringify(g.id) + ', count: ' + (g.count | 0) + ', price: ' + (g.price | 0) + ' }' + (gi < d.goods.length - 1 ? ',' : '')));
+        out.push('  ],');
+      }
+      out.push('  talks: [');
+      d.talks.forEach((t, ti) => {
+        out.push('    {');
+        out.push('      events: ' + JSON.stringify(t.events) + ', items: ' + JSON.stringify(t.items) + ', action: ' + JSON.stringify(t.action) + ',');
+        if (!t.lines.length) {
+          out.push('      lines: []');
+        } else {
+          out.push('      lines: [');
+          t.lines.forEach((l, li) => {
+            out.push("        { who: '" + (l.who === 'player' ? 'player' : 'npc') + "', text: " + JSON.stringify(l.text) + ' }' + (li < t.lines.length - 1 ? ',' : ''));
+          });
+          out.push('      ]');
+        }
+        out.push('    }' + (ti < d.talks.length - 1 ? ',' : ''));
+      });
+      out.push('  ],');
+      out.push('  portrait: [');
+      d.portrait.forEach((r, ri) => out.push("    '" + r + "'" + (ri < d.portrait.length - 1 ? ',' : '')));
+      out.push('  ],');
+      out.push('  frames: [');
+      d.frames.forEach((rows, fi) => {
+        out.push('    [');
+        rows.forEach((r, ri) => out.push("      '" + r + "'" + (ri < rows.length - 1 ? ',' : '')));
+        out.push('    ]' + (fi < d.frames.length - 1 ? ',' : ''));
+      });
+      out.push('  ]');
+      out.push('});');
+    }
+    out.push('');
+    return out.join('\n');
+  }
+  const out = $('out');
+  function refreshOut() { out.value = build(); }
+
+  // ---------- 保存到项目文件夹 ----------
+  const stat = $('stat');
+  let projectDir = null;
+  function setStat(t) { stat.textContent = t; }
+  function idbOpen() {
+    return new Promise((res, rej) => {
+      if (!window.indexedDB) { rej(new Error('no indexedDB')); return; }
+      const rq = indexedDB.open('prindash-npc-editor', 1);
+      rq.onupgradeneeded = () => { if (!rq.result.objectStoreNames.contains('files')) rq.result.createObjectStore('files'); };
+      rq.onsuccess = () => res(rq.result);
+      rq.onerror = () => rej(rq.error);
+    });
+  }
+  async function handleLoad(id) {
+    try {
+      const db = await idbOpen();
+      return await new Promise((res) => {
+        const rq = db.transaction('files', 'readonly').objectStore('files').get(id);
+        rq.onsuccess = () => res(rq.result || null);
+        rq.onerror = () => res(null);
+      });
+    } catch (e) { return null; }
+  }
+  async function handleStore(id, h) {
+    try {
+      const db = await idbOpen();
+      await new Promise((res) => {
+        const rq = db.transaction('files', 'readwrite').objectStore('files').put(h, id);
+        rq.onsuccess = () => res();
+        rq.onerror = () => res();
+      });
+    } catch (e) { /* 记不住文件夹句柄就下次再选一次 */ }
+  }
+  async function getDirHandle() {
+    let d = window.__root || projectDir || await handleLoad('__root__');
+    if (d) {
+      let perm = await d.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') perm = await d.requestPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') d = null;
+    }
+    if (!d) {
+      setStat('请选择项目文件夹（包含 main.html、js 的那层）…');
+      d = await window.showDirectoryPicker({ mode: 'readwrite', id: 'prindash-project' });
+      await handleStore('__root__', d);
+    }
+    projectDir = d;
+    return d;
+  }
+  async function writeFileTo(d, name, text) {
+    const fh = await d.getFileHandle(name, { create: true });
+    const w = await fh.createWritable();
+    await w.write(text);
+    await w.close();
+  }
+  // 确保 main.html 里有 js/npcs.js 的 script 标签（没有就插在 heroes.js / monsters.js / world.js 之前）
+  async function ensureScript(d) {
+    try {
+      const fh = await d.getFileHandle('main.html');
+      const html = await (await fh.getFile()).text();
+      if (html.indexOf('js/npcs.js') >= 0) return 'exists';
+      const tag = '<script src="js/npcs.js"></' + 'script>';
+      const anchors = ['<script src="js/heroes.js"></' + 'script>', '<script src="js/monsters.js"></' + 'script>', '<script src="js/world.js"></' + 'script>'];
+      let pos = -1;
+      for (const a of anchors) { pos = html.indexOf(a); if (pos >= 0) break; }
+      const outHtml = pos >= 0 ? html.slice(0, pos) + tag + '\n' + html.slice(pos) : html.replace('</body>', tag + '\n</body>');
+      if (outHtml === html) return 'skip';
+      const w = await fh.createWritable();
+      await w.write(outHtml);
+      await w.close();
+      return 'added';
+    } catch (e) { return 'skip'; }
+  }
+  $('save').onclick = async () => {
+    refreshOut();
+    const text = build();
+    if (!window.__root && typeof window.showDirectoryPicker !== 'function') {
+      const blob = new Blob([text], { type: 'text/javascript' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'npcs.js';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      setStat('当前浏览器不支持直接写入文件，已改为下载 npcs.js（请手动放到 js/ 下覆盖）');
+      return;
+    }
+    setStat('保存中…');
+    try {
+      const d = await getDirHandle();
+      const jsDir = await d.getDirectoryHandle('js', { create: true });
+      await writeFileTo(jsDir, 'npcs.js', text);
+      const r = await ensureScript(d);
+      const note = r === 'added' ? '，并在 main.html 里补上了 <script> 标签' : (r === 'exists' ? '' : '；没找到 main.html，未检查 script 标签（请确认选的是项目根文件夹）');
+      setStat('已保存并覆盖：js/npcs.js' + note + '（' + new Date().toLocaleTimeString() + '）');
+    } catch (e) {
+      if (e && (e.name === 'AbortError' || e.name === 'NotAllowedError')) { setStat('已取消保存'); return; }
+      setStat('保存失败：' + (e && e.message ? e.message : e));
+    }
+  };
+  $('copy').onclick = async () => {
+    refreshOut();
+    try {
+      await navigator.clipboard.writeText(out.value);
+      setStat('已复制，粘贴覆盖 js/npcs.js 即可');
+    } catch (e) {
+      out.select(); document.execCommand('copy');
+      setStat('已复制（请粘贴覆盖 js/npcs.js）');
+    }
+  };
+
+  // ---------- 初始化 ----------
+  bindForm();
+  renderNpcList();
+  renderPalette();
+  if (items.length) { loadForm(); renderFrames(); drawPx(); drawPreview(); drawPortrait(); renderTalks(); refreshOut(); }
+  else setStat('没有读到 NPC 数据：请确认 js/npcs.js 与 npcEditor.html 在同一项目里');
+  setInterval(() => {
+    if (!items.length) return;
+    pvFr++;
+    drawPreview();
+  }, 200);
+})();
+</script>
+</body>
+</html>

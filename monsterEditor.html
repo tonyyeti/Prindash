@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PRINDASH 怪物编辑器</title>
+<style>
+  body { margin: 0; padding: 16px; background: #14151f; color: #c0cbdc; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  h1 { font-size: 16px; margin: 0; color: #ffcd75; }
+  #top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  #top select, #top input[type=text] { width: auto; margin: 0; }
+  select, input[type=text], input[type=number] { background: #1d2133; border: 1px solid #333c57; color: #c0cbdc; padding: 4px 6px; font-size: 12px; box-sizing: border-box; }
+  .act { padding: 6px 12px; background: #3b5dc9; border: 0; color: #fff; cursor: pointer; border-radius: 3px; font-size: 13px; }
+  .act.alt { background: #257179; }
+  .act.sm { padding: 4px 9px; font-size: 12px; }
+  .act.danger { background: #73303f; }
+  #stat { color: #8fd8ff; font-size: 12px; }
+  #main { display: flex; gap: 18px; align-items: flex-start; }
+  #left { flex: none; width: 360px; }
+  #right { flex: 1; min-width: 340px; max-width: 560px; }
+  .lab { color: #8b9bb4; font-size: 12px; margin: 8px 0 4px; }
+  .frameBar { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; align-items: center; }
+  .fbtn { padding: 3px 8px; border: 1px solid #333c57; background: #1d2133; color: #c0cbdc; cursor: pointer; font-size: 12px; border-radius: 3px; }
+  .fbtn.on { border-color: #ffcd75; background: #3b2f1d; color: #ffcd75; }
+  #pc { display: block; border: 2px solid #2a2f45; cursor: crosshair; image-rendering: pixelated; background: #0e0f1a; }
+  #pinfo { color: #8b9bb4; font-size: 12px; height: 16px; margin: 4px 0; }
+  #palette { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .sw { width: 22px; height: 22px; border: 1px solid #333c57; cursor: pointer; border-radius: 3px; position: relative; padding: 0; }
+  .sw.on { outline: 2px solid #ffcd75; outline-offset: 1px; }
+  .sw span { position: absolute; right: 1px; bottom: 0; font-size: 9px; line-height: 1; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+  .sw.eraser { background: repeating-conic-gradient(#333c57 0% 25%, #1d2133 0% 50%) 50% / 10px 10px; }
+  #pvwrap { display: flex; gap: 12px; align-items: center; margin-top: 10px; }
+  #pv { border: 2px solid #2a2f45; background: #1d2133; image-rendering: pixelated; }
+  .row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .row label { width: 74px; flex: none; color: #8b9bb4; font-size: 12px; }
+  .row input[type=text], .row input[type=number], .row select { flex: 1; min-width: 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+  .grid2 .row label { width: 64px; }
+  .tip { color: #6f7f9a; font-size: 12px; margin-top: 4px; line-height: 1.6; }
+  #aidesc { background: #1d2133; border: 1px solid #333c57; border-radius: 3px; padding: 6px 8px; font-size: 12px; color: #c0cbdc; min-height: 18px; line-height: 1.5; margin-bottom: 6px; }
+  #out { width: 100%; height: 110px; margin-top: 6px; background: #0e0f1a; color: #8b9bb4; border: 1px solid #333c57; font: 11px monospace; box-sizing: border-box; }
+</style>
+</head>
+<body>
+<div id="top">
+  <h1>怪物编辑器</h1>
+  <select id="mon"></select>
+  <button class="act sm" id="newmon">新建怪物</button>
+  <button class="act sm danger" id="delmon">删除</button>
+  <button class="act sm" id="save">保存到 js/monsters.js</button>
+  <button class="act sm alt" id="copy">复制文本</button>
+  <span id="stat"></span>
+</div>
+<div id="main">
+  <div id="left">
+    <div class="lab">像素画（左键画 / 右键擦；选好颜色后拖动连续画）</div>
+    <div class="frameBar" id="frameBar"></div>
+    <canvas id="pc"></canvas>
+    <div id="pinfo"></div>
+    <div id="palette"></div>
+    <div id="pvwrap">
+      <canvas id="pv" width="120" height="120"></canvas>
+      <div class="tip">预览：按帧循环播放<br>画布尺寸（宽 × 高，像素格）</div>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <label>尺寸</label>
+      <input type="number" id="e-sw" min="4" max="40" step="1">
+      <input type="number" id="e-sh" min="4" max="40" step="1">
+      <button class="act sm" id="applySize">应用</button>
+    </div>
+  </div>
+  <div id="right">
+    <div class="row"><label>名称</label><input type="text" id="e-name"></div>
+    <div class="row"><label>id（英文）</label><input type="text" id="e-id"></div>
+    <div class="lab">运行逻辑（行为模板）</div>
+    <div class="row"><label>模板</label>
+      <select id="e-ai">
+        <option value="hop">hop · 追击·蹦跳</option>
+        <option value="wasp">wasp · 悬停·蓄力俯冲</option>
+        <option value="eye">eye · 保持距离·远程弹幕</option>
+        <option value="brute">brute · 追击·蓄力冲撞</option>
+        <option value="knight">knight · 追击·蓄力挥砍</option>
+        <option value="caster">caster · 保持中距离·咏唱环形弹幕</option>
+        <option value="lunge">lunge · 追击·蓄力突刺</option>
+        <option value="bomber">bomber · 贴近·自爆</option>
+        <option value="shield">shield · 举盾推进·盾击</option>
+      </select>
+    </div>
+    <div id="aidesc"></div>
+    <div class="lab">参数</div>
+    <div class="grid2">
+      <div class="row"><label>生命 hp</label><input type="number" id="p-hp" min="1" step="1"></div>
+      <div class="row"><label>速度 speed</label><input type="number" id="p-speed" min="0" step="1"></div>
+      <div class="row"><label>伤害 dmg</label><input type="number" id="p-dmg" min="0" step="1"></div>
+      <div class="row"><label>击退系数 kb</label><input type="number" id="p-kb" min="0" step="0.1"></div>
+      <div class="row"><label>高度 hz</label><input type="number" id="p-hz" min="1" step="1"></div>
+      <div class="row"><label>悬浮 zBase</label><input type="number" id="p-zbase" min="0" step="1"></div>
+      <div class="row"><label>仇恨 aggro</label><input type="number" id="p-aggro" min="1" step="1"></div>
+      <div class="row"><label>经验 xp</label><input type="number" id="p-xp" min="1" step="1"></div>
+      <div class="row"><label>体积宽 w</label><input type="number" id="p-w" min="1" step="1"></div>
+      <div class="row"><label>体积高 h</label><input type="number" id="p-h" min="1" step="1"></div>
+    </div>
+    <div class="row" style="margin-top:4px">
+      <label style="width:auto"><input type="checkbox" id="p-air"> 空中敌人（只能在空中冲刺命中）</label>
+      <label style="width:auto"><input type="checkbox" id="p-undead"> 不死类（银枪额外伤害）</label>
+    </div>
+    <div class="lab">导出文本（保存时会写入 js/monsters.js）</div>
+    <textarea id="out" readonly></textarea>
+    <div class="tip">保存：第一次点「保存到 js/monsters.js」会让你选择一次项目文件夹（含 main.html、js 的那层），之后直接覆盖 js/monsters.js；main.html 里没有 monsters.js 的 &lt;script&gt; 标签时会自动补上。新增怪物后，在 map 的 campTypes 里写上它的 id 即可在营地刷出。</div>
+  </div>
+</div>
+<script src="js/monsters.js"></script>
+<script>
+(function () {
+  const PAL = {
+    k: '#181425', w: '#ffffff', l: '#ead4aa', s: '#c0cbdc', S: '#8b9bb4', b: '#3b5dc9', B: '#29366f', r: '#b13e53', R: '#73172d',
+    y: '#ffcd75', o: '#ef7d57', g: '#38b764', G: '#257179', n: '#a7f070', p: '#5d275d', P: '#3b1f47', m: '#b55088',
+    e: '#94b0c2', E: '#566c86', d: '#333c57', t: '#c28569', T: '#8a5a3c'
+  };
+  const AI_DESC = {
+    hop: '追击·蹦跳：一蹦一蹦地追向主角，蹦起时离地（z 升高）；脱战后原地待机、走回驻守点。',
+    wasp: '悬停·蓄力俯冲：在空中环绕主角 → 蓄力（头顶出现 !）→ 朝主角方向俯冲 → 拉起，循环。',
+    eye: '保持距离·远程弹幕：与主角保持距离环绕，蓄力（出现闪光）后发射贴地弹丸，跳起来或无敌可躲。',
+    brute: '追击·蓄力冲撞：贴近后蓄力（可被打断）→ 直线冲撞（撞墙会眩晕）→ 硬直，循环。',
+    knight: '追击·蓄力挥砍：贴近后蓄力（头顶出现 !）→ 朝锁定方向挥砍出一道弧光（比接触伤害更痛，跳起来可躲）→ 硬直，循环。',
+    caster: '保持中距离·咏唱环形弹幕：与主角保持中距离环绕 → 蓄力（头顶出现 !，周身聚能光点）→ 向四周放射一圈慢速弹丸（贴地飞行，跳起来或冲刺无敌可躲；拉开距离等弹丸飞散）→ 收招，循环。',
+    lunge: '追击·蓄力突刺：靠近后短蓄力（抖动 + 头顶 ! + 突刺方向闪烁预警线，后半段方向锁死）→ 朝锁定方向直线突刺固定一段距离（侧移或冲刺躲开；撞墙会自晕）→ 硬直，循环。',
+    bomber: '贴近·自爆：快速贴近主角 → 停下点引信（抖动 + 头顶 ! + 收缩的爆炸范围预警圈，约 0.6 秒）→ 范围爆炸（跳得够高、冲刺无敌或跑出圈外可躲）→ 自身在爆炸中死亡（正常给经验）；贴近前把它打退或击杀。',
+    shield: '举盾推进·盾击：举盾缓慢逼近（正面 ±60° 受到的伤害减半，盾牌弧面显示在朝向一侧）→ 近身蓄力（!）→ 盾击（小步前压 + 弧光，比接触伤害更痛，跳起可躲）→ 收盾硬直（此时无减伤，从背后打或硬直时集火），循环。'
+  };
+  const PX = 20;                    // 像素画放大倍数
+  const items = (window.MONSTERS || []).map(toEdit);   // 全部怪物（编辑模型）
+  let cur = 0, fr = 0, brush = 'k', pvFr = 0;
+
+  function toEdit(d) {
+    const sw = Math.max(4, Math.min(40, d.sw || 12)), sh = Math.max(4, Math.min(40, d.sh || 12));
+    const raw = (d.frames && d.frames.length) ? d.frames : [Array(sh).fill('.'.repeat(sw))];
+    const grids = raw.map((rows) => {
+      const g = [];
+      for (let y = 0; y < sh; y++) g.push((rows[y] || '').padEnd(sw, '.').slice(0, sw).split(''));
+      return g;
+    });
+    return {
+      id: d.id || '', name: d.name || '', ai: d.ai || 'hop', sw: sw, sh: sh,
+      params: Object.assign({ hp: 2, speed: 30, dmg: 1, kb: 1, hz: 10, zBase: 0, air: false, aggro: 80, xp: 1, w: 12, h: 7, undead: false }, d.params || {}),
+      grids: grids
+    };
+  }
+  function fromEdit(e) {
+    return { id: e.id, name: e.name, ai: e.ai, sw: e.sw, sh: e.sh, params: Object.assign({}, e.params), frames: e.grids.map((g) => g.map((r) => r.join(''))) };
+  }
+  const E = () => items[cur];
+
+  // ---------- 左侧：像素画 ----------
+  const pc = document.getElementById('pc'), pctx = pc.getContext('2d');
+  const pv = document.getElementById('pv'), vctx = pv.getContext('2d');
+  const monSel = document.getElementById('mon'), frameBar = document.getElementById('frameBar');
+  const paletteEl = document.getElementById('palette'), pinfo = document.getElementById('pinfo');
+
+  function renderMonList() {
+    monSel.innerHTML = '';
+    items.forEach((e, i) => {
+      const o = document.createElement('option');
+      o.value = i;
+      o.textContent = (i + 1) + '. ' + (e.name || '(未命名)') + '  [' + e.id + ' · ' + e.ai + ']';
+      monSel.appendChild(o);
+    });
+    monSel.value = String(cur);
+  }
+  function renderPalette() {
+    paletteEl.innerHTML = '';
+    const all = Object.keys(PAL).concat(['.']);
+    all.forEach((ch) => {
+      const b = document.createElement('button');
+      b.className = 'sw' + (ch === brush ? ' on' : '') + (ch === '.' ? ' eraser' : '');
+      if (ch !== '.') b.style.background = PAL[ch];
+      b.title = ch === '.' ? '橡皮（透明）' : ch;
+      const s = document.createElement('span');
+      s.textContent = ch === '.' ? '' : ch;
+      b.appendChild(s);
+      b.onclick = () => { brush = ch; renderPalette(); };
+      paletteEl.appendChild(b);
+    });
+  }
+  function renderFrames() {
+    const e = E();
+    frameBar.innerHTML = '';
+    e.grids.forEach((_, i) => {
+      const b = document.createElement('button');
+      b.className = 'fbtn' + (i === fr ? ' on' : '');
+      b.textContent = '帧' + (i + 1);
+      b.onclick = () => { fr = i; renderFrames(); drawPx(); drawPreview(); };
+      frameBar.appendChild(b);
+    });
+    const add = document.createElement('button'); add.className = 'fbtn'; add.textContent = '＋新增帧';
+    add.onclick = () => { e.grids.push(blankFrame(e)); fr = e.grids.length - 1; afterEdit(); };
+    const dup = document.createElement('button'); dup.className = 'fbtn'; dup.textContent = '复制当前帧';
+    dup.onclick = () => { e.grids.splice(fr + 1, 0, e.grids[fr].map((r) => r.slice())); fr++; afterEdit(); };
+    const del = document.createElement('button'); del.className = 'fbtn'; del.textContent = '删除当前帧';
+    del.onclick = () => { if (e.grids.length <= 1) return; e.grids.splice(fr, 1); fr = Math.max(0, fr - 1); afterEdit(); };
+    frameBar.appendChild(add); frameBar.appendChild(dup); frameBar.appendChild(del);
+  }
+  function blankFrame(e) {
+    const g = [];
+    for (let y = 0; y < e.sh; y++) g.push(Array(e.sw).fill('.'));
+    return g;
+  }
+  function drawPx() {
+    const e = E();
+    const w = e.sw, h = e.sh;
+    if (pc.width !== w * PX) pc.width = w * PX;
+    if (pc.height !== h * PX) pc.height = h * PX;
+    // 棋盘格底（表示透明）
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      pctx.fillStyle = (x + y) % 2 ? '#1a1c2c' : '#22253a';
+      pctx.fillRect(x * PX, y * PX, PX, PX);
+    }
+    const g = e.grids[fr] || e.grids[0];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const ch = g[y][x];
+      if (ch === '.' || !PAL[ch]) continue;
+      pctx.fillStyle = PAL[ch];
+      pctx.fillRect(x * PX + 1, y * PX + 1, PX - 2, PX - 2);
+    }
+    pctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    pctx.lineWidth = 1;
+    for (let x = 0; x <= w; x++) { pctx.beginPath(); pctx.moveTo(x * PX + 0.5, 0); pctx.lineTo(x * PX + 0.5, h * PX); pctx.stroke(); }
+    for (let y = 0; y <= h; y++) { pctx.beginPath(); pctx.moveTo(0, y * PX + 0.5); pctx.lineTo(w * PX, y * PX + 0.5); pctx.stroke(); }
+  }
+  function drawPreview() {
+    const e = E();
+    vctx.imageSmoothingEnabled = false;
+    vctx.fillStyle = '#1d2133';
+    vctx.fillRect(0, 0, pv.width, pv.height);
+    // 地面阴影
+    vctx.fillStyle = 'rgba(0,0,0,0.35)';
+    vctx.fillRect(pv.width / 2 - 14, pv.height / 2 + e.sh * 2 + 2, 28, 4);
+    const g = e.grids[pvFr % e.grids.length];
+    const sc = 4;   // 预览放大
+    const ox = Math.round(pv.width / 2 - (e.sw * sc) / 2), oy = Math.round(pv.height / 2 - (e.sh * sc) / 2);
+    for (let y = 0; y < e.sh; y++) for (let x = 0; x < e.sw; x++) {
+      const ch = g[y][x];
+      if (ch === '.' || !PAL[ch]) continue;
+      vctx.fillStyle = PAL[ch];
+      vctx.fillRect(ox + x * sc, oy + y * sc, sc, sc);
+    }
+  }
+  let down = false, downErase = false;
+  function cellOf(ev) {
+    const r = pc.getBoundingClientRect();
+    const e = E();
+    const x = Math.floor((ev.clientX - r.left) / r.width * e.sw);
+    const y = Math.floor((ev.clientY - r.top) / r.height * e.sh);
+    return [x, y];
+  }
+  function paintAt(ev, erase) {
+    const e = E();
+    const [x, y] = cellOf(ev);
+    if (x < 0 || y < 0 || x >= e.sw || y >= e.sh) return;
+    const ch = erase ? '.' : brush;
+    const g = e.grids[fr];
+    if (g[y][x] === ch) return;
+    g[y][x] = ch;
+    drawPx(); drawPreview(); refreshOut();
+  }
+  pc.addEventListener('mousedown', (ev) => { ev.preventDefault(); down = true; downErase = ev.button === 2; paintAt(ev, downErase); });
+  pc.addEventListener('mousemove', (ev) => {
+    const e = E();
+    const [x, y] = cellOf(ev);
+    if (x >= 0 && y >= 0 && x < e.sw && y < e.sh) {
+      const g = e.grids[fr];
+      pinfo.textContent = '坐标 ' + x + ', ' + y + '   像素：' + g[y][x];
+    } else pinfo.textContent = '';
+    if (down) paintAt(ev, downErase || (ev.buttons & 2) === 2);
+  });
+  window.addEventListener('mouseup', () => { down = false; });
+  pc.addEventListener('contextmenu', (ev) => ev.preventDefault());
+
+  // ---------- 右侧：逻辑与参数 ----------
+  const f = {
+    name: document.getElementById('e-name'), id: document.getElementById('e-id'), ai: document.getElementById('e-ai'),
+    hp: document.getElementById('p-hp'), speed: document.getElementById('p-speed'), dmg: document.getElementById('p-dmg'), kb: document.getElementById('p-kb'),
+    hz: document.getElementById('p-hz'), zbase: document.getElementById('p-zbase'), aggro: document.getElementById('p-aggro'), xp: document.getElementById('p-xp'),
+    w: document.getElementById('p-w'), h: document.getElementById('p-h'), air: document.getElementById('p-air'), undead: document.getElementById('p-undead'),
+    sw: document.getElementById('e-sw'), sh: document.getElementById('e-sh')
+  };
+  const aidesc = document.getElementById('aidesc');
+  function loadForm() {
+    const e = E();
+    f.name.value = e.name; f.id.value = e.id; f.ai.value = e.ai;
+    f.hp.value = e.params.hp; f.speed.value = e.params.speed; f.dmg.value = e.params.dmg; f.kb.value = e.params.kb;
+    f.hz.value = e.params.hz; f.zbase.value = e.params.zBase; f.aggro.value = e.params.aggro; f.xp.value = e.params.xp;
+    f.w.value = e.params.w; f.h.value = e.params.h; f.air.checked = !!e.params.air; f.undead.checked = !!e.params.undead;
+    f.sw.value = e.sw; f.sh.value = e.sh;
+    aidesc.textContent = AI_DESC[e.ai] || '';
+  }
+  function bindForm() {
+    f.name.oninput = () => { E().name = f.name.value; renderMonList(); refreshOut(); };
+    f.id.oninput = () => { E().id = f.id.value; renderMonList(); refreshOut(); };
+    f.ai.onchange = () => { E().ai = f.ai.value; aidesc.textContent = AI_DESC[E().ai] || ''; renderMonList(); refreshOut(); };
+    const num = (el, key, min) => { el.oninput = () => { const v = +el.value; if (isFinite(v)) { E().params[key] = Math.max(min, v); refreshOut(); } }; };
+    num(f.hp, 'hp', 1); num(f.speed, 'speed', 0); num(f.dmg, 'dmg', 0); num(f.kb, 'kb', 0);
+    num(f.hz, 'hz', 1); num(f.zbase, 'zBase', 0); num(f.aggro, 'aggro', 1); num(f.xp, 'xp', 1);
+    num(f.w, 'w', 1); num(f.h, 'h', 1);
+    f.air.onchange = () => { E().params.air = f.air.checked; refreshOut(); };
+    f.undead.onchange = () => { E().params.undead = f.undead.checked; refreshOut(); };
+    document.getElementById('applySize').onclick = () => {
+      const e = E();
+      const nw = Math.round(+f.sw.value), nh = Math.round(+f.sh.value);
+      if (!(nw >= 4 && nw <= 40 && nh >= 4 && nh <= 40)) { alert('画布尺寸范围：4~40'); return; }
+      e.grids = e.grids.map((g) => {
+        const ng = [];
+        for (let y = 0; y < nh; y++) {
+          const row = [];
+          for (let x = 0; x < nw; x++) row.push((y < e.sh && x < e.sw && g[y] && g[y][x]) ? g[y][x] : '.');
+          ng.push(row);
+        }
+        return ng;
+      });
+      e.sw = nw; e.sh = nh;
+      afterEdit();
+    };
+  }
+  function afterEdit() { renderFrames(); drawPx(); drawPreview(); refreshOut(); }
+
+  monSel.onchange = () => { cur = +monSel.value; fr = 0; pvFr = 0; loadForm(); renderFrames(); drawPx(); drawPreview(); refreshOut(); };
+  document.getElementById('newmon').onclick = () => {
+    let n = 1;
+    const ids = items.map((e) => e.id);
+    while (ids.indexOf('monster' + n) >= 0) n++;
+    const e = toEdit({ id: 'monster' + n, name: '新怪物' + n, ai: 'hop', sw: 12, sh: 12, frames: [], params: { hp: 2, speed: 30, dmg: 1, kb: 1, hz: 10, zBase: 0, air: false, aggro: 80, xp: 1, w: 12, h: 7, undead: false } });
+    items.push(e);
+    cur = items.length - 1; fr = 0;
+    renderMonList(); loadForm(); afterEdit();
+  };
+  document.getElementById('delmon').onclick = () => {
+    if (items.length <= 1) { alert('至少保留一个怪物'); return; }
+    if (!confirm('删除怪物「' + (E().name || E().id) + '」？')) return;
+    items.splice(cur, 1);
+    cur = Math.max(0, cur - 1); fr = 0;
+    renderMonList(); loadForm(); afterEdit();
+  };
+
+  // ---------- 导出文本 ----------
+  function build() {
+    const out = [];
+    out.push('// 怪物数据（可用 monsterEditor.html 可视化编辑后保存覆盖本文件）');
+    out.push('// window.MONSTERS：怪物数组，每个怪物：');
+    out.push("//   id      唯一标识（地图 campTypes 里写的就是它）");
+    out.push("//   name    显示名");
+    out.push("//   ai      行为模板：'hop' 追击·蹦跳  /  'brute' 追击·蓄力冲撞  /  'wasp' 悬停·蓄力俯冲  /  'eye' 保持距离·远程弹幕  /  'knight' 追击·蓄力挥砍  /  'caster' 保持中距离·咏唱环形弹幕  /  'lunge' 追击·蓄力突刺  /  'bomber' 贴近·自爆  /  'shield' 举盾推进·盾击");
+    out.push('//   sw, sh  精灵画布尺寸（宽 × 高，像素格）；frames 里每帧都是 sw × sh 的字符网格');
+    out.push("//   frames  动画帧：字符对应 gfx.js 的调色板（k 黑 w 白 l 肤 s 银 S 灰 b 蓝 … '.' 透明）");
+    out.push('//   params  参数：hp 生命 / speed 速度 / dmg 接触伤害 / kb 被击退系数 / hz 身体 z 区间高度 /');
+    out.push('//           zBase 悬浮基准高度 / air 是否空中敌人（只能空中冲刺命中）/ aggro 仇恨半径 / xp 掉落经验 /');
+    out.push('//           w,h 受击与碰撞体积 / undead 是否不死类（银枪额外伤害）');
+    out.push('(window.MONSTERS = window.MONSTERS || []);');
+    out.push('window.MONSTERS.length = 0;');
+    for (const e of items) {
+      const d = fromEdit(e);
+      out.push('window.MONSTERS.push({');
+      out.push('  id: ' + JSON.stringify(d.id) + ',');
+      out.push('  name: ' + JSON.stringify(d.name) + ',');
+      out.push('  ai: ' + JSON.stringify(d.ai) + ',');
+      out.push('  sw: ' + d.sw + ', sh: ' + d.sh + ',');
+      out.push('  params: ' + JSON.stringify(d.params) + ',');
+      out.push('  frames: [');
+      d.frames.forEach((rows, fi) => {
+        out.push('    [');
+        rows.forEach((r, ri) => out.push("      '" + r + "'" + (ri < rows.length - 1 ? ',' : '')));
+        out.push('    ]' + (fi < d.frames.length - 1 ? ',' : ''));
+      });
+      out.push('  ]');
+      out.push('});');
+    }
+    out.push('');
+    return out.join('\n');
+  }
+  const out = document.getElementById('out');
+  function refreshOut() { out.value = build(); }
+
+  // ---------- 保存到项目文件夹 ----------
+  const stat = document.getElementById('stat');
+  let projectDir = null;
+  function setStat(t) { stat.textContent = t; }
+  function idbOpen() {
+    return new Promise((res, rej) => {
+      if (!window.indexedDB) { rej(new Error('no indexedDB')); return; }
+      const rq = indexedDB.open('prindash-monster-editor', 1);
+      rq.onupgradeneeded = () => { if (!rq.result.objectStoreNames.contains('files')) rq.result.createObjectStore('files'); };
+      rq.onsuccess = () => res(rq.result);
+      rq.onerror = () => rej(rq.error);
+    });
+  }
+  async function handleLoad(id) {
+    try {
+      const db = await idbOpen();
+      return await new Promise((res) => {
+        const rq = db.transaction('files', 'readonly').objectStore('files').get(id);
+        rq.onsuccess = () => res(rq.result || null);
+        rq.onerror = () => res(null);
+      });
+    } catch (e) { return null; }
+  }
+  async function handleStore(id, h) {
+    try {
+      const db = await idbOpen();
+      await new Promise((res) => {
+        const rq = db.transaction('files', 'readwrite').objectStore('files').put(h, id);
+        rq.onsuccess = () => res();
+        rq.onerror = () => res();
+      });
+    } catch (e) { /* 记不住文件夹句柄就下次再选一次 */ }
+  }
+  async function getDirHandle() {
+    let dir = projectDir || await handleLoad('__dir__');
+    if (dir) {
+      let perm = await dir.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') perm = await dir.requestPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') dir = null;
+    }
+    if (!dir) {
+      setStat('请选择项目文件夹（包含 main.html、js 的那层）…');
+      dir = await window.showDirectoryPicker({ mode: 'readwrite', id: 'prindash-project' });
+      await handleStore('__dir__', dir);
+    }
+    projectDir = dir;
+    return dir;
+  }
+  async function writeFileTo(dir, name, text) {
+    const fh = await dir.getFileHandle(name, { create: true });
+    const w = await fh.createWritable();
+    await w.write(text);
+    await w.close();
+  }
+  // 确保 main.html 里有 js/monsters.js 的 script 标签
+  async function ensureScript(dir) {
+    try {
+      const fh = await dir.getFileHandle('main.html');
+      const html = await (await fh.getFile()).text();
+      if (html.indexOf('js/monsters.js') >= 0) return 'exists';
+      const tag = '<script src="js/monsters.js"></' + 'script>';
+      const anchor = '<script src="js/world.js"></' + 'script>';
+      const pos = html.indexOf(anchor);
+      const outHtml = pos >= 0 ? html.slice(0, pos) + tag + '\n' + html.slice(pos) : html.replace('</body>', tag + '\n</body>');
+      if (outHtml === html) return 'skip';
+      const w = await fh.createWritable();
+      await w.write(outHtml);
+      await w.close();
+      return 'added';
+    } catch (e) { return 'skip'; }
+  }
+  document.getElementById('save').onclick = async () => {
+    refreshOut();
+    const text = build();
+    if (typeof window.showDirectoryPicker !== 'function') {
+      const blob = new Blob([text], { type: 'text/javascript' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'monsters.js';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      setStat('当前浏览器不支持直接写入文件，已改为下载 monsters.js（请手动放到 js/ 下覆盖）');
+      return;
+    }
+    setStat('保存中…');
+    try {
+      const dir = await getDirHandle();
+      const jsDir = await dir.getDirectoryHandle('js', { create: true });
+      await writeFileTo(jsDir, 'monsters.js', text);
+      const r = await ensureScript(dir);
+      const note = r === 'added' ? '，并在 main.html 里补上了 <script> 标签' : (r === 'exists' ? '' : '；没找到 main.html，未检查 script 标签（请确认选的是项目根文件夹）');
+      setStat('已保存并覆盖：js/monsters.js' + note + '（' + new Date().toLocaleTimeString() + '）');
+    } catch (e) {
+      if (e && (e.name === 'AbortError' || e.name === 'NotAllowedError')) { setStat('已取消保存'); return; }
+      setStat('保存失败：' + (e && e.message ? e.message : e));
+    }
+  };
+  document.getElementById('copy').onclick = async () => {
+    refreshOut();
+    try {
+      await navigator.clipboard.writeText(out.value);
+      setStat('已复制，粘贴覆盖 js/monsters.js 即可');
+    } catch (e) {
+      out.select(); document.execCommand('copy');
+      setStat('已复制（请粘贴覆盖 js/monsters.js）');
+    }
+  };
+
+  // ---------- 初始化 ----------
+  bindForm();
+  renderMonList();
+  renderPalette();
+  if (items.length) { loadForm(); renderFrames(); drawPx(); drawPreview(); refreshOut(); }
+  setInterval(() => {
+    if (!items.length) return;
+    pvFr++;
+    drawPreview();
+  }, 140);
+})();
+</script>
+</body>
+</html>

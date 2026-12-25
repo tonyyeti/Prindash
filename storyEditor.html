@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PRINDASH 剧情编辑器</title>
+<style>
+  body { margin: 0; padding: 16px; background: #14151f; color: #c0cbdc; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  h1 { font-size: 16px; margin: 0; color: #ffcd75; }
+  #top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  select, input[type=text] { background: #1d2133; border: 1px solid #333c57; color: #c0cbdc; padding: 5px 7px; font-size: 13px; box-sizing: border-box; font-family: inherit; }
+  input[type=text] { width: 100%; }
+  .act { padding: 6px 12px; background: #3b5dc9; border: 0; color: #fff; cursor: pointer; border-radius: 3px; font-size: 13px; font-family: inherit; }
+  .act.alt { background: #257179; }
+  .act.sm { padding: 4px 9px; font-size: 12px; }
+  .act.danger { background: #73303f; }
+  #stat { color: #8fd8ff; font-size: 12px; }
+  #main { display: flex; gap: 18px; align-items: flex-start; }
+  #left { flex: none; width: 230px; }
+  #scenes { display: flex; flex-direction: column; gap: 6px; }
+  .sbtn { padding: 8px 10px; background: #1d2133; border: 1px solid #333c57; color: #c0cbdc; cursor: pointer; font-size: 13px; border-radius: 3px; text-align: left; font-family: inherit; }
+  .sbtn:hover { border-color: #ffcd75; }
+  .sbtn.on { border-color: #ffcd75; background: #3b2f1d; color: #ffcd75; }
+  .sbtn small { display: block; color: #8b9bb4; font-size: 11px; margin-top: 2px; }
+  #sdesc { color: #8b9bb4; font-size: 12px; line-height: 1.6; margin-top: 10px; background: #1d2133; border: 1px solid #333c57; border-radius: 3px; padding: 8px 10px; }
+  #right { flex: 1; min-width: 420px; max-width: 760px; }
+  .lab { color: #8b9bb4; font-size: 12px; margin: 8px 0 6px; }
+  #lines { display: flex; flex-direction: column; gap: 6px; }
+  .lrow { display: flex; align-items: center; gap: 6px; background: #1a1c2c; border: 1px solid #333c57; border-radius: 3px; padding: 5px 6px; }
+  .lrow.on { border-color: #ffcd75; }
+  .lrow .idx { width: 22px; flex: none; color: #6f7f9a; font-size: 12px; text-align: right; }
+  .lrow select { flex: none; width: 128px; }
+  .lrow .whoBox { flex: none; width: 128px; color: #8fd8ff; font-size: 12px; padding: 5px 7px; }
+  .lrow input { flex: 1; min-width: 0; }
+  .lrow .mv { flex: none; width: 26px; height: 26px; padding: 0; background: #333c57; border: 0; color: #fff; border-radius: 3px; cursor: pointer; font-size: 12px; }
+  .lrow .mv:hover { background: #3b5dc9; }
+  .lrow .del { flex: none; width: 26px; height: 26px; padding: 0; background: #73303f; border: 0; color: #fff; border-radius: 3px; cursor: pointer; font-size: 12px; }
+  #addline { margin-top: 8px; }
+  /* 对话框预览（配色与 main.html 的 .dlg 一致） */
+  #pv { position: relative; margin-top: 8px; height: 190px; background: #101426; border: 1px solid #2a2f45; overflow: hidden; }
+  #pv .pstage { position: absolute; left: 0; right: 0; top: 0; bottom: 25%; background: linear-gradient(180deg, #1a2040 0%, #14182e 100%); }
+  #pv .side { position: absolute; bottom: 6px; font-size: 12px; padding: 3px 10px; border-radius: 3px; background: rgba(10, 22, 52, 0.7); color: #b9c9e8; border: 1px solid rgba(143, 168, 224, 0.4); }
+  #pv .side.l { left: 6%; }
+  #pv .side.r { right: 6%; }
+  #pv .side.on { color: #181425; background: #ffcd75; border-color: #ffcd75; font-weight: bold; }
+  #pv .side.off { opacity: 0.45; }
+  #pv .pbox { position: absolute; left: 0; right: 0; bottom: 0; height: 25%; box-sizing: border-box; background: linear-gradient(180deg, rgba(38, 74, 140, 0.72) 0%, rgba(14, 34, 80, 0.64) 100%); border: 2px solid #ffcd75; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.14); color: #f5f0e2; padding: 4px 14px; display: flex; flex-direction: column; }
+  #pv .pname { align-self: flex-start; background: #ffcd75; color: #181425; font-weight: bold; font-size: 13px; line-height: 1.3; padding: 0 10px; border-radius: 2px; letter-spacing: 1px; }
+  #pv .ptext { margin-top: 3px; font-size: 15px; line-height: 1.4; color: #f5f0e2; text-shadow: 0 1px 2px rgba(4, 10, 24, 0.85); overflow: hidden; }
+  #pv .pcap { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 14px 10px; background: linear-gradient(180deg, rgba(8, 9, 16, 0) 0%, rgba(8, 9, 16, 0.85) 55%, rgba(8, 9, 16, 0.94) 100%); color: #ead4aa; font-size: 15px; line-height: 1.8; text-align: center; text-shadow: 0 1px 0 #000; }
+  #out { width: 100%; height: 130px; margin-top: 6px; background: #0e0f1a; color: #8b9bb4; border: 1px solid #333c57; font: 11px monospace; box-sizing: border-box; }
+  .tip { color: #6f7f9a; font-size: 12px; margin-top: 6px; line-height: 1.6; }
+  .mini { color: #ffcd75; }
+</style>
+</head>
+<body>
+<div id="top">
+  <h1>剧情编辑器</h1>
+  <span class="tip" style="margin:0">修改过场动画 / 开场教学里的对话：可新增、修改、删除每一句，并可调整顺序</span>
+  <button class="act sm" id="save">保存到 js/story.js</button>
+  <button class="act sm alt" id="copy">复制文本</button>
+  <span id="stat"></span>
+</div>
+<div id="main">
+  <div id="left">
+    <div class="lab">场景</div>
+    <div id="scenes"></div>
+    <div id="sdesc"></div>
+  </div>
+  <div id="right">
+    <div class="lab" id="ltitle">台词（点某一行可在下方预览这一句）</div>
+    <div id="lines"></div>
+    <button class="act sm" id="addline">+ 新增一句</button>
+    <div class="lab">对话框预览</div>
+    <div id="pv"></div>
+    <div class="lab">导出文本（保存时会写入 js/story.js）</div>
+    <textarea id="out" readonly></textarea>
+    <div class="tip">台词里的引号、省略号等会原样显示；<span class="mini">dock1 / dock2</span> 是护卫骑士与公主的对话（左 = 公主，右 = 护卫骑士：说话方立绘正常、另一方置灰）；<span class="mini">storm</span> 是风浪画面的底部字幕；<span class="mini">wake / pickup</span> 是第一章开场教学里公主的独白（只有公主头像）。<br>保存：第一次点「保存到 js/story.js」会让你选择一次项目文件夹（含 main.html、js 的那层），之后直接覆盖 js/story.js；main.html 里没有 story.js 的 &lt;script&gt; 标签时会自动补上。改完刷新 main.html 即可生效。</div>
+  </div>
+</div>
+<script src="js/story.js"></script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const SCENES = [
+    { key: 'dock1', name: '序幕 · 码头被围', sub: '护卫骑士 ↔ 公主（5 句）', type: 'dialog',
+      desc: 'map0.2 码头：公主与护卫骑士逃到码头被黑暗骑士围住时的对话。左边立绘 = 公主，右边立绘 = 护卫骑士；说话方的立绘正常显示，另一方置灰。' },
+    { key: 'dock2', name: '序幕 · 码头诀别', sub: '护卫骑士 ↔ 公主（2 句）', type: 'dialog',
+      desc: '公主上船驶离后，护卫骑士在岸上喊话、公主回应的两句。左边立绘 = 公主，右边立绘 = 护卫骑士。' },
+    { key: 'storm', name: '序幕 · 海上风浪字幕', sub: '纯字幕行', type: 'lines',
+      desc: '船在风暴里被巨浪打翻时，画面底部的字幕。每项是一行字幕，可多行。' },
+    { key: 'wake', name: '第一章 · 醒来独白', sub: '公主独白', type: 'mono',
+      desc: '第一章开场（map1.1）公主黑屏醒来、起身之后弹出的独白。只有公主头像的对话框，逐句显示。' },
+    { key: 'pickup', name: '第一章 · 拾取破损的铁枪', sub: '公主独白', type: 'mono',
+      desc: '公主在破船边碰到断枪时的独白。只有公主头像的对话框，逐句显示。' }
+  ];
+  const DEFAULTS = {
+    dock1: [
+      { who: 'right', text: '“可恶，又被追上了。”' },
+      { who: 'left', text: '“护卫骑士，你没有受伤吧？”' },
+      { who: 'right', text: '“哼，一点小伤，无足轻重。”' },
+      { who: 'right', text: '“公主，你先上船，我来拖住他们！”' },
+      { who: 'left', text: '“护卫骑士！”' }
+    ],
+    dock2: [
+      { who: 'right', text: '“公主，保护好自己！”' },
+      { who: 'left', text: '“护卫骑士！！！”' }
+    ],
+    storm: ['风暴中，浪头一个接一个打来……船，翻了。'],
+    wake: [
+      { who: 'player', text: '“这是哪里？”' },
+      { who: 'player', text: '“好像是一个小岛。”' }
+    ],
+    pickup: [
+      { who: 'player', text: '“这是护卫骑士的铁枪！”' },
+      { who: 'player', text: '“谢谢你，护卫骑士。”' },
+      { who: 'player', text: '“我会保护好自己的。”' },
+      { who: 'player', text: '“护卫骑士...”' }
+    ]
+  };
+  function norm(key, sc) {
+    const raw = window.STORY && Array.isArray(window.STORY[key]) ? window.STORY[key] : null;
+    const src = raw && raw.length ? raw : DEFAULTS[key];
+    return src.map((p) => {
+      if (typeof p === 'string') return { who: sc.type === 'dialog' ? 'right' : 'player', text: p };
+      return { who: p.who || (sc.type === 'dialog' ? 'right' : 'player'), text: String(p.text == null ? '' : p.text) };
+    });
+  }
+  const data = {};
+  SCENES.forEach((sc) => { data[sc.key] = norm(sc.key, sc); });
+  let cur = SCENES[0].key, pvIdx = 0;
+
+  const scenesEl = $('scenes'), sdesc = $('sdesc'), linesEl = $('lines'), ltitle = $('ltitle'), pv = $('pv');
+  const scOf = (key) => SCENES.find((s) => s.key === key);
+
+  function renderScenes() {
+    scenesEl.innerHTML = '';
+    SCENES.forEach((sc) => {
+      const b = document.createElement('button');
+      b.className = 'sbtn' + (sc.key === cur ? ' on' : '');
+      b.innerHTML = '';
+      b.appendChild(document.createTextNode(sc.name));
+      const sm = document.createElement('small');
+      sm.textContent = sc.sub.replace(/\d+ 句/, data[sc.key].length + ' 句');
+      b.appendChild(sm);
+      b.onclick = () => { cur = sc.key; pvIdx = 0; renderAll(); };
+      scenesEl.appendChild(b);
+    });
+    sdesc.textContent = scOf(cur).desc;
+  }
+  function renderLines() {
+    const sc = scOf(cur);
+    const arr = data[cur];
+    ltitle.textContent = '台词（共 ' + arr.length + ' 句；点某一行在下方预览这一句）';
+    linesEl.innerHTML = '';
+    arr.forEach((ln, i) => {
+      const row = document.createElement('div');
+      row.className = 'lrow' + (i === pvIdx ? ' on' : '');
+      const idx = document.createElement('span');
+      idx.className = 'idx';
+      idx.textContent = (i + 1) + '.';
+      row.appendChild(idx);
+      if (sc.type === 'dialog') {
+        const sel = document.createElement('select');
+        [['left', '左 · 公主'], ['right', '右 · 护卫骑士']].forEach(([v, t]) => {
+          const o = document.createElement('option');
+          o.value = v; o.textContent = t;
+          sel.appendChild(o);
+        });
+        sel.value = ln.who === 'left' ? 'left' : 'right';
+        sel.onchange = () => { ln.who = sel.value === 'left' ? 'left' : 'right'; refreshOut(); renderPreview(); };
+        row.appendChild(sel);
+      } else {
+        const wb = document.createElement('span');
+        wb.className = 'whoBox';
+        wb.textContent = sc.type === 'mono' ? '公主（独白）' : '字幕一行';
+        row.appendChild(wb);
+      }
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.value = ln.text;
+      inp.placeholder = '输入这一句的台词…';
+      inp.oninput = () => { ln.text = inp.value; refreshOut(); renderPreview(); renderScenes(); };
+      inp.onfocus = () => { if (pvIdx !== i) { pvIdx = i; markRow(); renderPreview(); } };
+      row.appendChild(inp);
+      const mk = (label, title, fn, cls) => {
+        const b = document.createElement('button');
+        b.className = cls;
+        b.textContent = label;
+        b.title = title;
+        b.onclick = fn;
+        return b;
+      };
+      row.appendChild(mk('↑', '上移', () => { if (i > 0) { const t = arr[i - 1]; arr[i - 1] = arr[i]; arr[i] = t; pvIdx = i - 1; renderAll(); } }, 'mv'));
+      row.appendChild(mk('↓', '下移', () => { if (i < arr.length - 1) { const t = arr[i + 1]; arr[i + 1] = arr[i]; arr[i] = t; pvIdx = i + 1; renderAll(); } }, 'mv'));
+      row.appendChild(mk('✕', '删除这一句', () => {
+        if (arr.length <= 1 && !confirm('这是最后一句，删除后该场景将没有台词（游戏里会退回内置默认台词）。继续删除？')) return;
+        arr.splice(i, 1);
+        pvIdx = Math.max(0, Math.min(pvIdx, arr.length - 1));
+        renderAll();
+      }, 'del'));
+      row.onclick = (ev) => {
+        if (ev.target === row || ev.target === idx) { pvIdx = i; markRow(); renderPreview(); }
+      };
+      linesEl.appendChild(row);
+    });
+    if (!arr.length) {
+      const e = document.createElement('div');
+      e.className = 'tip';
+      e.textContent = '该场景暂时没有台词（游戏里会使用内置默认台词）；点「+ 新增一句」添加。';
+      linesEl.appendChild(e);
+    }
+  }
+  function markRow() {
+    Array.from(linesEl.children).forEach((el, i) => { if (el.classList) el.classList.toggle('on', i === pvIdx); });
+  }
+  function renderPreview() {
+    const sc = scOf(cur);
+    const ln = data[cur][pvIdx] || { who: 'right', text: '' };
+    pv.innerHTML = '';
+    if (sc.type === 'lines') {
+      const cap = document.createElement('div');
+      cap.className = 'pcap';
+      data[cur].forEach((l, i) => {
+        const p = document.createElement('div');
+        p.textContent = l.text || '（空）';
+        if (i === pvIdx) p.style.color = '#fff3c0';
+        cap.appendChild(p);
+      });
+      if (!data[cur].length) { const p = document.createElement('div'); p.textContent = '（没有字幕）'; cap.appendChild(p); }
+      pv.appendChild(cap);
+      return;
+    }
+    if (sc.type === 'mono') {
+      const stage = document.createElement('div');
+      stage.className = 'pstage';
+      const sl = document.createElement('span');
+      sl.className = 'side l on';
+      sl.textContent = '公主（头像）';
+      stage.appendChild(sl);
+      pv.appendChild(stage);
+    } else {
+      const stage = document.createElement('div');
+      stage.className = 'pstage';
+      const sl = document.createElement('span');
+      sl.className = 'side l' + (ln.who === 'left' ? ' on' : ' off');
+      sl.textContent = '公主（左）';
+      const sr = document.createElement('span');
+      sr.className = 'side r' + (ln.who === 'left' ? ' off' : ' on');
+      sr.textContent = '护卫骑士（右）';
+      stage.appendChild(sl); stage.appendChild(sr);
+      pv.appendChild(stage);
+    }
+    const box = document.createElement('div');
+    box.className = 'pbox';
+    const nm = document.createElement('span');
+    nm.className = 'pname';
+    nm.textContent = sc.type === 'mono' ? '公主' : (ln.who === 'left' ? '公主' : '护卫骑士');
+    const tx = document.createElement('div');
+    tx.className = 'ptext';
+    tx.textContent = ln.text || '（空）';
+    box.appendChild(nm); box.appendChild(tx);
+    pv.appendChild(box);
+  }
+  function renderAll() { renderScenes(); renderLines(); renderPreview(); refreshOut(); }
+
+  $('addline').onclick = () => {
+    const sc = scOf(cur);
+    const arr = data[cur];
+    arr.push({ who: sc.type === 'dialog' ? 'right' : 'player', text: '' });
+    pvIdx = arr.length - 1;
+    renderAll();
+    const inputs = linesEl.querySelectorAll('input[type=text]');
+    if (inputs.length) inputs[inputs.length - 1].focus();
+  };
+
+  // ---------- 导出文本（js/story.js） ----------
+  function build() {
+    const out = [];
+    out.push('// 过场动画 / 开场教学的对话文本（可用 storyEditor.html 可视化编辑后保存覆盖本文件）');
+    out.push('// window.STORY：按场景分组的台词数组，可增删改');
+    out.push('//   dock1  序幕·码头被围：护卫骑士 / 公主 的对话（左 = 公主，右 = 护卫骑士），每句 { who: \'left\' | \'right\', text: \'台词\' }');
+    out.push('//   dock2  序幕·码头诀别：护卫骑士 / 公主 的对话（同上）');
+    out.push('//   storm  序幕·海上风浪：画面底部的字幕（纯文本行，数组里每项是一行字幕）');
+    out.push('//   wake   第一章·开场醒来：公主的独白（单人头像对话框，每句 { who: \'player\', text: \'台词\' }）');
+    out.push('//   pickup 第一章·拾取破损的铁枪：公主的独白（同上）');
+    out.push('window.STORY = {');
+    SCENES.forEach((sc, si) => {
+      const arr = data[sc.key];
+      const last = si === SCENES.length - 1;
+      if (sc.type === 'lines') {
+        if (!arr.length) { out.push('  ' + sc.key + ': []' + (last ? '' : ',')); return; }
+        out.push('  ' + sc.key + ': [');
+        arr.forEach((l, i) => out.push('    ' + JSON.stringify(l.text) + (i < arr.length - 1 ? ',' : '')));
+        out.push('  ]' + (last ? '' : ','));
+      } else {
+        if (!arr.length) { out.push('  ' + sc.key + ': []' + (last ? '' : ',')); return; }
+        out.push('  ' + sc.key + ': [');
+        arr.forEach((l, i) => {
+          const who = sc.type === 'dialog' ? (l.who === 'left' ? 'left' : 'right') : 'player';
+          out.push("    { who: '" + who + "', text: " + JSON.stringify(l.text) + ' }' + (i < arr.length - 1 ? ',' : ''));
+        });
+        out.push('  ]' + (last ? '' : ','));
+      }
+    });
+    out.push('};');
+    out.push('');
+    return out.join('\n');
+  }
+  const out = $('out');
+  function refreshOut() { out.value = build(); }
+
+  // ---------- 保存到项目文件夹 ----------
+  const stat = $('stat');
+  let projectDir = null;
+  function setStat(t) { stat.textContent = t; }
+  function idbOpen() {
+    return new Promise((res, rej) => {
+      if (!window.indexedDB) { rej(new Error('no indexedDB')); return; }
+      const rq = indexedDB.open('prindash-story-editor', 1);
+      rq.onupgradeneeded = () => { if (!rq.result.objectStoreNames.contains('files')) rq.result.createObjectStore('files'); };
+      rq.onsuccess = () => res(rq.result);
+      rq.onerror = () => rej(rq.error);
+    });
+  }
+  async function handleLoad(id) {
+    try {
+      const db = await idbOpen();
+      return await new Promise((res) => {
+        const rq = db.transaction('files', 'readonly').objectStore('files').get(id);
+        rq.onsuccess = () => res(rq.result || null);
+        rq.onerror = () => res(null);
+      });
+    } catch (e) { return null; }
+  }
+  async function handleStore(id, h) {
+    try {
+      const db = await idbOpen();
+      await new Promise((res) => {
+        const rq = db.transaction('files', 'readwrite').objectStore('files').put(h, id);
+        rq.onsuccess = () => res();
+        rq.onerror = () => res();
+      });
+    } catch (e) { /* 记不住文件夹句柄就下次再选一次 */ }
+  }
+  async function getDirHandle() {
+    let d = window.__root || projectDir || await handleLoad('__root__');
+    if (d) {
+      let perm = await d.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') perm = await d.requestPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') d = null;
+    }
+    if (!d) {
+      setStat('请选择项目文件夹（包含 main.html、js 的那层）…');
+      d = await window.showDirectoryPicker({ mode: 'readwrite', id: 'prindash-project' });
+      await handleStore('__root__', d);
+    }
+    projectDir = d;
+    return d;
+  }
+  async function writeFileTo(d, name, text) {
+    const fh = await d.getFileHandle(name, { create: true });
+    const w = await fh.createWritable();
+    await w.write(text);
+    await w.close();
+  }
+  // 确保 main.html 里有 js/story.js 的 script 标签（没有就插在 js/world.js 之前）
+  async function ensureScript(d) {
+    try {
+      const fh = await d.getFileHandle('main.html');
+      const html = await (await fh.getFile()).text();
+      if (html.indexOf('js/story.js') >= 0) return 'exists';
+      const tag = '<script src="js/story.js"></' + 'script>';
+      const anchors = ['<script src="js/world.js"></' + 'script>', '<script src="js/entities.js"></' + 'script>', '<script src="js/intro.js"></' + 'script>'];
+      let pos = -1;
+      for (const a of anchors) { pos = html.indexOf(a); if (pos >= 0) break; }
+      const outHtml = pos >= 0 ? html.slice(0, pos) + tag + '\n' + html.slice(pos) : html.replace('</body>', tag + '\n</body>');
+      if (outHtml === html) return 'skip';
+      const w = await fh.createWritable();
+      await w.write(outHtml);
+      await w.close();
+      return 'added';
+    } catch (e) { return 'skip'; }
+  }
+  $('save').onclick = async () => {
+    refreshOut();
+    const text = build();
+    if (!window.__root && typeof window.showDirectoryPicker !== 'function') {
+      const blob = new Blob([text], { type: 'text/javascript' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'story.js';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      setStat('当前浏览器不支持直接写入文件，已改为下载 story.js（请手动放到 js/ 下覆盖）');
+      return;
+    }
+    setStat('保存中…');
+    try {
+      const d = await getDirHandle();
+      const jsDir = await d.getDirectoryHandle('js', { create: true });
+      await writeFileTo(jsDir, 'story.js', text);
+      const r = await ensureScript(d);
+      const note = r === 'added' ? '，并在 main.html 里补上了 <script> 标签' : (r === 'exists' ? '' : '；没找到 main.html，未检查 script 标签（请确认选的是项目根文件夹）');
+      setStat('已保存并覆盖：js/story.js' + note + '（' + new Date().toLocaleTimeString() + '）');
+    } catch (e) {
+      if (e && (e.name === 'AbortError' || e.name === 'NotAllowedError')) { setStat('已取消保存'); return; }
+      setStat('保存失败：' + (e && e.message ? e.message : e));
+    }
+  };
+  $('copy').onclick = async () => {
+    refreshOut();
+    try {
+      await navigator.clipboard.writeText(out.value);
+      setStat('已复制，粘贴覆盖 js/story.js 即可');
+    } catch (e) {
+      out.select(); document.execCommand('copy');
+      setStat('已复制（请粘贴覆盖 js/story.js）');
+    }
+  };
+
+  // ---------- 初始化 ----------
+  renderAll();
+  if (!window.STORY) setStat('没有读到 js/story.js（已载入内置默认台词）；保存后会生成 js/story.js');
+})();
+</script>
+</body>
+</html>

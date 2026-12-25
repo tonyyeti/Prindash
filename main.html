@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PRINDASH</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #0e0f1a; overflow: hidden; }
+  body {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  }
+  canvas {
+    display: block; background: #000; outline: none; cursor: crosshair;
+    image-rendering: crisp-edges; image-rendering: pixelated;
+  }
+  /* 游戏内 HTML 覆盖层：商人对话 / 商店 / 暂停界面 */
+  #ui { position: fixed; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(10, 11, 20, 0.72); font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  #ui.hidden { display: none; }
+  /* 序幕过场：只保留底部字幕条，不遮挡画面 */
+  #ui.cine { background: transparent; align-items: flex-end; pointer-events: none; }
+  #ui .story { width: 100%; box-sizing: border-box; padding: 26px 22px 12px; background: linear-gradient(180deg, rgba(8,9,16,0) 0%, rgba(8,9,16,0.82) 34%, rgba(8,9,16,0.94) 100%); color: #ead4aa; font-size: 15px; line-height: 1.9; text-align: center; text-shadow: 0 1px 0 #000; }
+  #ui .story p { margin: 0; }
+  #ui .story .hint { margin-top: 8px; font-size: 11px; color: #8b9bb4; letter-spacing: 1px; }
+  /* 中文章节横幅（像素字体画不了中文时用它显示在画布上方） */
+  #banner { position: fixed; z-index: 9; display: none; transform: translate(-50%, -50%); pointer-events: none; color: #fff; font-weight: bold; letter-spacing: 3px; white-space: nowrap; text-shadow: 2px 2px 0 #181425, -1px -1px 0 #181425, 1px -1px 0 #181425, -1px 1px 0 #181425, 2px 4px 0 rgba(0, 0, 0, 0.55); }
+  /* 提示框：和 NPC 对话框同款（底部 1/4 全宽深蓝半透明 + 金边），只是不显示立绘；按鼠标左键结束 */
+  #tip { position: fixed; z-index: 11; display: none; flex-direction: column; justify-content: flex-end; background: rgba(8, 9, 16, 0.22); font-family: "Microsoft YaHei", "PingFang SC", sans-serif; cursor: pointer; }
+  #ui .panel { background: #14151f; border: 2px solid #ffcd75; color: #ead4aa; padding: 12px 16px; border-radius: 4px; font-size: 14px; min-width: 260px; max-width: 88%; max-height: 94%; overflow-y: auto; box-sizing: border-box; box-shadow: 0 0 0 2px #181425; }
+  #ui .panel.shop { display: flex; flex-direction: column; }
+  #ui h2 { margin: 0 0 6px; font-size: 16px; color: #ffcd75; letter-spacing: 1px; }
+  #ui .sub { color: #8b9bb4; font-size: 12px; margin-top: 6px; text-align: center; }
+  #ui .item { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; margin: 4px 0; padding: 5px 10px; background: #1d2133; border: 1px solid #333c57; color: #c0cbdc; font-size: 13px; cursor: pointer; text-align: left; font-family: inherit; box-sizing: border-box; flex: none; }
+  #ui .item:hover { border-color: #ffcd75; }
+  #ui .item .price { color: #ffcd75; white-space: nowrap; }
+  #ui .item .desc { display: block; color: #8b9bb4; font-size: 11px; margin-top: 2px; }
+  #ui .item.owned { opacity: .6; cursor: default; border-color: #257179; }
+  #ui .item.owned .price { color: #38b764; }
+  #ui .item.owned.on { opacity: 1; cursor: default; border-color: #ffcd75; }
+  #ui .item.owned.on .price { color: #ffcd75; }
+  #ui .item.poor .price { color: #b13e53; }
+  #ui .xpline { color: #8fd8ff; margin-bottom: 8px; font-size: 13px; }
+  #ui .panel.shop { width: 440px; max-width: 92%; }
+  #ui .tabs { display: flex; gap: 4px; margin-bottom: 8px; }
+  #ui .tab { flex: 1; padding: 5px 2px; background: #1d2133; border: 1px solid #333c57; color: #8b9bb4; font-size: 12px; cursor: pointer; border-radius: 3px; font-family: inherit; }
+  #ui .tab:hover { border-color: #ffcd75; }
+  #ui .tab.on { background: #3b5dc9; border-color: #ffcd75; color: #fff; }
+  #ui .items { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  /* 暂停面板里的装备区：每个部位一行图标 */
+  #ui .eqhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  #ui .eqhead h2 { margin: 0; }
+  #ui .hbtns { display: flex; gap: 6px; }
+  #ui .btn.mini { flex: none; padding: 3px 12px; font-size: 12px; }
+  #ui .eqrow { display: flex; align-items: center; gap: 8px; margin: 1px 0; }
+  #ui .eqrow .slotname { color: #8b9bb4; width: 36px; flex: none; font-size: 13px; }
+  #ui .icons { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+  #ui .ic { width: 28px; height: 28px; padding: 1px; background: #1d2133; border: 1px solid #333c57; border-radius: 3px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; }
+  #ui .ic:hover { border-color: #ffcd75; }
+  #ui .ic.on { border-color: #ffcd75; background: #3b2f1d; box-shadow: 0 0 0 1px #ffcd75 inset; }
+  #ui .ic canvas { display: block; width: 24px; height: 24px; image-rendering: pixelated; }
+  #ui .eqinfo { margin-top: 6px; padding: 5px 8px; background: #1d2133; border: 1px solid #333c57; border-radius: 3px; font-size: 12px; line-height: 1.5; color: #c0cbdc; min-height: 30px; box-sizing: border-box; }
+  #ui .eqinfo b { color: #ffcd75; font-weight: normal; margin-right: 6px; }
+  #ui .eqinfo .dim { color: #8b9bb4; }
+  #ui .item .iname { display: flex; align-items: center; gap: 8px; }
+  #ui .item .icn { width: 24px; height: 24px; flex: none; image-rendering: pixelated; }
+  /* 暂停界面（打开时游戏不暂停）：人物立绘站在上方（不在菜单框内）；下方是分栏的暂停菜单（深蓝半透明 + 金边，与对话框同配色）：
+     左侧「角色」栏（属性竖排、行距紧凑）+ 左下「说明」框；右侧上方「装备」每种装备一行（点击图标即穿戴 / 卸下），右侧下方「道具」= 5×10 背包格子（格子与装备图标同大）；按钮在菜单右上角。
+     字号 / 图标 / 格子尺寸都按 --uh（画布高度）等比缩放，360px 高时恰好不滚动 */
+  #ui.pausemode { background: rgba(8, 9, 16, 0.28); }
+  #ui .pausewrap { width: 100%; height: 100%; display: flex; flex-direction: row; align-items: flex-end; justify-content: flex-end; padding-right: 0.5%; box-sizing: border-box; }
+  #ui .pausestage { flex: none; width: 23%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 1.5%; box-sizing: border-box; pointer-events: none; }
+  #ui .pausestage .por { flex: none; width: auto; height: 50%; max-height: 50%; image-rendering: pixelated; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35)); }
+  #ui .pname { flex: none; background: #ffcd75; color: #181425; font-weight: bold; font-size: calc(var(--uh, 360px) * 0.042); line-height: 1.35; padding: 0 0.7em; border-radius: 2px; letter-spacing: 2px; margin-top: calc(var(--uh, 360px) * 0.01); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35); }
+  #ui .panel.pause { position: relative; flex: none; width: 76.5%; height: 89%; box-sizing: border-box; padding: calc(var(--uh, 360px) * 0.012) calc(var(--uh, 360px) * 0.028) calc(var(--uh, 360px) * 0.01); display: flex; flex-direction: column; background: linear-gradient(180deg, rgba(38, 74, 140, 0.88) 0%, rgba(14, 34, 80, 0.84) 100%); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); border: 2px solid #ffcd75; border-radius: 2px; box-shadow: 0 0 0 2px #181425, inset 0 2px 0 rgba(255, 255, 255, 0.14); color: #f5f0e2; overflow: hidden; }
+  #ui .panel.pause .hbtns { position: absolute; top: calc(var(--uh, 360px) * 0.012); right: calc(var(--uh, 360px) * 0.028); display: flex; gap: 6px; z-index: 1; }
+  #ui .panel.pause .btn { background: #ffcd75; color: #181425; font-weight: bold; }
+  #ui .panel.pause .btn.alt { background: rgba(10, 22, 52, 0.6); color: #f5f0e2; box-shadow: inset 0 0 0 1px rgba(143, 168, 224, 0.5); }
+  #ui .panel.pause .btn.mini { flex: none; font-size: calc(var(--uh, 360px) * 0.036); padding: 0.2em 0.9em; }
+  #ui .pbody { flex: 1 1 auto; min-height: 0; display: flex; gap: calc(var(--uh, 360px) * 0.03); }
+  #ui .pcol { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  #ui .pcl-info { flex: none; width: 33%; padding-right: calc(var(--uh, 360px) * 0.022); border-right: 1px solid rgba(143, 168, 224, 0.35); box-sizing: border-box; }
+  #ui .pcl-gear { flex: 1 1 auto; }
+  #ui .coltitle { flex: none; color: #ffcd75; font-size: calc(var(--uh, 360px) * 0.032); font-weight: bold; letter-spacing: 2px; line-height: 1.25; margin-bottom: calc(var(--uh, 360px) * 0.004); text-shadow: 0 1px 2px rgba(4, 10, 24, 0.85); }
+  #ui .panel.pause .stats { flex: none; display: flex; flex-direction: column; gap: calc(var(--uh, 360px) * 0.011); }
+  #ui .panel.pause .stats div { display: flex; justify-content: space-between; align-items: baseline; font-size: calc(var(--uh, 360px) * 0.036); color: #b9c9e8; white-space: nowrap; }
+  #ui .panel.pause .stats b { color: #ffcd75; font-weight: bold; margin-left: 6px; }
+  #ui .eqflow { flex: none; display: flex; flex-direction: column; }
+  #ui .panel.pause .eqrow { display: flex; align-items: center; gap: 6px; height: calc(var(--uh, 360px) * 0.06); margin: 0; }
+  #ui .panel.pause .eqrow .slotname { flex: none; color: #b9c9e8; width: calc(var(--uh, 360px) * 0.085); font-size: calc(var(--uh, 360px) * 0.034); }
+  #ui .panel.pause .icons { flex: 1 1 auto; display: flex; align-items: center; flex-wrap: nowrap; gap: 3px; }
+  #ui .panel.pause .ic { flex: none; width: calc(var(--uh, 360px) * 0.06); height: calc(var(--uh, 360px) * 0.06); padding: 0; background: rgba(10, 22, 52, 0.55); border: 1px solid rgba(143, 168, 224, 0.45); border-radius: 3px; }
+  #ui .panel.pause .ic:hover { border-color: #ffcd75; }
+  #ui .panel.pause .ic.on { border-color: #ffcd75; background: rgba(255, 205, 117, 0.24); box-shadow: 0 0 0 1px #ffcd75 inset; }
+  #ui .panel.pause .ic canvas { width: calc(var(--uh, 360px) * 0.052); height: calc(var(--uh, 360px) * 0.052); }
+  #ui .bagrow { flex: none; display: flex; align-items: flex-start; gap: calc(var(--uh, 360px) * 0.02); margin-top: calc(var(--uh, 360px) * 0.008); }
+  #ui .bagtag { flex: none; color: #ffcd75; font-size: calc(var(--uh, 360px) * 0.032); font-weight: bold; letter-spacing: 2px; line-height: 1.3; padding-top: calc(var(--uh, 360px) * 0.004); }
+  #ui .baggrid { flex: none; display: grid; grid-template-columns: repeat(10, calc(var(--uh, 360px) * 0.06)); grid-template-rows: repeat(5, calc(var(--uh, 360px) * 0.06)); gap: calc(var(--uh, 360px) * 0.0045); }
+  #ui .bagcell { background: rgba(10, 22, 52, 0.55); border: 1px solid rgba(143, 168, 224, 0.4); border-radius: 3px; box-sizing: border-box; }
+  #ui .bagcell.filled { display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; position: relative; font-family: inherit; outline: none; }
+  #ui .bagcell.filled:hover { border-color: #ffcd75; background: rgba(255, 205, 117, 0.2); }
+  #ui .bagcell canvas { width: calc(var(--uh, 360px) * 0.05); height: calc(var(--uh, 360px) * 0.05); image-rendering: pixelated; pointer-events: none; }
+  #ui .bagcell .cnt { position: absolute; right: 0; bottom: -2px; font-size: calc(var(--uh, 360px) * 0.028); line-height: 1; color: #fff; font-weight: bold; text-shadow: 0 0 2px #000, 1px 1px 0 #181425; pointer-events: none; }
+  #ui .panel.pause .eqinfo { flex: none; margin: calc(var(--uh, 360px) * 0.01) 0 0; padding: 0.15em 0.55em; background: rgba(10, 22, 52, 0.55); border: 1px solid rgba(143, 168, 224, 0.45); border-radius: 3px; font-size: calc(var(--uh, 360px) * 0.035); line-height: 1.45; color: #f5f0e2; box-sizing: border-box; text-shadow: 0 1px 2px rgba(4, 10, 24, 0.85); white-space: normal; }
+  #ui .panel.pause .pcl-info .eqinfo { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  #ui .panel.pause .eqinfo.ronin { align-self: stretch; flex: none; }
+  #ui .panel.pause .eqinfo b { color: #ffcd75; font-weight: bold; margin-right: 6px; }
+  #ui .panel.pause .eqinfo .dim { color: #b9c9e8; }
+  #ui .row-btns { display: flex; gap: 8px; margin-top: 10px; }
+  #ui .btn { flex: 1; padding: 7px 10px; background: #3b5dc9; border: 0; color: #fff; cursor: pointer; font-size: 13px; border-radius: 3px; font-family: inherit; }
+  #ui .btn.alt { background: #333c57; }
+  /* NPC 对话框：底部 1/4 全宽深蓝半透明对话框（金边）+ 上方左右两侧立绘（左主角 / 右对方，说话方正常、未说话方置灰） */
+  #ui.dlgmode { background: rgba(8, 9, 16, 0.22); align-items: stretch; justify-content: stretch; }
+  #ui .dlg { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; }
+  #ui .dlg-stage { position: relative; flex: 1 1 auto; min-height: 0; pointer-events: none; }
+  #ui .dlg-stage .por { position: absolute; bottom: 0; height: 86%; max-width: 34%; width: auto; object-fit: contain; image-rendering: pixelated; pointer-events: none; user-select: none; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35)); }
+  #ui .dlg-stage .por.left { left: 3%; }
+  #ui .dlg-stage .por.right { right: 3%; }
+  #ui .dlg-stage .por.off { filter: grayscale(1) brightness(0.42) contrast(0.92) drop-shadow(0 2px 0 rgba(0, 0, 0, 0.25)); }
+  #ui .dlg-box { position: relative; }
+  #ui .dlg-box, #tip .dlg-box { flex: none; height: 25%; box-sizing: border-box; background: linear-gradient(180deg, rgba(38, 74, 140, 0.72) 0%, rgba(14, 34, 80, 0.64) 100%); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); border: 2px solid #ffcd75; box-shadow: 0 -2px 0 #181425, inset 0 2px 0 rgba(255, 255, 255, 0.14); color: #f3eddc; padding: 3px clamp(12px, 4%, 36px) 3px; display: flex; flex-direction: column; cursor: pointer; }
+  #ui .dlg-head, #tip .dlg-head { display: flex; align-items: center; gap: 10px; flex: none; min-height: calc(var(--uh, 360px) * 0.056); }
+  #ui .dlg-name, #tip .dlg-name { background: #ffcd75; color: #181425; font-weight: bold; font-size: calc(var(--uh, 360px) * 0.044); line-height: 1.3; padding: 0 10px; border-radius: 2px; letter-spacing: 1px; white-space: nowrap; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35); }
+  #ui .dlg-text, #tip .dlg-text { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin-top: 2px; font-size: calc(var(--uh, 360px) * 0.044); line-height: 1.4; color: #f5f0e2; text-shadow: 0 1px 2px rgba(4, 10, 24, 0.85); }
+</style>
+</head>
+<body>
+<canvas id="game" width="320" height="180" tabindex="0"></canvas>
+<div id="banner"></div>
+<div id="tip"><div class="dlg-box"><div class="dlg-head"><span class="dlg-name">提示</span></div><div class="dlg-text"></div></div></div>
+<div id="ui" class="hidden"></div>
+<script src="js/gfx.js"></script>
+<script src="js/sprites.js"></script>
+<script src="js/input.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/map1.1.js"></script>
+<script src="js/map1.2.js"></script>
+<script src="js/map1.3.js"></script>
+<script src="js/map1.4.js"></script>
+<script src="js/map0.1.js"></script>
+<script src="js/map0.2.js"></script>
+<script src="js/map100.1.js"></script>
+<script src="js/npcs.js"></script>
+<script src="js/heroes.js"></script>
+<script src="js/monsters.js"></script>
+<script src="js/items.js"></script>
+<script src="js/props.js"></script>
+<script src="js/story.js"></script>
+<script src="js/world.js"></script>
+<script src="js/entities.js"></script>
+<script src="js/intro.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

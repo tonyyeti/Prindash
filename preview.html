@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>DASH BLADE 角色预览</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0e0f1a; overflow: hidden; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  canvas { display: block; image-rendering: crisp-edges; image-rendering: pixelated; background: #1d2133; }
+  #help { margin-top: 10px; color: #8b9bb4; font-size: 12px; letter-spacing: .5px; }
+  #help b { color: #ead4aa; font-weight: normal; }
+</style>
+</head>
+<body>
+<canvas id="game" width="320" height="180"></canvas>
+<div id="help"><b>公主（新主角）</b> 四向三帧 + 长枪示意 · 下方对比：骑士 / 公主 / 商人</div>
+<script src="js/gfx.js"></script>
+<script src="js/sprites.js"></script>
+<script src="js/heroes.js"></script>
+<script src="js/npcs.js"></script>
+<script src="js/entities.js"></script>
+<script>
+(function () {
+  const ctx = G.ctx, S = G.SPR;
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = '#1d2133';
+  ctx.fillRect(0, 0, 320, 180);
+  G.text('PRINCESS', 8, 4, '#ffcd75', { shadow: '#181425' });
+
+  // 公主 6 帧（放大 3 倍）：下×3、上、左、右
+  const list = [['down', 0], ['down', 1], ['down', 2], ['up', 0], ['left', 0], ['right', 0]];
+  list.forEach(([d, i], k) => {
+    ctx.drawImage(S.princess[d][i].img, 0, 0, 12, 13, 8 + k * 38, 14, 36, 39);
+  });
+
+  // 对比：骑士 / 公主 / 商人（放大 2 倍）
+  G.text('KNIGHT', 6, 56, '#8b9bb4');
+  G.text('PRINCESS', 38, 56, '#8b9bb4');
+  G.text('NPC', 72, 56, '#8b9bb4');
+  ctx.drawImage(S.player.down[0].img, 0, 0, 12, 13, 6, 64, 24, 26);
+  ctx.drawImage(S.princess.down[0].img, 0, 0, 12, 13, 38, 64, 24, 26);
+  ctx.drawImage(S.npc.img, 0, 0, 12, 13, 72, 64, 24, 26);
+
+  // 持枪示意：先在画布底部临时区域按 1x 画好，再整块放大贴到中间
+  ctx.fillStyle = '#2f5d4a';
+  ctx.fillRect(0, 148, 80, 28);
+  const poses = [[12, 169, 0, S.princess.down[0]], [44, 169, -1.1, S.princess.right[0]], [66, 169, -2.3, S.princess.left[0]]];
+  for (const [ox, oy, ang, spr] of poses) {
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillRect(ox - 5, oy + 1, 10, 3);
+    G.drawSpear(ox, oy - 4, ang, 7);
+    ctx.drawImage(spr.img, ox - 6, oy - 10);
+  }
+  ctx.drawImage(G.canvas, 0, 148, 80, 28, 8, 96, 240, 84);
+  G.text('SPEAR', 254, 100, '#8b9bb4');
+})();
+</script>
+</body>
+</html>
