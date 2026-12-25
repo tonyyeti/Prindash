@@ -8,6 +8,15 @@
   const CLIFF_H = 16;        // 高台（二层山地）相对地面的抬升高度
   const ROCK_H = 12;         // 普通岩石顶面高度（仅用作冲刺停在岩石上时滑落的起始高度；岩石顶不能站立）
   const T_GRASS = 0, T_ROCK = 1, T_WATER = 2, T_HIGH = 3, T_SAND = 4, T_TREE = 5, T_BOULDER = 6, T_DOCK = 7;
+  // 新地形（编号追加在 7 之后，不改动已有 0-7）：密林 / 山洞 / 地牢 / 高山
+  const T_ANCIENT_TREE = 8;    // f 密林古树（阻挡，动态 y 排序）
+  const T_MOSS = 9;            // m 苔藓地（密林地面，可走，烘焙）
+  const T_CAVE_WALL = 10;      // k 洞穴岩壁（阻挡，烘焙）
+  const T_CAVE_FLOOR = 11;     // o 洞穴地面（可走，烘焙）
+  const T_DUNGEON_WALL = 12;   // U 地牢石墙（阻挡，烘焙）
+  const T_DUNGEON_FLOOR = 13;  // Y 地牢石砖（可走，烘焙）
+  const T_SNOW_PEAK = 14;      // V 雪峰（阻挡，动态 y 排序）
+  const T_SNOW = 15;           // z 雪地（高山地面，可走，烘焙）
   // 放在高台上的地面地标（篝火 B / 出生点 S / 商人 M / 铁匠 F / 铁砧 a / 铁块 i / 试炼碑 T / 宝箱 c / 怪物营地 0-9）：
   // 上下左右至少有 2 格是 '^' 时，地标脚下那格仍算高台顶面（不在高台中间留出一个坑）；放在平地上就保持普通地面
   const HIGH_MARKS = 'BSMFaicT0123456789';
@@ -16,13 +25,31 @@
     let n = (r[tx + 1] === '^') + (r[tx - 1] === '^') + (up[tx] === '^') + (dn[tx] === '^');
     return n >= 2;
   }
+  // 放在新地面（苔藓 m / 洞穴地面 o / 地牢石砖 Y / 雪地 z）上的地标与建筑标记：
+  // 上下左右至少有 2 格是同一种新地面时，脚下也铺成该地面（不在石板地 / 洞穴 / 雪地里留一块草地）
+  const FLOOR_FOR = { m: T_MOSS, o: T_CAVE_FLOOR, Y: T_DUNGEON_FLOOR, z: T_SNOW };
+  const FLOOR_MARKS = 'SB0123456789aiTcMFwAKXCH';
+  function floorAt(grid, tx, ty) {
+    const r = grid[ty] || '', up = grid[ty - 1] || '', dn = grid[ty + 1] || '';
+    const nb = [r[tx + 1], r[tx - 1], up[tx], dn[tx]];
+    for (const ch in FLOOR_FOR) {
+      let n = 0;
+      for (let i = 0; i < 4; i++) if (nb[i] === ch) n++;
+      if (n >= 2) return FLOOR_FOR[ch];
+    }
+    return T_GRASS;
+  }
 
   const world = (G.world = {
     tiles: null, canvas: null, cam: { x: 0, y: 0 },
     CLIFF_H: CLIFF_H, ROCK_H: ROCK_H,
-    T: { GRASS: T_GRASS, ROCK: T_ROCK, WATER: T_WATER, HIGH: T_HIGH, SAND: T_SAND, TREE: T_TREE, BOULDER: T_BOULDER, DOCK: T_DOCK },
+    T: {
+      GRASS: T_GRASS, ROCK: T_ROCK, WATER: T_WATER, HIGH: T_HIGH, SAND: T_SAND, TREE: T_TREE, BOULDER: T_BOULDER, DOCK: T_DOCK,
+      ANCIENT_TREE: T_ANCIENT_TREE, MOSS: T_MOSS, CAVE_WALL: T_CAVE_WALL, CAVE_FLOOR: T_CAVE_FLOOR,
+      DUNGEON_WALL: T_DUNGEON_WALL, DUNGEON_FLOOR: T_DUNGEON_FLOOR, SNOW_PEAK: T_SNOW_PEAK, SNOW: T_SNOW
+    },
     start: null, camps: [], saves: [], portals: [], npcs: [], trials: [], boats: [], trees: [], boulders: [], rocks: [], pickups: [], houses: [],
-    castles: [], spear: null, chests: [],
+    castles: [], ancientTrees: [], snowPeaks: [], abbeys: [], fortresses: [], darkCastles: [], spear: null, chests: [],
     mapIndex: 0, name: '', tag: ''
   });
   world.mapCount = () => MAPS.length;
@@ -35,6 +62,9 @@
 
   // 载入第 i 张地图并烘焙底图：. 草地  # 岩石  ~ 水（河/海）  ^ 高台  b 沙滩  t 树  R 巨岩  W 破船  E 路口  S 出生点  B 篝火  c 宝箱  1-9、0 营地（编成取 campTypes[N-1]，0 = 第 10 号营地）
   // 另有：D 木码头（可走过）  C 城堡（底边中格标记，占 19×9、整块阻挡）  w 断枪（交互拾取物，序章后第一章用）
+  // 新地形：f 密林古树（阻挡）  m 苔藓地（可走）  k 洞穴岩壁（阻挡）  o 洞穴地面（可走）  U 地牢石墙（阻挡）  Y 地牢石砖（可走）
+  //         V 雪峰（阻挡）  z 雪地（可走）  A 修道院（底边中格标记，占 13×9、整块阻挡）  K 钢铁堡垒（底边中格标记，占 15×9、整块阻挡）
+  //         X 黑暗城堡（底边中格标记，占 17×9、整块阻挡）
   function load(i) {
     const n = MAPS.length || 1;
     i = ((i % n) + n) % n;
@@ -60,6 +90,11 @@
     world.pickups = [];
     world.houses = [];
     world.castles = [];
+    world.ancientTrees = [];
+    world.snowPeaks = [];
+    world.abbeys = [];
+    world.fortresses = [];
+    world.darkCastles = [];
     world.spear = null;
     world.chests = [];
     world.chestTiles = new Set();   // 宝箱所在的格子（挡住主角/敌人，不能站上去把宝箱挡住；走上去贴着它即打开）
@@ -124,6 +159,57 @@
             draw(cam) { world.drawBoulder(G.ctx, Math.round(tx * T - cam.x), Math.round(ty * T - cam.y)); }
           });
         }
+        else if (ch === 'f') {
+          // 密林古树：比普通树更大更深的树冠 + 藤蔓，阻挡且不烘焙，按 y 排序动态绘制
+          t = T_ANCIENT_TREE;
+          world.ancientTrees.push({
+            x: (tx + 0.5) * T, y: (ty + 1) * T - 3, tx: tx, ty: ty,
+            shadow() {},
+            draw(cam) { world.drawAncientTree(G.ctx, Math.round(tx * T - cam.x), Math.round(ty * T - cam.y), tx * 3 + ty * 7 + 5); }
+          });
+        }
+        else if (ch === 'm') t = T_MOSS;
+        else if (ch === 'k') t = T_CAVE_WALL;
+        else if (ch === 'o') t = T_CAVE_FLOOR;
+        else if (ch === 'U') t = T_DUNGEON_WALL;
+        else if (ch === 'Y') t = T_DUNGEON_FLOOR;
+        else if (ch === 'z') t = T_SNOW;
+        else if (ch === 'V') {
+          // 雪峰：带雪顶的高山尖峰（比格子高一截），阻挡且按 y 排序动态绘制
+          t = T_SNOW_PEAK;
+          world.snowPeaks.push({
+            x: (tx + 0.5) * T, y: (ty + 1) * T - 3, tx: tx, ty: ty,
+            shadow() {},
+            draw(cam) { world.drawSnowPeak(G.ctx, Math.round(tx * T - cam.x), Math.round(ty * T - cam.y), tx * 5 + ty * 3 + 1); }
+          });
+        }
+        else if (ch === 'A') {
+          // 修道院：标记格是正门（底边中间那格），实际占地 13×9（左右各 6 格、向上 8 格），整块阻挡并参与 y 排序
+          world.abbeys.push({
+            tx: tx, ty: ty, tx0: tx - 6, tx1: tx + 6, ty0: ty - 8, ty1: ty,
+            x: (tx + 0.5) * T, y: (ty + 1) * T - 2,
+            shadow() {},
+            draw(cam) { world.drawAbbey(G.ctx, Math.round((tx - 6) * T - cam.x), Math.round((ty - 8) * T - cam.y), (G.game && G.game.time) || 0); }
+          });
+        }
+        else if (ch === 'K') {
+          // 钢铁堡垒：标记格是铁门（底边中间那格），实际占地 15×9（左右各 7 格、向上 8 格），整块阻挡并参与 y 排序
+          world.fortresses.push({
+            tx: tx, ty: ty, tx0: tx - 7, tx1: tx + 7, ty0: ty - 8, ty1: ty,
+            x: (tx + 0.5) * T, y: (ty + 1) * T - 2,
+            shadow() {},
+            draw(cam) { world.drawFortress(G.ctx, Math.round((tx - 7) * T - cam.x), Math.round((ty - 8) * T - cam.y), (G.game && G.game.time) || 0); }
+          });
+        }
+        else if (ch === 'X') {
+          // 黑暗城堡：标记格是城门（底边中间那格），实际占地 17×9（左右各 8 格、向上 8 格），整块阻挡并参与 y 排序
+          world.darkCastles.push({
+            tx: tx, ty: ty, tx0: tx - 8, tx1: tx + 8, ty0: ty - 8, ty1: ty,
+            x: (tx + 0.5) * T, y: (ty + 1) * T - 2,
+            shadow() {},
+            draw(cam) { world.drawDarkCastle(G.ctx, Math.round((tx - 8) * T - cam.x), Math.round((ty - 8) * T - cam.y), (G.game && G.game.time) || 0); }
+          });
+        }
         else if (ch === 'W') {
           // 沙滩上的破船（可走过的装饰）
           world.boats.push({ x: (tx + 0.5) * T, y: (ty + 0.5) * T, tx: tx, ty: ty });
@@ -170,6 +256,8 @@
         }
         // 放在高台上的地面地标（篝火 / 出生点 / 商人 / 铁匠 / 铁砧 / 试炼碑等）：脚下仍铺高台顶面，不会凹下去
         if (t !== T_HIGH && HIGH_MARKS.indexOf(ch) >= 0 && onHighGrid(grid, tx, ty)) t = T_HIGH;
+        // 放在苔藓 / 洞穴地面 / 地牢石砖 / 雪地上的地标与建筑标记：脚下跟随周围的新地面，不留一块草地
+        if (t === T_GRASS && FLOOR_MARKS.indexOf(ch) >= 0) t = floorAt(grid, tx, ty);
         if (tx === 0 || ty === 0 || tx === MW - 1 || ty === MH - 1) t = T_ROCK;   // 外圈永远是边界墙
         world.tiles[ty * MW + tx] = t;
       }
@@ -265,9 +353,10 @@
       }
       pt.link = { map: tm, portal: tp };
     });
-    // 底土地形 world.ground：岩石 / 巨岩 / 树 不显示自己的地面，按周围 8 格传递推断它们踩在哪种地形上
-    // （草地 / 沙滩 / 水 / 高台），这样放在沙滩上的岩石底下露出来的就是沙子颜色
-    const isBlocker = (t) => t === T_ROCK || t === T_BOULDER || t === T_TREE;
+    // 底土地形 world.ground：岩石 / 巨岩 / 树 / 古树 / 洞穴岩壁 / 地牢石墙 / 雪峰 不显示自己的地面，按周围 8 格传递推断它们踩在哪种地形上
+    // （草地 / 沙滩 / 水 / 高台 / 苔藓地 / 洞穴地面 / 地牢石砖 / 雪地），这样放在沙滩上的岩石底下露出来的就是沙子颜色
+    const isBlocker = (t) => t === T_ROCK || t === T_BOULDER || t === T_TREE || t === T_ANCIENT_TREE ||
+      t === T_CAVE_WALL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK;
     const borderCell = (tx, ty) => tx === 0 || ty === 0 || tx === MW - 1 || ty === MH - 1;
     const ground = new Int8Array(MW * MH).fill(-1);
     for (let ty = 0; ty < MH; ty++) {
@@ -278,8 +367,11 @@
         if (!isBlocker(t)) ground[i] = t;
       }
     }
-    // 平票时的优先级：沙滩 > 高台 > 草地 > 水（贴着海水的沙滩岩石底下优先按沙滩算）
-    const PRIO = { [T_SAND]: 4, [T_HIGH]: 3, [T_DOCK]: 3, [T_GRASS]: 2, [T_WATER]: 1 };
+    // 平票时的优先级：沙滩 > 雪地 / 苔藓地 / 洞穴地面 / 地牢石砖 > 高台 = 码头 > 草地 > 水（旧有地形的相对次序保持不变）
+    const PRIO = {
+      [T_SAND]: 7, [T_SNOW]: 6, [T_MOSS]: 6, [T_CAVE_FLOOR]: 6, [T_DUNGEON_FLOOR]: 6,
+      [T_HIGH]: 4, [T_DOCK]: 4, [T_GRASS]: 2, [T_WATER]: 1
+    };
     for (let pass = 0; pass < 24; pass++) {
       let changed = false;
       for (let ty = 0; ty < MH; ty++) {
@@ -428,6 +520,119 @@
       }
     }
 
+    // 2.65) 苔藓地（密林地面，可走）：深色林下苔藓 + 草叶 + 落叶 + 偶尔的发光小蘑菇
+    for (let ty = 0; ty < MH; ty++) {
+      for (let tx = 0; tx < MW; tx++) {
+        if (gr(tx, ty) !== T_MOSS) continue;
+        const px = tx * T, py = ty * T;
+        x.fillStyle = '#22382b';
+        x.fillRect(px, py, T, T);
+        for (let i = 0; i < 7; i++) {
+          x.fillStyle = Math.random() < 0.5 ? '#2b4a34' : '#1a2c22';
+          x.fillRect(px + ((Math.random() * T) | 0), py + ((Math.random() * T) | 0), 1 + ((Math.random() * 3) | 0), 1);
+        }
+        for (let i = 0; i < 3; i++) {
+          x.fillStyle = Math.random() < 0.6 ? '#3a6238' : '#345a3e';
+          const mx = px + 1 + ((Math.random() * 13) | 0), my = py + 1 + ((Math.random() * 13) | 0);
+          x.fillRect(mx, my, 2, 1); x.fillRect(mx, my - 1, 1, 1);
+        }
+        if (Math.random() < 0.14) {
+          x.fillStyle = '#4a3a22';
+          x.fillRect(px + 4 + ((Math.random() * 8) | 0), py + 5 + ((Math.random() * 8) | 0), 2, 1);   // 落叶
+        }
+        if (Math.random() < 0.07) {
+          const sx2 = px + 3 + ((Math.random() * 10) | 0), sy2 = py + 4 + ((Math.random() * 9) | 0);
+          x.fillStyle = '#c0cbdc'; x.fillRect(sx2, sy2, 1, 2);   // 菌柄
+          x.fillStyle = Math.random() < 0.5 ? '#8fd8ff' : '#d05df0'; x.fillRect(sx2 - 1, sy2 - 1, 3, 1);   // 发光菌帽
+        }
+      }
+    }
+
+    // 2.66) 洞穴地面（可走）：深蓝灰石地 + 碎石 + 裂缝，靠洞壁的北/西/东侧压暗
+    for (let ty = 0; ty < MH; ty++) {
+      for (let tx = 0; tx < MW; tx++) {
+        if (gr(tx, ty) !== T_CAVE_FLOOR) continue;
+        const px = tx * T, py = ty * T;
+        x.fillStyle = '#2a2f3e';
+        x.fillRect(px, py, T, T);
+        for (let i = 0; i < 7; i++) {
+          x.fillStyle = Math.random() < 0.5 ? '#343b4e' : '#21252f';
+          x.fillRect(px + ((Math.random() * T) | 0), py + ((Math.random() * T) | 0), 1 + ((Math.random() * 3) | 0), 1);
+        }
+        for (let i = 0; i < 3; i++) {
+          const sx2 = px + 1 + ((Math.random() * 12) | 0), sy2 = py + 2 + ((Math.random() * 11) | 0);
+          x.fillStyle = '#3d455a'; x.fillRect(sx2, sy2, 2, 1);
+          x.fillStyle = '#1c2029'; x.fillRect(sx2, sy2 + 1, 2, 1);
+        }
+        if (Math.random() < 0.35) {
+          let cx2 = px + 2 + ((Math.random() * 12) | 0), cy2 = py + 1 + ((Math.random() * 3) | 0);
+          x.fillStyle = '#1d212c';
+          for (let k = 0; k < 4; k++) {
+            x.fillRect(cx2, cy2, 1, 2);
+            cy2 += 2 + ((Math.random() * 2) | 0);
+            cx2 += Math.random() < 0.5 ? 1 : -1;
+            if (cx2 < px + 1 || cx2 > px + T - 2) cx2 = px + 8;
+          }
+        }
+        if (tileAt(tx, ty - 1) === T_CAVE_WALL) { x.fillStyle = 'rgba(0,0,0,0.30)'; x.fillRect(px, py, T, 3); }
+        if (tileAt(tx - 1, ty) === T_CAVE_WALL) { x.fillStyle = 'rgba(0,0,0,0.22)'; x.fillRect(px, py, 2, T); }
+        if (tileAt(tx + 1, ty) === T_CAVE_WALL) { x.fillStyle = 'rgba(0,0,0,0.22)'; x.fillRect(px + T - 2, py, 2, T); }
+      }
+    }
+
+    // 2.67) 地牢石砖（可走）：错缝砌筑的石砖（每格 2 排，砖缝分明）+ 少量裂纹 / 青苔
+    for (let ty = 0; ty < MH; ty++) {
+      for (let tx = 0; tx < MW; tx++) {
+        if (gr(tx, ty) !== T_DUNGEON_FLOOR) continue;
+        const px = tx * T, py = ty * T;
+        x.fillStyle = '#22263a';
+        x.fillRect(px, py, T, T);
+        for (let row = 0; row < 2; row++) {
+          const ry = py + row * 8, off = row ? 4 : 0;
+          for (let k = -1; k < 3; k++) {
+            const bx = px + off + k * 8;
+            const x0 = Math.max(px, bx), x1 = Math.min(px + T, bx + 8);
+            if (x1 <= x0) continue;
+            const shade = (tx * 7 + ty * 13 + row * 5 + k * 3) & 3;
+            x.fillStyle = shade === 0 ? '#525874' : shade === 1 ? '#454a60' : shade === 2 ? '#4d5370' : '#484d68';
+            x.fillRect(x0, ry + 1, x1 - x0, 7);
+            x.fillStyle = '#646b8c'; x.fillRect(x0, ry + 1, x1 - x0, 1);   // 上沿高光
+            x.fillStyle = '#33374a'; x.fillRect(x0, ry + 7, x1 - x0, 1);   // 下沿阴影
+          }
+        }
+        if ((tx * 5 + ty * 11) % 7 === 0) {
+          x.fillStyle = '#2a2e42';
+          x.fillRect(px + 3, py + 3, 1, 2); x.fillRect(px + 4, py + 5, 1, 2); x.fillRect(px + 5, py + 7, 1, 2);
+        }
+        if ((tx * 3 + ty * 7) % 11 === 0) {
+          x.fillStyle = '#3f6b4a';
+          x.fillRect(px + 10, py + 11, 3, 1); x.fillRect(px + 11, py + 12, 2, 1);
+        }
+      }
+    }
+
+    // 2.68) 雪地（可走）：冷白积雪 + 淡蓝阴影 + 雪堆起伏 + 冰晶亮点；紧挨着非雪地的一侧压一道蓝灰阴影
+    for (let ty = 0; ty < MH; ty++) {
+      for (let tx = 0; tx < MW; tx++) {
+        if (gr(tx, ty) !== T_SNOW) continue;
+        const px = tx * T, py = ty * T;
+        x.fillStyle = '#e4ecf5';
+        x.fillRect(px, py, T, T);
+        for (let i = 0; i < 6; i++) {
+          x.fillStyle = Math.random() < 0.5 ? '#d3deea' : '#f6faff';
+          x.fillRect(px + ((Math.random() * T) | 0), py + ((Math.random() * T) | 0), 2 + ((Math.random() * 3) | 0), 1);
+        }
+        if (Math.random() < 0.4) {
+          const sx2 = px + 2 + ((Math.random() * 10) | 0), sy2 = py + 3 + ((Math.random() * 9) | 0);
+          x.fillStyle = '#c3d2e2'; x.fillRect(sx2, sy2, 4, 1); x.fillRect(sx2 + 1, sy2 + 1, 2, 1);
+        }
+        if (Math.random() < 0.14) { x.fillStyle = '#8fd8ff'; x.fillRect(px + 3 + ((Math.random() * 10) | 0), py + 3 + ((Math.random() * 10) | 0), 1, 1); }
+        if (isInner(tx, ty + 1) && gr(tx, ty + 1) !== T_SNOW && gr(tx, ty + 1) !== T_SNOW_PEAK) { x.fillStyle = 'rgba(90,120,160,0.28)'; x.fillRect(px, py + T - 3, T, 3); }
+        if (isInner(tx - 1, ty) && gr(tx - 1, ty) !== T_SNOW && gr(tx - 1, ty) !== T_SNOW_PEAK) { x.fillStyle = 'rgba(90,120,160,0.2)'; x.fillRect(px, py, 2, T); }
+        if (isInner(tx + 1, ty) && gr(tx + 1, ty) !== T_SNOW && gr(tx + 1, ty) !== T_SNOW_PEAK) { x.fillStyle = 'rgba(90,120,160,0.2)'; x.fillRect(px + T - 2, py, 2, T); }
+      }
+    }
+
     // 2.8) 岩石 / 巨岩 / 树 踩在高台上时，脚下先铺高台顶面（高台本体在下一段绘制）
     for (let ty = 0; ty < MH; ty++) {
       for (let tx = 0; tx < MW; tx++) {
@@ -519,6 +724,75 @@
       }
     }
 
+    // 4.5) 洞穴岩壁（k）/ 地牢石墙（U）：烘焙进底图（整块阻挡，不参与 y 排序）
+    for (let ty = 0; ty < MH; ty++) {
+      for (let tx = 0; tx < MW; tx++) {
+        const t = tileAt(tx, ty);
+        if (t === T_CAVE_WALL) {
+          const px = tx * T, py = ty * T;
+          const upW = tileAt(tx, ty - 1) === T_CAVE_WALL;
+          // 岩体底色 + 不规则块面明暗
+          x.fillStyle = '#3b4254'; x.fillRect(px, py, T, T);
+          x.fillStyle = '#454d62';
+          for (let i = 0; i < 4; i++) x.fillRect(px + ((Math.random() * 11) | 0), py + 3 + ((Math.random() * 12) | 0), 3 + ((Math.random() * 4) | 0), 2 + ((Math.random() * 3) | 0));
+          x.fillStyle = '#2f3545';
+          for (let i = 0; i < 3; i++) x.fillRect(px + ((Math.random() * 11) | 0), py + 4 + ((Math.random() * 11) | 0), 3 + ((Math.random() * 3) | 0), 2);
+          // 顶面：北侧不是岩壁时画一条受光的岩顶
+          if (!upW) {
+            x.fillStyle = '#697690'; x.fillRect(px, py, T, 2);
+            x.fillStyle = '#8a97b0';
+            for (let i = 0; i < 5; i++) x.fillRect(px + ((Math.random() * 12) | 0), py, 2 + ((Math.random() * 3) | 0), 1);
+            x.fillStyle = '#252a38'; x.fillRect(px, py + 2, T, 1);
+          }
+          // 裂缝
+          let cx2 = px + 2 + ((Math.random() * 11) | 0), cy2 = py + 2 + ((Math.random() * 4) | 0);
+          x.fillStyle = '#1c202b';
+          for (let k = 0; k < 4; k++) {
+            x.fillRect(cx2, cy2, 1, 2);
+            cy2 += 2 + ((Math.random() * 2) | 0);
+            cx2 += Math.random() < 0.5 ? 1 : -1;
+            if (cx2 < px + 1 || cx2 > px + T - 2) cx2 = px + 8;
+          }
+          // 苔藓
+          if (Math.random() < 0.35) {
+            x.fillStyle = Math.random() < 0.5 ? '#3f6b4a' : '#345c46';
+            x.fillRect(px + ((Math.random() * 12) | 0), py + ((Math.random() * 13) | 0), 2 + ((Math.random() * 2) | 0), 1);
+          }
+          // 侧面 / 底部暗线，南侧非岩壁时往下投一点阴影
+          if (tileAt(tx - 1, ty) !== T_CAVE_WALL) { x.fillStyle = '#1d212e'; x.fillRect(px, py, 1, T); }
+          if (tileAt(tx + 1, ty) !== T_CAVE_WALL) { x.fillStyle = '#1d212e'; x.fillRect(px + T - 1, py, 1, T); }
+          if (tileAt(tx, ty + 1) !== T_CAVE_WALL) {
+            x.fillStyle = '#141822'; x.fillRect(px, py + T - 2, T, 2);
+            if (isInner(tx, ty + 1)) { x.fillStyle = 'rgba(0,0,0,0.22)'; x.fillRect(px, py + T, T, 2); }
+          }
+        } else if (t === T_DUNGEON_WALL) {
+          const px = tx * T, py = ty * T;
+          const upW = tileAt(tx, ty - 1) === T_DUNGEON_WALL;
+          // 石砖墙：每格 4 排 4px 高的小砖，错缝砌筑
+          x.fillStyle = '#343950'; x.fillRect(px, py, T, T);
+          for (let r = 0; r < 4; r++) {
+            const ry = py + r * 4, off = r % 2 ? 4 : 0;
+            x.fillStyle = r === 0 && !upW ? '#4d5573' : (r % 2 ? '#3c4259' : '#373c53');
+            x.fillRect(px, ry + 1, T, 3);
+            x.fillStyle = '#232739'; x.fillRect(px, ry, T, 1);
+            x.fillStyle = '#2a2f42'; x.fillRect(px + off, ry, 1, 4); x.fillRect(px + ((off + 8) % T), ry, 1, 4);
+            x.fillStyle = 'rgba(255,255,255,0.07)'; x.fillRect(px, ry + 1, T, 1);
+          }
+          // 顶沿压顶石
+          if (!upW) {
+            x.fillStyle = '#59618a'; x.fillRect(px, py, T, 2);
+            x.fillStyle = '#7b86b0';
+            for (let i = 0; i < 4; i++) x.fillRect(px + i * 4 + (Math.random() < 0.5 ? 1 : 0), py, 2, 1);
+            x.fillStyle = '#1d2131'; x.fillRect(px, py + 2, T, 1);
+          }
+          // 侧面 / 底部暗线
+          if (tileAt(tx - 1, ty) !== T_DUNGEON_WALL) { x.fillStyle = '#1a1d2b'; x.fillRect(px, py, 1, T); }
+          if (tileAt(tx + 1, ty) !== T_DUNGEON_WALL) { x.fillStyle = '#1a1d2b'; x.fillRect(px + T - 1, py, 1, T); }
+          if (tileAt(tx, ty + 1) !== T_DUNGEON_WALL) { x.fillStyle = '#151824'; x.fillRect(px, py + T - 2, T, 2); }
+        }
+      }
+    }
+
     // 5) 路口格：土路（游戏里不画箭头，只在编辑器里显示方向）
     for (const pt of world.portals) {
       for (const c of pt.cells) {
@@ -566,6 +840,77 @@
       ctx.fillStyle = i % 2 ? '#5fb07a' : '#6fc48a';
       ctx.fillRect(px + 3 + ((rnd(i) * 10) | 0), py - 5 + ((rnd(i + 20) * 9) | 0), 2, 1);
     }
+  };
+
+  // 密林古树：比普通树更大更深的树冠 + 垂下的藤蔓 + 树洞（不烘焙，按 y 排序动态绘制）；px, py：所在格左上角（屏幕坐标）
+  world.drawAncientTree = function (ctx, px, py, seed) {
+    const cx = px + 8, cy = py - 4;
+    const rnd = (i) => { const v = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453; return v - Math.floor(v); };
+    // 地面阴影
+    ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.fillRect(px + 1, py + 13, 15, 3); ctx.fillRect(px + 3, py + 11, 11, 6);
+    // 粗壮树干 + 盘根
+    ctx.fillStyle = '#1c120d'; ctx.fillRect(px + 4, py + 5, 8, 11);
+    ctx.fillStyle = '#3a281c'; ctx.fillRect(px + 5, py + 5, 6, 11);
+    ctx.fillStyle = '#553a26'; ctx.fillRect(px + 5, py + 5, 2, 10);
+    ctx.fillStyle = '#2a1a12'; ctx.fillRect(px + 9, py + 6, 1, 9); ctx.fillRect(px + 6, py + 9, 1, 3);
+    ctx.fillStyle = '#2a1a12'; ctx.fillRect(px + 2, py + 13, 4, 3); ctx.fillRect(px + 10, py + 13, 4, 3);
+    ctx.fillStyle = '#3a281c'; ctx.fillRect(px + 3, py + 13, 2, 2); ctx.fillRect(px + 11, py + 13, 2, 2);
+    ctx.fillStyle = '#1c120d'; ctx.fillRect(px + 1, py + 15, 2, 1); ctx.fillRect(px + 13, py + 15, 2, 1);
+    // 树洞
+    ctx.fillStyle = '#0b0d12'; ctx.fillRect(px + 7, py + 10, 3, 4); ctx.fillRect(px + 8, py + 9, 1, 1);
+    // 浓密树冠：深色外轮廓 → 墨绿 → 青绿 → 高光
+    const R = [[0, 0, 10], [-5, 3, 6], [5, 3, 6], [-5, -5, 6], [5, -5, 6], [0, -8, 6], [0, 4, 7]];
+    for (const b of R) blob(ctx, cx + b[0], cy + b[1], b[2] + 1, '#0a1c18');
+    for (const b of R) blob(ctx, cx + b[0], cy + b[1], b[2], '#15382d');
+    for (const b of R) blob(ctx, cx + b[0] - 1, cy + b[1] - 1, b[2] - 3, '#20503f');
+    for (const b of R) blob(ctx, cx + b[0] - 2, cy + b[1] - 2, b[2] - 6, '#2c6a52');
+    // 叶簇亮点 + 林间荧光
+    for (let i = 0; i < 9; i++) {
+      ctx.fillStyle = i % 2 ? '#3f8a68' : '#57a77c';
+      ctx.fillRect(px + 1 + ((rnd(i) * 14) | 0), py - 12 + ((rnd(i + 20) * 15) | 0), 2, 1);
+    }
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = i === 1 ? '#8fd8ff' : '#a7f070';
+      ctx.fillRect(px + 3 + ((rnd(i + 50) * 10) | 0), py - 9 + ((rnd(i + 60) * 10) | 0), 1, 1);
+    }
+    // 垂下的藤蔓
+    for (const v of [[2, 2, 8], [13, 1, 7], [5, 3, 5]]) {
+      const vx = px + v[0], vy = py + v[1];
+      for (let k = 0; k < v[2]; k++) {
+        ctx.fillStyle = k % 3 === 0 ? '#2f6a4a' : '#3f7f58';
+        ctx.fillRect(vx + (k % 4 === 2 ? 1 : 0), vy + k, 1, 1);
+        if (k % 3 === 1) { ctx.fillStyle = '#5fae7c'; ctx.fillRect(vx - 1, vy + k, 1, 1); }
+      }
+    }
+  };
+
+  // 雪峰：px, py 为所在格左上角的屏幕坐标（16×34，底边与格子底边对齐，向上高出 18px；深色岩体 + 白色雪顶 + 两侧描边）
+  world.drawSnowPeak = function (ctx, px, py, seed) {
+    // 地面阴影
+    ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(px + 1, py + 13, 14, 3); ctx.fillRect(px + 3, py + 12, 10, 5);
+    const apexY = -18, baseY = 15;
+    for (let y = apexY; y <= baseY; y++) {
+      const k = (y - apexY) / (baseY - apexY);              // 0 峰顶 → 1 山脚
+      const hw = Math.round(Math.pow(k, 0.92) * 8);
+      const xl = 8 - hw, xr = 8 + hw;
+      const snowLine = apexY + 10 + Math.round((Math.sin(seed * 3.1 + y * 1.7) * 0.5 + 0.5) * 3);
+      for (let x = Math.max(0, xl); x <= Math.min(15, xr); x++) {
+        const drip = y <= snowLine + 3 && ((x * 7 + seed * 3) & 3) === 0;
+        const snow = y <= snowLine || drip;
+        let col = snow ? (x <= 7 ? '#f4f8fd' : '#c9d8ea') : (x <= 7 ? '#5f6987' : '#3b4259');
+        if (!snow && ((x + y * 2 + seed) & 7) === 0) col = '#77839e';      // 岩面亮纹
+        if (snow && x > 8 && ((x + y) & 3) === 0) col = '#aebfd6';         // 雪面阴影纹
+        ctx.fillStyle = col;
+        ctx.fillRect(px + x, py + y, 1, 1);
+      }
+      ctx.fillStyle = '#232838';
+      if (xl - 1 >= 0 && xl - 1 <= 15) ctx.fillRect(px + xl - 1, py + y, 1, 1);
+      if (xr + 1 >= 0 && xr + 1 <= 15) ctx.fillRect(px + xr + 1, py + y, 1, 1);
+    }
+    // 山脚积雪 + 峰顶亮雪
+    ctx.fillStyle = '#e4ecf5'; ctx.fillRect(px + 2, py + 14, 12, 2);
+    ctx.fillStyle = '#c3d2e2'; ctx.fillRect(px + 3, py + 15, 9, 1);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(px + 7, py + apexY, 2, 2);
   };
 
   // 巨岩：px, py 为所在格左上角的屏幕坐标（精灵 16x24，底边与格子底边对齐，向上高出 8px）
@@ -856,6 +1201,495 @@
     rect(18, 47, 13, 1, '#566c86');
   };
 
+  // 修道院：px, py 为 13×9 占地区域左上角的屏幕坐标（208×144，程序化绘制：左侧钟楼尖顶 + 金色十字架 + 铜钟、右侧小塔、红色瓦顶主殿、玫瑰窗、彩色玻璃长窗、拱形木门）
+  world.drawAbbey = function (ctx, px, py, t) {
+    const R = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(px + x, py + y, w, h); };
+    // 砌石墙：底色 + 左/上受光 + 右/下阴影 + 错缝石缝 + 零星亮斑
+    const stone = (x, y, w, h, base, hi, lo) => {
+      R(x, y, w, h, base);
+      R(x, y, 2, h, hi);
+      R(x + w - 2, y, 2, h, lo);
+      R(x, y, w, 1, hi);
+      R(x, y + h - 2, w, 2, lo);
+      ctx.fillStyle = lo;
+      for (let yy = y + 6; yy < y + h - 2; yy += 6) {
+        ctx.fillRect(px + x + 1, py + yy, w - 2, 1);
+        for (let xx = x + 4 + (((yy / 6) | 0) % 2) * 5; xx < x + w - 4; xx += 10) ctx.fillRect(px + xx, py + yy, 1, Math.min(5, y + h - 2 - yy));
+      }
+      for (let yy = y + 2; yy < y + h - 4; yy += 6) {
+        for (let xx = x + 3; xx < x + w - 6; xx += 7) if (((xx * 7 + yy * 13) & 7) === 0) R(xx, yy, 3, 1, hi);
+      }
+    };
+    // 坡屋顶：屋脊 (cx, yTop) → 檐口 (yBot, 半宽 hwBot)，逐行画瓦片
+    const roof = (cx, yTop, yBot, hwBot, base, hi, lo, ridge) => {
+      const n = Math.max(1, yBot - yTop);
+      for (let y = yTop; y <= yBot; y++) {
+        const k = (y - yTop) / n;
+        const hw = Math.round(hwBot * k);
+        const xl = cx - hw, xr = cx + hw;
+        R(xl, y, xr - xl + 1, 1, base);
+        R(xl, y, 1, 1, '#2a1a16');
+        R(xr, y, 1, 1, '#2a1a16');
+        if (hw > 1) {
+          R(xl + 1, y, Math.max(1, Math.round(hw * 0.9)), 1, hi);
+          R(cx + Math.round(hw * 0.35), y, Math.max(1, Math.round(hw * 0.65)), 1, lo);
+        }
+        if ((y - yTop) % 4 === 3 && hw > 2) { R(xl + 1, y, hw * 2 - 1, 1, lo); }
+        else if ((y - yTop) % 4 === 1 && hw > 3) {
+          for (let xx = xl + 3 + ((((y - yTop) / 4) | 0) % 2) * 4; xx < xr - 2; xx += 8) R(xx, y, 1, 2, lo);
+        }
+      }
+      R(cx - 1, yTop - 1, 3, 2, ridge);
+      R(cx - hwBot - 1, yBot + 1, hwBot * 2 + 3, 2, '#2a1a16');
+    };
+    // 拱形（上半圆、下半直）：用于钟楼开口 / 彩窗 / 大门
+    const arch = (x, y, w, h, col) => {
+      const r = w >> 1;
+      ctx.fillStyle = col;
+      for (let yy = 0; yy < h; yy++) {
+        let hw2 = r;
+        if (yy < r) { const k = (yy + 0.5) / r; hw2 = Math.round(r * Math.sqrt(1 - (1 - k) * (1 - k))); }
+        hw2 = Math.max(0, Math.min(r, hw2));
+        ctx.fillRect(px + x + r - hw2, py + y + yy, hw2 * 2 + (w & 1), 1);
+      }
+    };
+    // 拱形彩窗：石框 + 彩色玻璃 + 窗棂
+    const lancet = (x, y, w, h) => {
+      arch(x - 2, y - 2, w + 4, h + 2, '#5a554a');
+      arch(x - 1, y - 1, w + 2, h + 1, '#bdb6a4');
+      arch(x, y, w, h, '#3a352e');
+      const r = w >> 1;
+      const cols = ['#3b5dc9', '#b13e53', '#ffcd75', '#257179', '#8fd8ff', '#6a4fc9'];
+      for (let yy = 0; yy < h; yy++) {
+        let hw2 = r;
+        if (yy < r) { const k = (yy + 0.5) / r; hw2 = Math.round(r * Math.sqrt(1 - (1 - k) * (1 - k))); }
+        hw2 = Math.max(0, Math.min(r, hw2));
+        const x0 = r - hw2, ww = hw2 * 2 + (w & 1);
+        for (let xx = 0; xx < ww; xx++) {
+          const gx = x0 + xx;
+          if (gx === r) continue;   // 中梃留空（透出深色框）
+          let col = cols[(((gx / 3) | 0) + (((yy / 4) | 0) * 2)) % 6];
+          if (((gx + yy) % 5) === 0) col = '#fff0b0';
+          R(x + gx, y + yy, 1, 1, col);
+        }
+      }
+      const bars = Math.max(1, Math.round(h / 14));
+      for (let b = 1; b <= bars; b++) {
+        const by = Math.round((h * b) / (bars + 1));
+        R(x + 1, y + by, w - 2, 1, '#3a352e');
+      }
+    };
+
+    // 地面阴影（在建筑两侧露出）
+    R(0, 139, 208, 5, 'rgba(0,0,0,0.30)');
+    R(2, 142, 204, 2, 'rgba(0,0,0,0.22)');
+
+    // 1) 主殿：红瓦坡顶 + 石墙 + 檐下阴影 + 扶壁柱
+    roof(104, 30, 66, 47, '#a64a3a', '#cf6c52', '#6c2a22', '#ef9a6a');
+    stone(57, 68, 95, 76, '#8f8a7c', '#bdb6a4', '#5a554a');
+    R(57, 68, 95, 3, 'rgba(30,20,16,0.35)');
+    for (const bx of [59, 143]) { stone(bx, 76, 5, 66, '#9a9484', '#cfc8b4', '#5a554a'); R(bx - 1, 74, 7, 2, '#bdb6a4'); }
+
+    // 2) 右侧小塔：灰蓝石板尖顶 + 亮着暖光的圆窗 + 长条彩窗
+    roof(176, 22, 62, 27, '#4e5a70', '#6f7f9a', '#333c50', '#8b9bb4');
+    stone(150, 64, 52, 80, '#948e7e', '#c2baa8', '#5a554a');
+    R(148, 63, 56, 3, '#bdb6a4'); R(148, 66, 56, 1, '#5a554a');
+    for (let dy = -8; dy <= 8; dy++) for (let dx = -8; dx <= 8; dx++) {
+      const d = Math.hypot(dx, dy);
+      if (d > 8) continue;
+      const col = d > 6.5 ? (dx + dy < 0 ? '#c2baa8' : '#5a554a') : (d > 5 ? '#3a352e' : (d < 2 ? '#fff0b0' : ((dx + dy * 2) & 2 ? '#ffcd75' : '#ef9a4a')));
+      R(176 + dx, 88 + dy, 1, 1, col);
+    }
+    lancet(170, 106, 12, 28);
+
+    // 3) 左侧钟楼：石板尖顶 + 金色十字架 + 钟室铜钟 + 腰线 + 小窗 + 修士小门
+    roof(36, 10, 44, 27, '#465268', '#687892', '#2c3548', '#8b9bb4');
+    R(35, 1, 2, 11, '#e8c060'); R(35, 1, 1, 10, '#fff0b0');
+    R(32, 4, 8, 2, '#e8c060'); R(32, 4, 8, 1, '#fff0b0');
+    stone(10, 46, 52, 98, '#98927f', '#c6bfab', '#5a554a');
+    R(7, 45, 58, 3, '#c2baa8'); R(7, 45, 58, 1, '#e6dfcf'); R(7, 48, 58, 1, '#5a554a');
+    arch(27, 56, 18, 28, '#5a554a');
+    arch(28, 57, 16, 27, '#3a352e');
+    arch(29, 58, 14, 26, '#141220');
+    R(29, 66, 14, 2, '#5a3a22');
+    R(34, 63, 4, 1, '#c9963c'); R(33, 64, 6, 8, '#c9963c');
+    R(34, 64, 2, 7, '#ffcd75'); R(32, 71, 8, 1, '#8a5c1c'); R(35, 72, 2, 2, '#8a5c1c'); R(35, 74, 2, 1, '#3a2418');
+    R(10, 90, 52, 2, '#5a554a'); R(10, 89, 52, 1, '#c6bfab');
+    lancet(31, 98, 10, 24);
+    arch(14, 122, 14, 22, '#5a554a'); arch(15, 123, 12, 21, '#bdb6a4'); arch(17, 126, 8, 18, '#3a2418'); arch(18, 127, 6, 17, '#6b4630');
+    R(20, 132, 1, 6, '#8a5a3c'); R(22, 136, 1, 2, '#ffcd75');
+
+    // 4) 玫瑰窗（主殿正面中央）：石框圆环 + 8 瓣彩色玻璃 + 金色窗心
+    {
+      const cxr = 104, cyr = 87, rr = 13;
+      const PALS = ['#3b5dc9', '#b13e53', '#ffcd75', '#257179', '#6a4fc9', '#ef7d57', '#38b764', '#8fd8ff'];
+      for (let dy = -rr - 2; dy <= rr + 2; dy++) for (let dx = -rr - 2; dx <= rr + 2; dx++) {
+        const d = Math.hypot(dx, dy);
+        if (d > rr + 2) continue;
+        let col;
+        if (d > rr) col = dx + dy < 0 ? '#c2baa8' : '#5a554a';
+        else if (dx * dx + dy * dy < 6) col = d < 1.6 ? '#fff0b0' : '#ffcd75';
+        else if (d > rr - 2) col = '#3a352e';
+        else {
+          const ang = Math.atan2(dy, dx) + Math.PI;
+          const seg = Math.floor(ang / (Math.PI / 4) + 0.5) % 8;
+          const ring = d > rr * 0.62 ? 0 : 1;
+          col = PALS[(seg + ring * 3) % PALS.length];
+          const frac = (ang / (Math.PI / 4) + 0.5) % 1;
+          if (frac < 0.1 || frac > 0.9) col = '#3a352e';   // 花瓣分隔线
+        }
+        R(cxr + dx, cyr + dy, 1, 1, col);
+      }
+    }
+
+    // 5) 两扇长条彩窗 + 中央拱门（木门、门楣金饰、石阶）
+    lancet(68, 108, 12, 28);
+    lancet(128, 108, 12, 28);
+    arch(88, 103, 32, 41, '#5a554a');
+    arch(89, 104, 30, 40, '#bdb6a4');
+    arch(91, 106, 26, 38, '#3a352e');
+    arch(93, 108, 22, 36, '#1a1420');
+    // 门楣半圆金饰
+    for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+      const d = Math.hypot(dx, dy);
+      if (d <= 4) R(104 + dx, 116 + dy, 1, 1, d < 1.5 ? '#fff0b0' : d < 2.8 ? '#ffcd75' : '#8a5c1c');
+    }
+    // 双开木门
+    R(95, 121, 9, 23, '#8a5a3c'); R(105, 121, 9, 23, '#7a4a2c');
+    R(95, 121, 1, 23, '#b5835a'); R(113, 121, 1, 23, '#4a2a18');
+    for (const px2 of [98, 101, 107, 110]) R(px2, 121, 1, 23, '#5c3c28');
+    R(104, 121, 1, 23, '#3a2418');
+    R(96, 126, 8, 2, '#566c86'); R(105, 126, 8, 2, '#566c86');
+    R(96, 136, 8, 2, '#566c86'); R(105, 136, 8, 2, '#566c86');
+    R(102, 131, 2, 2, '#ffcd75'); R(105, 131, 2, 2, '#ffcd75');
+    // 门前石阶
+    R(86, 141, 36, 3, '#c2baa8'); R(86, 141, 36, 1, '#e6dfcf'); R(86, 143, 36, 1, '#6e6658');
+    R(90, 139, 28, 2, '#9a9484'); R(90, 139, 28, 1, '#bdb6a4');
+
+    // 6) 门前两盏壁灯（火光随时间跳动）
+    for (const lx of [84, 121]) {
+      R(lx, 114, 4, 5, '#3a2418'); R(lx - 1, 113, 6, 1, '#5c3c28');
+      const f = ((t * 6 + lx) | 0) % 2;
+      R(lx, 110 - f, 4, 4, '#ef7d57');
+      R(lx + 1, 109 - f, 2, 3, '#ffcd75');
+      R(lx + 1, 108 - f, 1, 1, '#fff3c0');
+    }
+
+    // 7) 钟楼墙上的藤蔓 + 两侧墙根花圃
+    for (let i = 0; i < 14; i++) {
+      const vx = 14 + ((i * 13) % 42), vy = 104 + ((i * 17) % 36);
+      if (vx < 32 && vy > 118) continue;   // 让开修士小门
+      if (i % 3 === 0) R(vx, vy, 2, 1, '#2f6b4a'); else R(vx, vy, 1, 2, '#3f8a5f');
+    }
+    R(1, 136, 8, 7, '#1e4a36'); R(2, 135, 6, 2, '#2c6a52'); R(3, 139, 1, 1, '#ffcd75'); R(6, 138, 1, 1, '#ef7d57');
+    R(200, 137, 8, 6, '#1e4a36'); R(201, 136, 6, 2, '#2c6a52'); R(203, 139, 1, 1, '#ffcd75'); R(205, 140, 1, 1, '#ffcd75');
+  };
+
+  // 钢铁堡垒：px, py 为 15×9 占地区域左上角的屏幕坐标（240×144，程序化绘制：铆钉钢板墙、垛口、双炮塔、中央主堡与烟囱、齿轮徽记、汽笛旗、铁栅闸门、炉火窗）
+  world.drawFortress = function (ctx, px, py, t) {
+    const R = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(px + x, py + y, w, h); };
+    // 钢板：底色 + 顶/左受光 + 右/下暗边 + 竖向接缝 + 铆钉
+    const plate = (x, y, w, h, base, hi, lo) => {
+      R(x, y, w, h, base);
+      R(x, y, w, 1, hi); R(x, y, 2, h, hi);
+      R(x, y + h - 2, w, 2, lo); R(x + w - 2, y, 2, h, lo);
+      for (let xx = x + 14; xx < x + w - 2; xx += 16) { R(xx, y + 1, 1, h - 2, lo); R(xx + 1, y + 1, 1, h - 2, 'rgba(255,255,255,0.06)'); }
+      for (let yy = y + 4; yy < y + h - 3; yy += 9) for (let xx = x + 3; xx < x + w - 4; xx += 9) { R(xx, yy, 2, 2, '#93a1b5'); R(xx, yy + 2, 2, 1, lo); }
+    };
+    // 垛口（城齿）：在 [x, x+w) 上沿 y 排布，宽 mw、间距 gap、高 mh
+    const crenel = (x, y, w, mw, gap, mh, base, hi, lo) => {
+      for (let xx = x; xx + mw <= x + w; xx += mw + gap) {
+        R(xx, y, mw, mh, base);
+        R(xx, y, mw, 1, hi); R(xx, y, 2, mh, hi);
+        R(xx + mw - 2, y, 2, mh, lo);
+      }
+    };
+    // 横向钢带 + 铆钉
+    const band = (x, y, w) => {
+      R(x, y, w, 4, '#232935'); R(x, y, w, 1, '#5a6678'); R(x, y + 3, w, 1, '#141821');
+      for (let xx = x + 4; xx < x + w - 2; xx += 8) R(xx, y + 1, 2, 2, '#9aa7b8');
+    };
+
+    // 地面阴影
+    R(4, 139, 232, 5, 'rgba(0,0,0,0.32)');
+    R(0, 142, 240, 2, 'rgba(0,0,0,0.2)');
+
+    // 1) 中央主堡（在最后面）：钢板墙 + 垛口 + 两座烟囱
+    plate(84, 22, 72, 82, '#2f3644', '#5a6578', '#1a1f29');
+    crenel(84, 12, 72, 12, 8, 10, '#343c4c', '#6b7688', '#1c212c');
+    R(84, 21, 72, 2, '#141821');
+    for (const sx of [90, 138]) {
+      R(sx, 2, 12, 22, '#4a5262'); R(sx, 2, 12, 2, '#8b9bb4'); R(sx, 2, 2, 22, '#6b7688'); R(sx + 10, 2, 2, 22, '#2a303c');
+      R(sx, 10, 12, 2, '#8a4a34'); R(sx, 2, 12, 1, '#141821');
+      // 烟囱冒出的蒸汽（随时间上升扩散）
+      for (let i = 0; i < 4; i++) {
+        const ph = (t * 0.5 + i / 4 + sx * 0.01) % 1;
+        const sz = 2 + Math.round(ph * 5);
+        ctx.fillStyle = 'rgba(150,160,175,' + (0.42 * (1 - ph)).toFixed(3) + ')';
+        ctx.fillRect(px + sx + 6 - (sz >> 1) + Math.round(Math.sin(ph * 6 + i) * 3), py + 1 - Math.round(ph * 12) - (sz >> 1), sz, sz);
+      }
+    }
+    // 主堡顶上的旗杆 + 飘动的橙红旗
+    R(119, 14, 2, 22, '#2a303c'); R(119, 14, 1, 22, '#6b7688');
+    for (let i = 0; i < 16; i++) {
+      const wv = Math.round(Math.sin(t * 4 + i * 0.55) * 1.6);
+      const fh = Math.max(4, 9 - Math.round(Math.abs(i - 6) * 0.3));
+      R(121 + i, 15 + Math.round(i * 0.18) + wv, 1, fh, i % 4 === 3 ? '#ffcd75' : (i < 8 ? '#ef7d57' : '#c2453f'));
+    }
+
+    // 2) 左右双炮塔
+    for (const tx0 of [14, 180]) {
+      plate(tx0, 46, 46, 98, '#39414f', '#6b7688', '#20252f');
+      crenel(tx0, 36, 46, 10, 6, 10, '#3d4554', '#77839a', '#222732');
+      R(tx0, 45, 46, 2, '#171c25');
+      band(tx0, 70, 46); band(tx0, 102, 46);
+      // 射击孔：上半亮着炉火光，下半是暗的观察缝
+      R(tx0 + 18, 54, 10, 16, '#10141c'); R(tx0 + 21, 54, 4, 16, '#10141c');
+      R(tx0 + 20, 57, 6, 11, '#6e2a1a');
+      R(tx0 + 21, 59 + (((t * 5) | 0) % 2), 4, 7, '#ff9a4d');
+      R(tx0 + 22, 61 + (((t * 5 + 1) | 0) % 2), 2, 4, '#ffcd75');
+      R(tx0 + 19, 114, 8, 22, '#10141c');
+      R(tx0 + 21, 118, 4, 14, '#2a303c');
+      // 锈迹
+      R(tx0 + 6, 74, 2, 12, 'rgba(150,80,50,0.40)'); R(tx0 + 34, 106, 2, 14, 'rgba(150,80,50,0.35)');
+    }
+
+    // 3) 城墙（带垛口，城门楼位置留空）
+    plate(58, 100, 124, 44, '#333b49', '#5c6779', '#1b202a');
+    for (let xx = 58; xx + 12 <= 182; xx += 18) {
+      if (xx + 12 > 94 && xx < 146) continue;   // 城门楼占位
+      R(xx, 90, 12, 10, '#39414f'); R(xx, 90, 12, 1, '#6b7688'); R(xx, 90, 2, 10, '#6b7688'); R(xx + 10, 90, 2, 10, '#20252f');
+    }
+    band(58, 112, 36); band(146, 112, 36);
+    band(58, 132, 124);
+    // 城墙上的锈蚀与小窗
+    R(70, 122, 8, 4, '#10141c'); R(72, 123, 4, 2, 'rgba(255,154,77,0.7)');
+    R(162, 122, 8, 4, '#10141c'); R(164, 123, 4, 2, 'rgba(255,154,77,0.7)');
+
+    // 4) 城门楼：钢板 + 垛口 + 齿轮徽记 + 炉火窗 + 铁栅闸门
+    plate(94, 78, 52, 66, '#3d4657', '#707c92', '#222834');
+    crenel(94, 68, 52, 9, 5, 10, '#414b5d', '#7a879e', '#242b38');
+    R(94, 77, 52, 2, '#171c25');
+    // 齿轮徽记（中央，缓慢转动）
+    for (let dy = -12; dy <= 12; dy++) for (let dx = -12; dx <= 12; dx++) {
+      const d = Math.hypot(dx, dy);
+      if (d > 12) continue;
+      const tooth = Math.floor((Math.atan2(dy, dx) + Math.PI + t * 0.6) / (Math.PI / 8) + 0.5) % 2 === 0;
+      let col = null;
+      if (d > 8 && d <= (tooth ? 12 : 9.5)) col = '#6b7688';
+      else if (d > 5.5 && d <= 8) col = '#454d5e';
+      else if (d <= 3) col = '#ff9a4d';
+      if (col) R(120 + dx, 89 + dy, 1, 1, col);
+    }
+    R(119, 88, 3, 2, '#ffcd75');
+    // 炉火窗（左右各一，火光跳动）
+    for (const fx of [98, 138]) {
+      R(fx - 1, 106, 6, 20, '#1a1f29');
+      R(fx, 108, 4, 16, '#6e2a1a');
+      const f = ((t * 7 + fx) | 0) % 2;
+      R(fx, 110 + f, 4, 12 - f, '#ff9a4d');
+      R(fx + 1, 112 - f, 2, 8, '#ffcd75');
+      R(fx + 1, 114 - f, 1, 3, '#fff3c0');
+    }
+    // 城门拱（铁栅闸门 + 尖刺）
+    for (let y = 104; y <= 141; y++) {
+      const k = Math.min(1, (y - 103) / 13);
+      const hw = Math.round(15 * Math.sqrt(k));
+      R(120 - hw - 2, y, hw * 2 + 5, 1, '#8b9bb4');
+      R(120 - hw, y, hw * 2 + 1, 1, y < 106 ? '#566072' : '#0f131b');
+    }
+    R(105, 105, 31, 2, '#566072'); R(105, 104, 31, 1, '#8b9bb4');
+    for (let bx = 108; bx <= 132; bx += 4) {
+      R(bx, 112, 2, 30, '#566c86'); R(bx, 112, 1, 30, '#8b9bb4'); R(bx + 1, 112, 1, 30, '#333c57');
+    }
+    for (const by of [118, 128, 136]) { R(106, by, 29, 2, '#566c86'); R(106, by, 29, 1, '#8b9bb4'); }
+    for (let bx = 108; bx <= 132; bx += 4) { R(bx + 1, 142, 1, 2, '#8b9bb4'); }   // 闸门底部尖刺
+    // 门洞里的炉火光晕（随时间呼吸）
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const gg = ctx.createRadialGradient(px + 120, py + 138, 0, px + 120, py + 138, 30);
+    gg.addColorStop(0, 'rgba(255,140,60,' + (0.26 + 0.08 * Math.sin(t * 5)).toFixed(3) + ')');
+    gg.addColorStop(1, 'rgba(255,120,40,0)');
+    ctx.fillStyle = gg;
+    ctx.fillRect(px + 88, py + 106, 64, 38);
+    ctx.restore();
+
+    // 5) 门前钢板坡道
+    R(104, 141, 32, 3, '#4a5262'); R(104, 141, 32, 1, '#8b9bb4'); R(104, 143, 32, 1, '#1a1f29');
+  };
+
+  // 黑暗城堡：px, py 为 17×9 占地区域左上角的屏幕坐标（272×144，程序化绘制：黑紫石墙 + 尖刺城齿、中央高塔与悬浮魔球、双塔、角楼、幽光尖拱窗、紫色能量旋涡城门、飘散的鬼火）
+  world.drawDarkCastle = function (ctx, px, py, t) {
+    const R = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(px + x, py + y, w, h); };
+    // 黑曜石砌墙：底色 + 左/上受光 + 右/下暗边 + 暗缝 + 零星亮斑
+    const stone = (x, y, w, h, base, hi, lo) => {
+      R(x, y, w, h, base);
+      R(x, y, 2, h, hi); R(x + w - 2, y, 2, h, lo);
+      R(x, y, w, 1, hi); R(x, y + h - 2, w, 2, lo);
+      ctx.fillStyle = lo;
+      for (let yy = y + 7; yy < y + h - 2; yy += 7) {
+        ctx.fillRect(px + x + 1, py + yy, w - 2, 1);
+        for (let xx = x + 5 + (((yy / 7) | 0) % 2) * 6; xx < x + w - 4; xx += 12) ctx.fillRect(px + xx, py + yy, 1, Math.min(6, y + h - 2 - yy));
+      }
+      for (let yy = y + 3; yy < y + h - 4; yy += 7) {
+        for (let xx = x + 3; xx < x + w - 6; xx += 9) if (((xx * 5 + yy * 11) & 7) === 0) R(xx, yy, 3, 1, hi);
+      }
+    };
+    // 尖顶（圆锥）：顶点 (cx, yTop) → 底边 (yBot, 半宽 hw)
+    const cone = (cx, yTop, yBot, hw, base, hi, lo) => {
+      const n = Math.max(1, yBot - yTop);
+      for (let y = yTop; y <= yBot; y++) {
+        const w2 = Math.round(hw * ((y - yTop) / n));
+        R(cx - w2, y, w2 * 2 + 1, 1, base);
+        if (w2 > 1) {
+          R(cx - w2, y, Math.max(1, Math.round(w2 * 0.8)), 1, hi);
+          R(cx + Math.round(w2 * 0.3), y, Math.max(1, Math.round(w2 * 0.8)), 1, lo);
+        }
+        if ((y - yTop) % 4 === 0 && w2 > 2) R(cx - w2, y, w2 * 2 + 1, 1, 'rgba(10,5,20,0.5)');
+      }
+      R(cx - hw - 1, yBot + 1, hw * 2 + 3, 2, '#120c1f');
+    };
+    // 向上尖刺（哥特式城齿）：底边在 y，半宽 hw，高 h
+    const spike = (cx, y, hw, h, col) => {
+      for (let r = 0; r < h; r++) {
+        const w2 = Math.max(1, Math.round(hw * 2 * (1 - r / h)));
+        R(cx - Math.round(w2 / 2), y - h + r, w2, 1, col);
+      }
+    };
+    // 尖拱窗（哥特长窗）：逐行按尖拱收窄
+    const arch = (x, y, w, h, col) => {
+      const r = w >> 1;
+      ctx.fillStyle = col;
+      for (let yy = 0; yy < h; yy++) {
+        let hw2 = r;
+        if (yy < r) { const k = (yy + 0.5) / r; hw2 = Math.round(r * Math.pow(k, 1.4)); }   // 尖拱
+        hw2 = Math.max(0, Math.min(r, hw2));
+        const ww = hw2 * 2 + (w & 1);
+        if (ww > 0) ctx.fillRect(px + x + r - hw2, py + y + yy, ww, 1);
+      }
+    };
+    // 幽光窗：colA 外焰、colB 内焰，随 time 闪烁
+    const ghostWin = (x, y, w, h, colA, colB, ph) => {
+      arch(x - 2, y - 2, w + 4, h + 2, '#463a6a');
+      arch(x - 1, y - 1, w + 2, h + 1, '#120c1f');
+      arch(x, y, w, h, '#0d0818');
+      const r = w >> 1, fl = 0.5 + 0.5 * Math.sin(t * 5 + ph);
+      for (let yy = 2; yy < h - 1; yy++) {
+        let hw2 = r;
+        if (yy < r) { const k = (yy + 0.5) / r; hw2 = Math.round(r * Math.pow(k, 1.4)); }
+        hw2 = Math.max(0, Math.min(r, hw2));
+        const x0 = r - hw2 + 1, ww = hw2 * 2 - 1;
+        for (let xx = 0; xx < ww; xx++) {
+          const gx = x0 + xx, gy = yy;
+          const edge = Math.min(xx, ww - 1 - xx);
+          let col = colA;
+          if (edge === 0) col = '#160f26';
+          else if (edge <= 1) col = colA;
+          else if (Math.abs(xx - (ww - 1) / 2) < 1.6 + fl) col = colB;
+          if (col !== '#160f26' && ((gx + gy * 3 + ((t * 6) | 0)) % 7) === 0) col = '#fff0ff';
+          R(x + gx, y + gy, 1, 1, col);
+        }
+      }
+    };
+
+    // 地面阴影
+    R(4, 139, 264, 5, 'rgba(0,0,0,0.36)');
+    R(0, 142, 272, 2, 'rgba(0,0,0,0.22)');
+
+    // 1) 两侧外墙（带一排骨刺城齿，只在没被塔楼 / 主塔 / 城门楼挡住的墙段上露出）
+    stone(40, 104, 70, 40, '#2a2140', '#463a6a', '#160f26');
+    stone(162, 104, 70, 40, '#2a2140', '#463a6a', '#160f26');
+    for (const xx of [52, 60, 104]) spike(xx, 104, 4, 9, '#33294f');
+    for (const xx of [168, 210, 218]) spike(xx, 104, 4, 9, '#33294f');
+    // 外墙上的幽光窗（只放在露出来的墙段上）
+    ghostWin(53, 116, 10, 20, '#6a2a9a', '#8fd8ff', 0.4);
+    ghostWin(211, 116, 10, 20, '#6a2a9a', '#e08cff', 2.7);
+
+    // 2) 左右角楼：黑石塔身 + 紫色尖顶 + 小窗
+    for (const tx0 of [12, 224]) {
+      stone(tx0, 82, 36, 62, '#2e2446', '#4e4076', '#170f29');
+      R(tx0 - 2, 80, 40, 3, '#4e4076'); R(tx0 - 2, 83, 40, 1, '#170f29');
+      cone(tx0 + 18, 54, 78, 21, '#341c4a', '#5c3478', '#1b0e2a');
+      ghostWin(tx0 + 13, 96, 10, 22, '#5a2a8a', '#8fd8ff', tx0 * 0.1);
+      R(tx0, 122, 36, 2, '#170f29'); R(tx0, 121, 36, 1, '#4e4076');
+    }
+
+    // 3) 左右中塔：塔身 + 高尖顶 + 魔光窗
+    for (const tx0 of [66, 174]) {
+      stone(tx0, 62, 32, 82, '#2c2244', '#4c3e72', '#160f26');
+      R(tx0 - 2, 60, 36, 3, '#4c3e72'); R(tx0 - 2, 63, 36, 1, '#160f26');
+      cone(tx0 + 15, 26, 58, 19, '#3a1f52', '#6a3a8a', '#1c0f2b');
+      ghostWin(tx0 + 11, 72, 10, 24, '#5a2a8a', '#e08cff', tx0 * 0.13);
+      ghostWin(tx0 + 12, 112, 8, 20, '#5a2a8a', '#8fd8ff', tx0 * 0.21);
+      R(tx0, 102, 32, 2, '#160f26'); R(tx0, 101, 32, 1, '#4c3e72');
+    }
+
+    // 4) 中央主塔：塔身 + 高耸尖顶 + 顶部悬浮魔球
+    stone(108, 46, 56, 98, '#30264a', '#52447c', '#170f29');
+    R(106, 44, 60, 3, '#52447c'); R(106, 47, 60, 1, '#120c1f');
+    cone(136, 14, 42, 32, '#3f2258', '#744094', '#1e0f2e');
+    // 尖顶两侧的小尖刺（飞扶壁）
+    spike(112, 46, 4, 18, '#3a2c55'); spike(160, 46, 4, 18, '#3a2c55');
+    spike(121, 46, 3, 12, '#33294f'); spike(151, 46, 3, 12, '#33294f');
+    // 悬浮魔球：黑紫底座 + 发光球体 + 呼吸光晕
+    R(131, 13, 10, 3, '#1c1026'); R(133, 11, 2, 2, '#3a2c55'); R(138, 11, 2, 2, '#3a2c55');
+    for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
+      const d = Math.hypot(dx, dy);
+      if (d > 6) continue;
+      const col = d < 2 ? '#fff0ff' : d < 3.2 ? '#ffb8ff' : d < 4.8 ? '#d05df0' : '#8a2ab0';
+      R(136 + dx, 6 + dy, 1, 1, col);
+    }
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const og = ctx.createRadialGradient(px + 136, py + 6, 0, px + 136, py + 6, 30);
+    og.addColorStop(0, 'rgba(208,93,240,' + (0.34 + 0.12 * Math.sin(t * 3)).toFixed(3) + ')');
+    og.addColorStop(1, 'rgba(160,60,220,0)');
+    ctx.fillStyle = og;
+    ctx.fillRect(px + 106, py - 24, 60, 60);
+    ctx.restore();
+    // 主塔三扇高窗
+    ghostWin(114, 60, 8, 30, '#5a2a8a', '#8fd8ff', 0.2);
+    ghostWin(132, 58, 8, 34, '#6a2a9a', '#e08cff', 1.1);
+    ghostWin(150, 60, 8, 30, '#5a2a8a', '#8fd8ff', 2.3);
+
+    // 5) 城门楼：黑石墙 + 小尖刺 + 能量旋涡城门 + 铁闸
+    stone(110, 88, 52, 56, '#2e2446', '#52447c', '#150e24');
+    for (let xx = 114; xx <= 158; xx += 9) spike(xx, 88, 4, 9, '#3a2c55');
+    R(110, 87, 52, 2, '#150e24');
+    // 城门（尖拱）：石框 + 深渊门洞
+    arch(116, 104, 40, 40, '#52447c');
+    arch(117, 105, 38, 39, '#1c1030');
+    arch(120, 108, 32, 36, '#0d0818');
+    // 门洞里的紫色能量（涡流微光，随时间上涌）
+    for (let k = 0; k < 5; k++) {
+      const ph = (t * 0.7 + k * 0.2) % 1;
+      const ex = 124 + k * 5 + Math.round(Math.sin(ph * 6.28 + k) * 2);
+      const ey = 140 - Math.round(ph * 28);
+      ctx.fillStyle = k % 2 ? 'rgba(208,93,240,' + (0.85 * (1 - ph)).toFixed(2) + ')' : 'rgba(143,216,255,' + (0.8 * (1 - ph)).toFixed(2) + ')';
+      ctx.fillRect(px + ex, py + ey - (k % 2 ? 0 : 2), 2, k % 2 ? 4 : 3);
+    }
+    // 铁闸竖条 + 尖刺
+    for (let bx = 124; bx <= 146; bx += 5) { R(bx, 120, 2, 24, '#3a2c55'); R(bx, 120, 1, 24, '#6a3a8a'); }
+    for (const by of [124, 134, 141]) { R(122, by, 28, 2, '#3a2c55'); R(122, by, 28, 1, '#6a3a8a'); }
+    for (let bx = 124; bx <= 146; bx += 5) R(bx, 144 - 2, 2, 2, '#6a3a8a');
+    // 门前黑石阶 + 发光符文
+    R(114, 141, 44, 3, '#2a2140'); R(114, 141, 44, 1, '#463a6a'); R(114, 143, 44, 1, '#120c1f');
+    for (let i = 0; i < 5; i++) {
+      const a = 0.45 + 0.45 * Math.sin(t * 4 + i * 1.3);
+      ctx.fillStyle = 'rgba(143,216,255,' + a.toFixed(2) + ')';
+      ctx.fillRect(px + 119 + i * 7, py + 142, 3, 1);
+    }
+
+    // 6) 飘散的紫/青鬼火
+    for (let i = 0; i < 12; i++) {
+      const ph = (t * (0.28 + (i % 4) * 0.06) + i * 0.137) % 1;
+      const ex = 20 + ((i * 37) % 232) + Math.round(Math.sin(ph * 6 + i) * 3);
+      const ey = 138 - Math.round(ph * 120);
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(143,216,255,' + (0.8 * (1 - ph)).toFixed(2) + ')' : 'rgba(208,93,240,' + (0.8 * (1 - ph)).toFixed(2) + ')';
+      ctx.fillRect(px + ex, py + ey, 1, i % 4 === 0 ? 2 : 1);
+    }
+  };
+
   // 实体脚下是否压着岩石格（冲刺在岩石上结束时会触发滑落）
   world.overlapsRock = function (e) {
     const x0 = Math.floor((e.x - e.w / 2) / T), x1 = Math.floor((e.x + e.w / 2 - 0.01) / T);
@@ -881,10 +1715,19 @@
     for (const cs of world.castles) {
       if (x1 >= cs.tx0 && x0 <= cs.tx1 && y1 >= cs.ty0 && y0 <= cs.ty1) return true;   // 城堡：19×9 整块阻挡
     }
+    for (const ab of world.abbeys) {
+      if (x1 >= ab.tx0 && x0 <= ab.tx1 && y1 >= ab.ty0 && y0 <= ab.ty1) return true;   // 修道院：13×9 整块阻挡
+    }
+    for (const fo of world.fortresses) {
+      if (x1 >= fo.tx0 && x0 <= fo.tx1 && y1 >= fo.ty0 && y0 <= fo.ty1) return true;   // 钢铁堡垒：15×9 整块阻挡
+    }
+    for (const dc of world.darkCastles) {
+      if (x1 >= dc.tx0 && x0 <= dc.tx1 && y1 >= dc.ty0 && y0 <= dc.ty1) return true;   // 黑暗城堡：17×9 整块阻挡
+    }
     for (let ty = y0; ty <= y1; ty++) {
       for (let tx = x0; tx <= x1; tx++) {
         const t = tileAt(tx, ty);
-        if (t === T_TREE || t === T_BOULDER) return true;   // 树 / 巨岩：任何高度都挡（跳/空中冲刺也过不去）
+        if (t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK) return true;   // 树 / 巨岩 / 古树 / 洞壁 / 地牢墙 / 雪峰：任何高度都挡（跳/空中冲刺也过不去）
         if (world.chestTiles && world.chestTiles.has(ty * MW + tx)) return true;   // 宝箱：实心（主角贴着它就能打开，不会站上去把宝箱挡在身后）
         if (t === T_ROCK && !(e.dashT > 0)) return true;    // 普通岩石：只有冲刺能越过（跳跃也过不去）
         if (t === T_HIGH && z < CLIFF_H - 2) return true;
@@ -950,17 +1793,20 @@
     }
     return n / 9;
   };
-  // 弹丸可越过水面；岩石、巨岩、树和小屋永远挡，高台在弹丸高度低于崖顶时挡（崖壁挡住）
+  // 弹丸可越过水面；岩石、巨岩、树、古树、洞壁、地牢墙、雪峰和小屋/城堡/新建筑永远挡，高台在弹丸高度低于崖顶时挡（崖壁挡住）
   world.blocksShot = function (x, y, z) {
     const tx = Math.floor(x / T), ty = Math.floor(y / T);
     for (const hs of world.houses) if (tx >= hs.tx0 && tx <= hs.tx1 && ty >= hs.ty0 && ty <= hs.ty1) return true;
     for (const cs of world.castles) if (tx >= cs.tx0 && tx <= cs.tx1 && ty >= cs.ty0 && ty <= cs.ty1) return true;
+    for (const ab of world.abbeys) if (tx >= ab.tx0 && tx <= ab.tx1 && ty >= ab.ty0 && ty <= ab.ty1) return true;
+    for (const fo of world.fortresses) if (tx >= fo.tx0 && tx <= fo.tx1 && ty >= fo.ty0 && ty <= fo.ty1) return true;
+    for (const dc of world.darkCastles) if (tx >= dc.tx0 && tx <= dc.tx1 && ty >= dc.ty0 && ty <= dc.ty1) return true;
     const t = tileAt(tx, ty);
-    if (t === T_ROCK || t === T_TREE || t === T_BOULDER) return true;
+    if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK) return true;
     return t === T_HIGH && (z || 0) < CLIFF_H;
   };
 
-  // ---------- 主角的「边角滑过」：与岩石 / 树 / 巨岩 / 小屋 / 城堡只有很小的接触（侧面重叠 ≤ SLIP_PX 像素）时，
+  // ---------- 主角的「边角滑过」：与岩石 / 树 / 巨岩 / 小屋 / 城堡（以及新地形：古树 / 洞壁 / 地牢墙 / 雪峰 / 修道院 / 堡垒 / 黑暗城堡）只有很小的接触（侧面重叠 ≤ SLIP_PX 像素）时，
   // 自动沿垂直方向侧移一点让过去，而不是被边角卡住（高台 / 崖壁 / 河水不走这套，保持原有碰撞） ----------
   const SLIP_PX = 4;
   function solidRects(tx0, ty0, tx1, ty1) {
@@ -968,7 +1814,7 @@
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
         const t = tileAt(tx, ty);
-        if (t === T_ROCK || t === T_TREE || t === T_BOULDER) rects.push([tx * T, ty * T, tx * T + T, ty * T + T]);
+        if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK) rects.push([tx * T, ty * T, tx * T + T, ty * T + T]);
       }
     }
     for (const hs of world.houses) {
@@ -976,6 +1822,15 @@
     }
     for (const cs of world.castles) {
       if (tx1 >= cs.tx0 && tx0 <= cs.tx1 && ty1 >= cs.ty0 && ty0 <= cs.ty1) rects.push([cs.tx0 * T, cs.ty0 * T, (cs.tx1 + 1) * T, (cs.ty1 + 1) * T]);
+    }
+    for (const ab of world.abbeys) {
+      if (tx1 >= ab.tx0 && tx0 <= ab.tx1 && ty1 >= ab.ty0 && ty0 <= ab.ty1) rects.push([ab.tx0 * T, ab.ty0 * T, (ab.tx1 + 1) * T, (ab.ty1 + 1) * T]);
+    }
+    for (const fo of world.fortresses) {
+      if (tx1 >= fo.tx0 && tx0 <= fo.tx1 && ty1 >= fo.ty0 && ty0 <= fo.ty1) rects.push([fo.tx0 * T, fo.ty0 * T, (fo.tx1 + 1) * T, (fo.ty1 + 1) * T]);
+    }
+    for (const dc of world.darkCastles) {
+      if (tx1 >= dc.tx0 && tx0 <= dc.tx1 && ty1 >= dc.ty0 && ty0 <= dc.ty1) rects.push([dc.tx0 * T, dc.ty0 * T, (dc.tx1 + 1) * T, (dc.ty1 + 1) * T]);
     }
     return rects;
   }

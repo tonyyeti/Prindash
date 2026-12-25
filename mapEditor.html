@@ -44,7 +44,13 @@
     <select id="tpl">
       <option value="plains">平原</option>
       <option value="forest">森林</option>
-      <option value="cave">洞穴</option>
+      <option value="deepforest">密林</option>
+      <option value="cave">山洞</option>
+      <option value="abbey">修道院</option>
+      <option value="fortress">钢铁堡垒</option>
+      <option value="darkcastle">黑暗城堡</option>
+      <option value="alpine">高山</option>
+      <option value="dungeon">地牢</option>
     </select>
     <button class="act sm" id="newmap">新建</button>
   </div>
@@ -72,7 +78,7 @@
   <button class="act alt" id="cp">复制地图文本</button>
   <div id="savestat" class="tip" style="margin-top:4px;min-height:16px;color:#8fd8ff"></div>
   <textarea id="out" readonly></textarea>
-  <div class="tip">「地图大小」可改宽高（保留左上角内容，新增处为草地，外圈自动补边界；缩小会裁掉右/下部分并提示）。左键绘制，右键擦回草地；外圈边界不可改，也不显示地形（游戏里是黑色）：用巨岩（R）和树（t）挡路。<b>H</b> 是小屋：点击的那一格是屋子底边中间的门口格，房子实际占左中右 3 格、再往上 2 格共 3×3 格，整块不可通过。<b>E</b> 是路口：编辑器里显示方向箭头（游戏里只显示土路），可在「路口连接」里指定通往哪张地图的哪个路口；画布四周虚化的就是路口通往的相邻地图，鼠标移上去可看相邻地图的坐标。<b>c</b> 是宝箱：主角接触即打开，按「宝箱内容」里的顺序（从左到右、从上到下）给出对应的装备（js/items.js 的 id，如 h_pearl）或道具（js/props.js 的 id，如 monster_essence）。新建的地图只在编辑器内存里：首次点<b>保存地图</b>会让你选一次项目文件夹（含 main.html、mapEditor.html、js 的那层），之后保存会直接覆盖（或新建）js/mapN.js，并自动在 mapEditor.html、main.html 里补上 &lt;script src="js/mapN.js"&gt;&lt;/script&gt;（已有则跳过）；刷新两页即可看到新地图。不支持的浏览器会退回下载。</div>
+  <div class="tip">「地图大小」可改宽高（保留左上角内容，新增处为草地，外圈自动补边界；缩小会裁掉右/下部分并提示）。左键绘制，右键擦回草地；外圈边界不可改，也不显示地形（游戏里是黑色）：用巨岩（R）和树（t）挡路。<b>H</b> 是小屋：点击的那一格是屋子底边中间的门口格，房子实际占左中右 3 格、再往上 2 格共 3×3 格，整块不可通过。<b>E</b> 是路口：编辑器里显示方向箭头（游戏里只显示土路），可在「路口连接」里指定通往哪张地图的哪个路口；画布四周虚化的就是路口通往的相邻地图，鼠标移上去可看相邻地图的坐标。<b>c</b> 是宝箱：主角接触即打开，按「宝箱内容」里的顺序（从左到右、从上到下）给出对应的装备（js/items.js 的 id，如 h_pearl）或道具（js/props.js 的 id，如 monster_essence）。新建的地图只在编辑器内存里：首次点<b>保存地图</b>会让你选一次项目文件夹（含 main.html、mapEditor.html、js 的那层），之后保存会直接覆盖（或新建）js/mapN.js，并自动在 mapEditor.html、main.html 里补上 &lt;script src="js/mapN.js"&gt;&lt;/script&gt;（已有则跳过）；刷新两页即可看到新地图。<b>新地形</b>：f 密林古树（不可通过）、m 苔藓地、k 洞穴岩壁 / o 洞穴地面、U 地牢石墙 / Y 地牢石砖、V 雪峰（不可通过）、z 雪地；<b>新建筑</b>（底边中格标记，不可通过）：A 修道院（13×9）、K 钢铁堡垒（15×9）、X 黑暗城堡（17×9）。放在新地面（m/o/Y/z）上的地标（S/B/营地/建筑等）脚下会自动跟随周围地面。不支持的浏览器会退回下载。</div>
 </div>
 <canvas id="cv"></canvas>
 <script src="js/map1.1.js"></script>
@@ -89,7 +95,11 @@
   const MAPS = window.MAPS || [];
   const cv = document.getElementById('cv');
   const ctx = cv.getContext('2d');
-  const COL = { '.': '#2f5d4a', '#': '#6b7f9e', '~': '#27407e', '^': '#446b3f', 'b': '#d9c18c', 't': '#1d3b32', 'R': '#566c86', 'E': '#7d6a4c', 'D': '#8a5a3c', 'w': '#d9c18c' };
+  const COL = {
+    '.': '#2f5d4a', '#': '#6b7f9e', '~': '#27407e', '^': '#446b3f', 'b': '#d9c18c', 't': '#1d3b32', 'R': '#566c86', 'E': '#7d6a4c', 'D': '#8a5a3c', 'w': '#d9c18c',
+    // 新地形底色：m 苔藓地 / o 洞穴地面 / Y 地牢石砖 / z 雪地（墙和山体等阻挡物不在这里，按底土推断）
+    'm': '#22382b', 'o': '#2a2f3e', 'Y': '#4a4f66', 'z': '#e4ecf5'
+  };
   const MONSTERS = window.MONSTERS || [];
   let cur = 0, W = 0, H = 0, grid = [], links = [];
   let padL = 0, padT = 0, CW = 0, CH = 0, ghosts = [];
@@ -100,6 +110,8 @@
   const CAMP_COUNT = 5;
   const TOOL_GROUPS = [
     ['地形', [['.', '草地'], ['#', '岩石'], ['R', '巨岩'], ['~', '水（河/海）'], ['b', '沙滩'], ['t', '树'], ['^', '高台'], ['W', '破船'], ['H', '小屋'], ['D', '木码头'], ['C', '城堡（底边中格，占 19×9）']]],
+    ['新地形（密林/山洞/地牢/高山）', [['f', '密林古树'], ['m', '苔藓地（密林）'], ['k', '洞穴岩壁'], ['o', '洞穴地面'], ['U', '地牢石墙'], ['Y', '地牢石砖'], ['V', '雪峰'], ['z', '雪地']]],
+    ['新建筑（底边中格标记）', [['A', '修道院（占 13×9）'], ['K', '钢铁堡垒（占 15×9）'], ['X', '黑暗城堡（占 17×9）']]],
     ['路口', [['E', '路口']]],
     ['NPC', [['M', '商人'], ['F', '铁匠']]],
     ['特殊交互物品', [['a', '铁砧'], ['i', '铁块'], ['T', '试炼石碑'], ['B', '篝火'], ['S', '出生点'], ['w', '断枪（破损的铁枪）'], ['c', '宝箱（内容在下方「宝箱内容」里填）']]],
@@ -268,15 +280,16 @@
     if (y >= h - 2) return 'bottom';
     return null;
   }
-  // 底土地形：岩石 / 巨岩 / 树 脚下是哪种地形（'.' / '~' / 'b' / '^'），按周围 8 格传递推断，和游戏里一致
+  // 底土地形：岩石 / 巨岩 / 树 / 古树 / 洞穴岩壁 / 地牢石墙 / 雪峰 脚下是哪种地形，按周围 8 格传递推断，和游戏里一致
   function computeGround(g, w, h) {
     const base = Array.from({ length: h }, () => Array(w).fill(null));
-    const blocker = (ch) => ch === '#' || ch === 'R' || ch === 't';
-    const PRIO = { b: 4, '^': 3, '.': 2, '~': 1 };
+    const blocker = (ch) => '#RtfkUV'.indexOf(ch) >= 0;
+    const PRIO = { b: 7, z: 6, m: 6, o: 6, Y: 6, '^': 4, '.': 2, '~': 1 };
+    const FLOORS = '.~b^mozY';   // 自己就是地面（非阻挡）的字符
     for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
       const ch = g[y][x];
       if (blocker(ch)) continue;
-      base[y][x] = '.~b^'.includes(ch) ? ch : '.';
+      base[y][x] = FLOORS.indexOf(ch) >= 0 ? ch : '.';
     }
     for (let pass = 0; pass < 20; pass++) {
       let changed = false;
@@ -325,6 +338,26 @@
       ctx.fillRect(px + 1, py + 1, S - 2, S - 2);
       ctx.fillStyle = '#446b3f';
       ctx.fillRect(px + 1, py + 1, S - 2, 2);
+    } else if (baseCh === 'm') {
+      // 苔藓地
+      ctx.fillStyle = '#1a2c22'; ctx.fillRect(px + 2, py + 3, 3, 1); ctx.fillRect(px + 7, py + 8, 3, 1); ctx.fillRect(px + 4, py + 10, 2, 1);
+      ctx.fillStyle = '#3a6238'; ctx.fillRect(px + 8, py + 2, 2, 1); ctx.fillRect(px + 2, py + 7, 1, 2);
+    } else if (baseCh === 'o') {
+      // 洞穴地面
+      ctx.fillStyle = '#343b4e'; ctx.fillRect(px + 2, py + 3, 2, 1); ctx.fillRect(px + 7, py + 7, 3, 1);
+      ctx.fillStyle = '#1d212c'; ctx.fillRect(px + 5, py + 8, 1, 3); ctx.fillRect(px + 6, py + 10, 1, 1); ctx.fillRect(px + 3, py + 9, 2, 1);
+    } else if (baseCh === 'Y') {
+      // 地牢石砖：两排错缝砖
+      ctx.fillStyle = '#22263a';
+      ctx.fillRect(px, py + 1, S, 1); ctx.fillRect(px, py + 7, S, 1);
+      ctx.fillRect(px, py + 1, 1, 6); ctx.fillRect(px + 5, py + 1, 1, 6);
+      ctx.fillRect(px + 3, py + 7, 1, 5); ctx.fillRect(px + 9, py + 7, 1, 5);
+      ctx.fillStyle = '#646b8c'; ctx.fillRect(px + 1, py + 2, 4, 1); ctx.fillRect(px + 4, py + 8, 5, 1);
+    } else if (baseCh === 'z') {
+      // 雪地
+      ctx.fillStyle = '#c9d6e6'; ctx.fillRect(px + 2, py + 4, 3, 1); ctx.fillRect(px + 7, py + 9, 3, 1);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(px + 8, py + 2, 2, 1); ctx.fillRect(px + 3, py + 8, 2, 1);
+      ctx.fillStyle = '#8fd8ff'; ctx.fillRect(px + 5, py + 6, 1, 1);
     }
     if (ch === '#') {
       ctx.fillStyle = '#8b9bb4';
@@ -392,6 +425,60 @@
       ctx.fillRect(px + S / 2 - 1, py + 6, 2, 3);
       ctx.fillStyle = '#ffcd75';
       ctx.fillRect(px + S / 2 - 1, py + 8, 2, 1);
+    } else if (ch === 'f') {
+      // 密林古树：更大更深的树冠 + 藤蔓亮点
+      ctx.fillStyle = '#0a1c18';
+      ctx.beginPath(); ctx.arc(px + S / 2, py + S / 2 - 1, S / 2, 0, 6.3); ctx.fill();
+      ctx.fillStyle = '#15382d';
+      ctx.beginPath(); ctx.arc(px + S / 2, py + S / 2 - 1, S / 2 - 1.5, 0, 6.3); ctx.fill();
+      ctx.fillStyle = '#20503f';
+      ctx.beginPath(); ctx.arc(px + S / 2 - 1.5, py + S / 2 - 2.5, S / 5, 0, 6.3); ctx.fill();
+      ctx.fillStyle = '#57a77c'; ctx.fillRect(px + 3, py + 3, 2, 1); ctx.fillRect(px + 7, py + 6, 2, 1);
+      ctx.fillStyle = '#8fd8ff'; ctx.fillRect(px + 7, py + 2, 1, 1);
+    } else if (ch === 'k') {
+      // 洞穴岩壁：深色岩块 + 受光顶面 + 裂缝
+      ctx.fillStyle = '#3b4254'; ctx.fillRect(px, py, S, S);
+      ctx.fillStyle = '#454d62'; ctx.fillRect(px + 2, py + 4, 4, 3); ctx.fillRect(px + 7, py + 6, 3, 3);
+      ctx.fillStyle = '#697690'; ctx.fillRect(px, py, S, 2);
+      ctx.fillStyle = '#1c202b'; ctx.fillRect(px, py, 1, S); ctx.fillRect(px + S - 1, py, 1, S); ctx.fillRect(px, py + S - 1, S, 1);
+      ctx.fillRect(px + 5, py + 4, 1, 3); ctx.fillRect(px + 6, py + 7, 1, 2);
+    } else if (ch === 'U') {
+      // 地牢石墙：深色砖墙 + 压顶石
+      ctx.fillStyle = '#343950'; ctx.fillRect(px, py, S, S);
+      ctx.fillStyle = '#232739'; ctx.fillRect(px, py + 3, S, 1); ctx.fillRect(px, py + 7, S, 1);
+      ctx.fillRect(px + 5, py, 1, 4); ctx.fillRect(px + 2, py + 4, 1, 4); ctx.fillRect(px + 8, py + 4, 1, 4);
+      ctx.fillStyle = '#59618a'; ctx.fillRect(px, py, S, 2);
+      ctx.fillStyle = '#1a1d2b'; ctx.fillRect(px, py + S - 1, S, 1); ctx.fillRect(px + S - 1, py, 1, S);
+    } else if (ch === 'V') {
+      // 雪峰：深色三角山体 + 白色雪顶
+      ctx.fillStyle = '#232838';
+      ctx.beginPath(); ctx.moveTo(px + S / 2, py); ctx.lineTo(px + S, py + S); ctx.lineTo(px, py + S); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#5f6987';
+      ctx.beginPath(); ctx.moveTo(px + S / 2, py + 2); ctx.lineTo(px + S - 3, py + S - 1); ctx.lineTo(px + 3, py + S - 1); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#f4f8fd';
+      ctx.beginPath(); ctx.moveTo(px + S / 2, py + 2); ctx.lineTo(px + S / 2 + 3, py + 6); ctx.lineTo(px + S / 2 - 3, py + 6); ctx.closePath(); ctx.fill();
+    } else if (ch === 'A') {
+      // 修道院：红瓦顶 + 石墙 + 十字架
+      ctx.fillStyle = '#a64a3a'; ctx.beginPath(); ctx.moveTo(px + 2, py + 6); ctx.lineTo(px + 5, py + 2); ctx.lineTo(px + 8, py + 6); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#8f8a7c'; ctx.fillRect(px + 2, py + 6, 8, 6);
+      ctx.fillStyle = '#5a554a'; ctx.fillRect(px + S / 2 - 1, py + 8, 3, 4);
+      ctx.fillStyle = '#ffcd75'; ctx.fillRect(px + 8, py, 1, 4); ctx.fillRect(px + 7, py + 1, 3, 1);
+      ctx.fillStyle = '#3b5dc9'; ctx.fillRect(px + 3, py + 7, 2, 2);
+    } else if (ch === 'K') {
+      // 钢铁堡垒：钢板墙 + 垛口 + 橙色旗
+      ctx.fillStyle = '#39414f'; ctx.fillRect(px + 1, py + 4, 10, 8);
+      ctx.fillStyle = '#6b7688'; ctx.fillRect(px + 1, py + 4, 10, 1); ctx.fillRect(px + 1, py + 1, 2, 3); ctx.fillRect(px + 5, py + 1, 2, 3); ctx.fillRect(px + 9, py + 1, 2, 3);
+      ctx.fillStyle = '#10141c'; ctx.fillRect(px + 5, py + 7, 3, 5);
+      ctx.fillStyle = '#ff9a4d'; ctx.fillRect(px + 2, py + 6, 2, 2); ctx.fillRect(px + 8, py + 6, 2, 2);
+      ctx.fillStyle = '#ef7d57'; ctx.fillRect(px + 3, py, 4, 2);
+    } else if (ch === 'X') {
+      // 黑暗城堡：黑紫尖顶 + 幽光窗 + 魔球
+      ctx.fillStyle = '#2e2446'; ctx.fillRect(px + 1, py + 6, 10, 6);
+      ctx.fillStyle = '#3a1f52'; ctx.beginPath(); ctx.moveTo(px + S / 2, py + 1); ctx.lineTo(px + 9, py + 6); ctx.lineTo(px + 3, py + 6); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#3a2c55'; ctx.fillRect(px + 1, py + 2, 2, 4); ctx.fillRect(px + 9, py + 2, 2, 4);
+      ctx.fillStyle = '#d05df0'; ctx.fillRect(px + S / 2 - 1, py, 2, 2);
+      ctx.fillStyle = '#8fd8ff'; ctx.fillRect(px + 4, py + 8, 1, 2); ctx.fillRect(px + 7, py + 8, 1, 2);
+      ctx.fillStyle = '#d05df0'; ctx.fillRect(px + S / 2 - 1, py + 9, 2, 2);
     } else if (ch === 'S' || ch === 'B' || ch === 'M' || ch === 'F' || ch === 'a' || ch === 'i' || ch === 'T' || ch === 'W' || ch === 'C' || (ch >= '1' && ch <= '9') || ch === '0') {
       ctx.fillStyle = '#181425';
       ctx.fillRect(px + 1, py + 1, S - 2, S - 2);
@@ -564,7 +651,7 @@
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const ch = grid[y][x];
       if (x < nw && y < nh) continue;
-      if ('ESBMTWEHDCw123456789'.includes(ch)) lost.push(ch + '(' + x + ',' + y + ')');
+      if ('ESBMTWEHDCwAKX123456789'.includes(ch)) lost.push(ch + '(' + x + ',' + y + ')');
     }
     if (lost.length && !confirm('缩小后以下标记会被裁掉：\n' + lost.join('  ') + '\n继续？')) return;
     const ng = [];
@@ -675,6 +762,110 @@
     }
     return null;
   }
+  // ---------- 新模板通用：连通性检查与落脚点挑选（保证 S / B / 营地互相可达） ----------
+  const TPL_WALL = '#RkUVtf~^';                          // 模板连通性检查里视为不可走的字符（建筑 A/K/X 另按占地矩形算；c 宝箱也是实心）
+  const TPL_BLD = { A: [6, 8], K: [7, 8], X: [8, 8] };   // 新建筑：半宽、向上格数（标记格在底边中格，与 world.js 一致）
+  function tplBlocked(g, w, h) {
+    const bm = Array.from({ length: h }, () => Array(w).fill(false));
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const ch = g[y][x];
+      if (ch === 'c' || TPL_WALL.indexOf(ch) >= 0) bm[y][x] = true;
+      const b = TPL_BLD[ch];
+      if (b) for (let yy = Math.max(0, y - b[1]); yy <= y; yy++) for (let xx = Math.max(0, x - b[0]); xx <= x + b[0]; xx++) if (xx >= 0 && xx < w) bm[yy][xx] = true;
+    }
+    return bm;
+  }
+  // 从 (sx, sy) 出发的四邻 flood fill，返回可达格子表
+  function tplReach(g, w, h, sx, sy) {
+    const bm = tplBlocked(g, w, h);
+    const seen = Array.from({ length: h }, () => Array(w).fill(false));
+    if (sx < 1 || sy < 1 || sx >= w - 1 || sy >= h - 1 || bm[sy][sx]) return seen;
+    const q = [[sx, sy]];
+    seen[sy][sx] = true;
+    for (let qi = 0; qi < q.length; qi++) {
+      const c = q[qi];
+      for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = c[0] + d[0], ny = c[1] + d[1];
+        if (nx < 1 || ny < 1 || nx >= w - 1 || ny >= h - 1 || seen[ny][nx] || bm[ny][nx]) continue;
+        seen[ny][nx] = true;
+        q.push([nx, ny]);
+      }
+    }
+    return seen;
+  }
+  // 在从 S 可达的格子里挑一块四周都是地面字符（floorCh）的空地放标记：优先离已有点远、周围 3×3 同色；找不到就逐步放宽，最后全图兜底
+  function tplPlace(g, w, h, rnd, reach, pts, ch, minDist, floorCh) {
+    for (let pass = 0; pass < 3; pass++) {
+      const md = pass === 0 ? minDist : pass === 1 ? Math.max(3, minDist - 3) : 0;
+      const clr = pass < 2;
+      for (let tries = 0; tries < 800; tries++) {
+        const x = 2 + ((rnd() * (w - 4)) | 0), y = 2 + ((rnd() * (h - 4)) | 0);
+        if (!reach[y][x] || floorCh.indexOf(g[y][x]) < 0) continue;
+        if (clr) {
+          let ok = true;
+          for (let dy = -1; dy <= 1 && ok; dy++) for (let dx = -1; dx <= 1; dx++) if (g[y + dy][x + dx] !== g[y][x]) { ok = false; break; }
+          if (!ok) continue;
+        }
+        if (pts.some((p) => Math.hypot(p[0] - x, p[1] - y) < md)) continue;
+        g[y][x] = ch;
+        pts.push([x, y]);
+        return [x, y];
+      }
+    }
+    // 兜底：遍历全图，取离已有点最远的可达地面格（S 周围一定清出过地面，所以必能放下）
+    let best = null, bd = -1;
+    for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+      if (!reach[y][x] || floorCh.indexOf(g[y][x]) < 0) continue;
+      const d = pts.reduce((m, p) => Math.min(m, Math.hypot(p[0] - x, p[1] - y)), 99);
+      if (d > bd) { bd = d; best = [x, y]; }
+    }
+    if (best) { g[best[1]][best[0]] = ch; pts.push(best); }
+    return best;
+  }
+  // 洞厅 / 地牢房间生成：4×2 排布（每间 9-11 × 8-9 格），用两格宽的通道按蛇形顺序连起来；返回 { rooms, order }
+  function tplRoomGrid(g, w, h, rnd, wall, floor) {
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) g[y][x] = wall;
+    const colsX = [3, 16, 29, 42], rowsY = [3, 19];
+    const rooms = [];
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) {
+      const rw = 9 + ((rnd() * 3) | 0), rh = 8 + ((rnd() * 2) | 0);
+      const x0 = colsX[c] + ((rnd() * 2) | 0), y0 = rowsY[r] + ((rnd() * 2) | 0);
+      const x1 = Math.min(w - 3, x0 + rw - 1), y1 = Math.min(h - 3, y0 + rh - 1);
+      rooms.push({ x0: x0, y0: y0, x1: x1, y1: y1 });
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) g[y][x] = floor;
+    }
+    const order = [0, 1, 2, 3, 7, 6, 5, 4];   // 上排从左到右，再下排从右到左
+    const put = (x, y) => { if (x > 1 && y > 1 && x < w - 2 && y < h - 2) g[y][x] = floor; };
+    for (let i = 0; i < order.length - 1; i++) {
+      const a = rooms[order[i]], b = rooms[order[i + 1]];
+      const ax = (a.x0 + a.x1) >> 1, ay = (a.y0 + a.y1) >> 1, bx = (b.x0 + b.x1) >> 1, by = (b.y0 + b.y1) >> 1;
+      for (let x = Math.min(ax, bx); x <= Math.max(ax, bx); x++) { put(x, ay); put(x, ay + 1); }
+      for (let y = Math.min(ay, by); y <= Math.max(ay, by); y++) { put(bx, y); put(bx + 1, y); }
+    }
+    return { rooms: rooms, order: order };
+  }
+  // 把 S 放 order[0] 房间中央、B 和 1-5 号营地依次放 order[1..6] 房间中央（中央被占或不可达就退回 tplPlace 找可达空地）
+  function tplRoomAnchors(g, w, h, rnd, ro, floor) {
+    const rooms = ro.rooms, order = ro.order;
+    const r0 = rooms[order[0]];
+    const sx = (r0.x0 + r0.x1) >> 1, sy = (r0.y0 + r0.y1) >> 1;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) g[sy + dy][sx + dx] = floor;
+    g[sy][sx] = 'S';
+    const reach = tplReach(g, w, h, sx, sy);
+    const pts = [[sx, sy]];
+    const marks = ['B', '1', '2', '3', '4', '5'];
+    for (let k = 0; k < marks.length; k++) {
+      const rm = rooms[order[k + 1]];
+      const cx = (rm.x0 + rm.x1) >> 1, cy = (rm.y0 + rm.y1) >> 1;
+      let placed = false;
+      if (reach[cy][cx] && g[cy][cx] === floor) {
+        let ok = true;
+        for (let dy = -1; dy <= 1 && ok; dy++) for (let dx = -1; dx <= 1; dx++) if (g[cy + dy][cx + dx] !== floor) { ok = false; break; }
+        if (ok) { g[cy][cx] = marks[k]; pts.push([cx, cy]); placed = true; }
+      }
+      if (!placed) tplPlace(g, w, h, rnd, reach, pts, marks[k], 8, floor);
+    }
+  }
   const TEMPLATES = {
     plains: {
       label: '平原',
@@ -700,7 +891,7 @@
         const pts = [];
         const sx = 5, sy = h - 5; g[sy][sx] = 'S'; pts.push([sx, sy]);
         let p = findSpot(g, w, h, rnd, pts, 8); if (p) { g[p[1]][p[0]] = 'B'; pts.push(p); }
-        for (let c = 0; c < 3; c++) { p = findSpot(g, w, h, rnd, pts, 7); if (p) { g[p[1]][p[0]] = String(c + 1); pts.push(p); } }
+        for (let c = 0; c < 5; c++) { p = findSpot(g, w, h, rnd, pts, 7); if (p) { g[p[1]][p[0]] = String(c + 1); pts.push(p); } }
         return g;
       }
     },
@@ -725,45 +916,360 @@
         const pts = [];
         const sx = 4, sy = 5; g[sy][sx] = 'S'; pts.push([sx, sy]);
         let p = findSpot(g, w, h, rnd, pts, 10); if (p) { g[p[1]][p[0]] = 'B'; pts.push(p); }
-        for (let c = 0; c < 3; c++) { p = findSpot(g, w, h, rnd, pts, 8); if (p) { g[p[1]][p[0]] = String(c + 1); pts.push(p); } }
+        for (let c = 0; c < 5; c++) { p = findSpot(g, w, h, rnd, pts, 8); if (p) { g[p[1]][p[0]] = String(c + 1); pts.push(p); } }
         return g;
       }
     },
     cave: {
-      label: '洞穴',
+      label: '山洞',
+      campTypes: [['bat', 'bat', 'bat'], ['spider', 'spider'], ['mushroom', 'bat', 'slime'], ['crystal', 'crystal', 'bat'], ['golem']],
       make(w, h, rnd) {
         const g = blankGrid(w, h);
-        for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) g[y][x] = 'R';
-        // 几个洞厅 + 两格宽的通道相连
-        const rooms = [];
-        for (let i = 0; i < 6; i++) {
-          const rw = 7 + ((rnd() * 4) | 0), rh = 5 + ((rnd() * 3) | 0);
-          const x0 = 2 + ((rnd() * (w - 4 - rw)) | 0), y0 = 2 + ((rnd() * (h - 4 - rh)) | 0);
-          rooms.push({ x0, y0, x1: x0 + rw - 1, y1: y0 + rh - 1 });
-          for (let y = y0; y <= y0 + rh - 1; y++) for (let x = x0; x <= x0 + rw - 1; x++) g[y][x] = '.';
-          g[y0][x0] = 'R'; g[y0][x0 + rw - 1] = 'R'; g[y0 + rh - 1][x0] = 'R'; g[y0 + rh - 1][x0 + rw - 1] = 'R';
-        }
-        const carve = (x, y) => { if (x > 0 && y > 0 && x < w - 1 && y < h - 1) g[y][x] = '.'; };
-        for (let i = 0; i < rooms.length - 1; i++) {
-          const a = rooms[i], b = rooms[i + 1];
-          const ax = (a.x0 + a.x1) >> 1, ay = (a.y0 + a.y1) >> 1, bx = (b.x0 + b.x1) >> 1, by = (b.y0 + b.y1) >> 1;
-          for (let x = Math.min(ax, bx); x <= Math.max(ax, bx); x++) { carve(x, ay); carve(x, ay + 1); }
-          for (let y = Math.min(ay, by); y <= Math.max(ay, by); y++) { carve(bx, y); carve(bx + 1, y); }
-        }
-        // 洞厅里零星岩石
+        // 整张图先填满洞穴岩壁（k），再用 4×2 的洞厅（洞穴地面 o）+ 两格宽通道挖出蛇形连通的洞窟
+        const ro = tplRoomGrid(g, w, h, rnd, 'k', 'o');
+        const rooms = ro.rooms, order = ro.order;
+        // 洞厅四角零星石笋（巨岩 R），地面散落少量碎石（#）
         for (const r of rooms) {
-          for (let k = 0; k < 3; k++) {
-            const x = r.x0 + 1 + ((rnd() * (r.x1 - r.x0 - 1)) | 0), y = r.y0 + 1 + ((rnd() * (r.y1 - r.y0 - 1)) | 0);
-            if (g[y][x] === '.') g[y][x] = '#';
+          for (const [cx2, cy2] of [[r.x0 + 1, r.y0 + 1], [r.x1 - 1, r.y0 + 1], [r.x0 + 1, r.y1 - 1], [r.x1 - 1, r.y1 - 1]]) {
+            if (g[cy2][cx2] === 'o' && rnd() < 0.4) g[cy2][cx2] = 'R';
           }
         }
-        const c0 = (rooms[0].x0 + rooms[0].x1) >> 1, r0 = (rooms[0].y0 + rooms[0].y1) >> 1; g[r0][c0] = 'S'; if (g[r0][c0 + 1] !== 'R') g[r0][c0 + 1] = '.';
-        const c1 = (rooms[1].x0 + rooms[1].x1) >> 1, r1 = (rooms[1].y0 + rooms[1].y1) >> 1; g[r1][c1] = 'B';
-        for (let c = 0; c < 3 && c + 2 < rooms.length; c++) {
-          const rr = rooms[c + 2];
-          g[(rr.y0 + rr.y1) >> 1][(rr.x0 + rr.x1) >> 1] = String(c + 1);
+        for (let i = 0; i < 8; i++) {
+          const x = 3 + ((rnd() * (w - 6)) | 0), y = 3 + ((rnd() * (h - 6)) | 0);
+          if (g[y][x] === 'o' && rnd() < 0.5) g[y][x] = '#';
         }
-        return g;
+        // 地下暗河：最后一个洞厅角落里的一小汪水（不挡通道）
+        const lr = rooms[order[7]];
+        for (const [dx, dy] of [[1, 1], [2, 1], [1, 2], [2, 2], [3, 2], [2, 3]]) {
+          const x = lr.x0 + dx, y = lr.y0 + dy;
+          if (x < lr.x1 && y < lr.y1 && g[y][x] === 'o') g[y][x] = '~';
+        }
+        tplRoomAnchors(g, w, h, rnd, ro, 'o');
+        return { grid: g, campTypes: [['bat', 'bat', 'bat'], ['spider', 'spider'], ['mushroom', 'bat', 'slime'], ['crystal', 'crystal', 'bat'], ['golem']] };
+      }
+    },
+    deepforest: {
+      label: '密林',
+      campTypes: [['wolf', 'wolf'], ['treant', 'wolf', 'wolf'], ['sporepod', 'mushroom', 'sporepod'], ['spider', 'wolf', 'spider'], ['treant', 'treant', 'wolf']],
+      make(w, h, rnd) {
+        const g = blankGrid(w, h);
+        const inner = (x, y) => x > 1 && y > 1 && x < w - 2 && y < h - 2;
+        // 1) 大片林下苔藓地（m）
+        for (let i = 0; i < 12; i++) {
+          const cx = 5 + ((rnd() * (w - 10)) | 0), cy = 4 + ((rnd() * (h - 8)) | 0);
+          const rx = 4 + rnd() * 4, ry = 3 + rnd() * 2.5;
+          for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+            if (!inner(x, y)) continue;
+            const ex = (x - cx) / rx, ey = (y - cy) / ry;
+            if (ex * ex + ey * ey <= 1) g[y][x] = 'm';
+          }
+        }
+        // 2) 两处林间水洼（~）
+        for (let i = 0; i < 2; i++) {
+          const cx = 8 + ((rnd() * (w - 16)) | 0), cy = 6 + ((rnd() * (h - 12)) | 0);
+          const rx = 2.5 + rnd() * 1.5, ry = 1.6 + rnd();
+          for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+            if (!inner(x, y)) continue;
+            const ex = (x - cx) / rx, ey = (y - cy) / ry;
+            if (ex * ex + ey * ey <= 1) g[y][x] = '~';
+          }
+        }
+        // 3) 成片树丛：普通树 t + 密林古树 f（团状，越靠中间越密）
+        for (let i = 0; i < 30; i++) {
+          const cx = 3 + ((rnd() * (w - 6)) | 0), cy = 3 + ((rnd() * (h - 6)) | 0);
+          const r = 1 + ((rnd() * 2) | 0);
+          for (let dy = -r - 1; dy <= r + 1; dy++) for (let dx = -r - 1; dx <= r + 1; dx++) {
+            const x = cx + dx, y = cy + dy;
+            if (!inner(x, y)) continue;
+            if (Math.hypot(dx, dy) <= r + 0.3 && rnd() < 0.82 && (g[y][x] === '.' || g[y][x] === 'm')) g[y][x] = rnd() < 0.38 ? 'f' : 't';
+          }
+        }
+        // 几处古树小树林
+        for (let i = 0; i < 5; i++) {
+          const cx = 4 + ((rnd() * (w - 8)) | 0), cy = 4 + ((rnd() * (h - 8)) | 0);
+          for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [-1, 0], [1, 1]]) {
+            const x = cx + dx, y = cy + dy;
+            if (inner(x, y) && (g[y][x] === '.' || g[y][x] === 'm') && rnd() < 0.75) g[y][x] = 'f';
+          }
+        }
+        // 岩石 / 巨岩
+        for (let i = 0; i < 10; i++) { const x = 2 + ((rnd() * (w - 4)) | 0), y = 2 + ((rnd() * (h - 4)) | 0); if (g[y][x] === '.' || g[y][x] === 'm') g[y][x] = '#'; }
+        for (let i = 0; i < 3; i++) { const x = 2 + ((rnd() * (w - 4)) | 0), y = 2 + ((rnd() * (h - 4)) | 0); if (g[y][x] === '.' || g[y][x] === 'm') g[y][x] = 'R'; }
+        // 4) 清出纵横交错的苔藓林道（两格宽，穿过水洼也接通），保证整张图连通
+        for (let y = 4; y < h - 2; y += 5) for (let x = 2; x < w - 2; x++) { g[y][x] = 'm'; if (y + 1 < h - 1) g[y + 1][x] = 'm'; }
+        for (let x = 6; x < w - 4; x += 9) for (let y = 2; y < h - 2; y++) { g[y][x] = 'm'; g[y][x + 1] = 'm'; }
+        // 5) S 放在左下角林道旁，B / 营地放在从 S 可达的林间空地
+        const sx = 4, sy = 29;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) g[sy + dy][sx + dx] = 'm';
+        g[sy][sx] = 'S';
+        const reach = tplReach(g, w, h, sx, sy);
+        const pts = [[sx, sy]];
+        tplPlace(g, w, h, rnd, reach, pts, 'B', 10, '.m');
+        for (let c = 1; c <= 5; c++) tplPlace(g, w, h, rnd, reach, pts, String(c), 8, '.m');
+        return { grid: g, campTypes: [['wolf', 'wolf'], ['treant', 'wolf', 'wolf'], ['sporepod', 'mushroom', 'sporepod'], ['spider', 'wolf', 'spider'], ['treant', 'treant', 'wolf']] };
+      }
+    },
+    abbey: {
+      label: '修道院',
+      campTypes: [['monk', 'monk'], ['monk', 'iconward'], ['chorister', 'chorister', 'monk'], ['gargoyle', 'gargoyle'], ['iconward', 'monk', 'monk']],
+      make(w, h, rnd) {
+        const g = blankGrid(w, h);
+        const rect = (x0, y0, x1, y1, ch) => { for (let y = Math.max(1, y0); y <= Math.min(h - 2, y1); y++) for (let x = Math.max(1, x0); x <= Math.min(w - 2, x1); x++) g[y][x] = ch; };
+        // 回廊石砖路（Y）：北 / 南回廊 + 西 / 东回廊 + 修道院门前的石砖大道
+        rect(6, 6, w - 7, 7, 'Y');
+        rect(6, 25, w - 7, 26, 'Y');
+        rect(6, 6, 7, 29, 'Y');
+        rect(w - 8, 6, w - 7, 29, 'Y');
+        rect(27, 23, 29, 30, 'Y');
+        // 修道院（A，13×9）：正门标记格 (28, 22)，占 x 22..34、y 14..22
+        g[22][28] = 'A';
+        // 东西两侧的药草园（苔藓地 m）+ 园中树 / 古树
+        for (const [cx, cy, rx, ry] of [[14, 18, 4.6, 5], [42, 18, 4.6, 5]]) {
+          for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+            if (x < 9 || x > w - 10 || y < 9 || y > 24) continue;
+            const ex = (x - cx) / rx, ey = (y - cy) / ry;
+            if (ex * ex + ey * ey <= 1) g[y][x] = 'm';
+          }
+        }
+        for (const [tx2, ty2, ch] of [[11, 15, 't'], [17, 21, 't'], [11, 22, 'f'], [45, 15, 't'], [39, 21, 't'], [45, 21, 'f']]) g[ty2][tx2] = ch;
+        // 南回廊正门两侧的石柱（U 地牢石墙）
+        for (const [px2, py2] of [[23, 25], [23, 26], [33, 25], [33, 26]]) g[py2][px2] = 'U';
+        // 西南角的小池塘（带一圈沙滩）
+        for (let y = 27; y <= 30; y++) for (let x = 10; x <= 20; x++) {
+          const ex = (x - 15.5) / 5, ey = (y - 29.6) / 2.2;
+          const ix = (x - 15.5) / 3.8, iy = (y - 29.6) / 1.3;
+          if (ix * ix + iy * iy <= 1) g[y][x] = '~';
+          else if (ex * ex + ey * ey <= 1) g[y][x] = 'b';
+        }
+        // 院外的树木 / 古树 / 岩石（北侧林带、南侧草地、东西两侧）
+        for (let i = 0; i < 10; i++) {
+          const cx = 5 + ((rnd() * (w - 10)) | 0), cy = 2 + ((rnd() * 3) | 0);
+          for (const [dx, dy] of [[0, 0], [1, 0], [0, 1]]) {
+            const x = cx + dx, y = cy + dy;
+            if (x > 1 && y > 1 && x < w - 2 && y < 5 && g[y][x] === '.') g[y][x] = rnd() < 0.3 ? 'f' : 't';
+          }
+        }
+        for (let i = 0; i < 8; i++) {
+          const x = 3 + ((rnd() * (w - 6)) | 0), y = 28 + ((rnd() * 3) | 0);
+          if (x > 1 && x < w - 2 && y < h - 2 && g[y][x] === '.' && (x < 9 || x > 22) && rnd() < 0.7) g[y][x] = rnd() < 0.3 ? '#' : 't';
+        }
+        for (let i = 0; i < 6; i++) {
+          const x = 2 + ((rnd() * (w - 4)) | 0), y = 9 + ((rnd() * (h - 18)) | 0);
+          if (g[y][x] === '.' && (x < 6 || x > w - 7)) g[y][x] = rnd() < 0.5 ? '#' : 't';
+        }
+        // S 在西回廊南端，篝火在修道院正门前，营地放在从 S 可达的空地（草地 / 苔藓地 / 石砖路）
+        const sx = 6, sy = 29;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = sx + dx, y = sy + dy; if (x > 0 && y > 0 && x < w - 1 && y < h - 1) g[y][x] = 'Y'; }
+        g[sy][sx] = 'S';
+        const reach = tplReach(g, w, h, sx, sy);
+        const pts = [[sx, sy]];
+        g[24][28] = 'B'; pts.push([28, 24]);
+        for (let c = 1; c <= 5; c++) tplPlace(g, w, h, rnd, reach, pts, String(c), 8, '.mY');
+        return { grid: g, campTypes: [['monk', 'monk'], ['monk', 'iconward'], ['chorister', 'chorister', 'monk'], ['gargoyle', 'gargoyle'], ['iconward', 'monk', 'monk']] };
+      }
+    },
+    fortress: {
+      label: '钢铁堡垒',
+      campTypes: [['clockwork', 'clockwork'], ['turret', 'clockwork'], ['steambomb', 'steambomb', 'clockwork'], ['bulwark', 'turret'], ['steambomb', 'turret', 'clockwork']],
+      make(w, h, rnd) {
+        const g = blankGrid(w, h);
+        const rect = (x0, y0, x1, y1, ch) => { for (let y = Math.max(1, y0); y <= Math.min(h - 2, y1); y++) for (let x = Math.max(1, x0); x <= Math.min(w - 2, x1); x++) g[y][x] = ch; };
+        // 钢铁校场（Y 地牢石砖铺成的一大片广场）+ 南向大道 + 外圈巡逻道
+        rect(14, 9, 41, 26, 'Y');
+        rect(27, 23, 29, 30, 'Y');
+        rect(6, 27, w - 7, 28, 'Y');
+        rect(6, 6, 7, 28, 'Y');
+        rect(w - 8, 6, w - 7, 28, 'Y');
+        rect(6, 6, w - 7, 7, 'Y');
+        // 钢铁堡垒（K，15×9）：铁门标记格 (28, 21)，占 x 21..35、y 13..21
+        g[21][28] = 'K';
+        // 校场四角的石垒岗哨 + 铁门两侧门柱（U）
+        for (const [x0, y0] of [[14, 9], [40, 9], [14, 25], [40, 25]]) rect(x0, y0, x0 + 1, y0 + 1, 'U');
+        rect(24, 22, 24, 23, 'U'); rect(32, 22, 32, 23, 'U');
+        // 巡逻道四角外的乱石堆（# + 巨岩 R）
+        for (const [cx, cy] of [[3, 3], [w - 4, 3], [3, h - 4], [w - 4, h - 4]]) {
+          rect(cx - 1, cy - 1, cx + 1, cy + 1, '#');
+          if (rnd() < 0.7) g[cy][cx] = 'R';
+        }
+        // 西北角的矿洞入口（洞穴岩壁 k 围出的小洞口 + 洞穴地面 o，朝南开口通往北侧巡逻道）
+        for (let x = 9; x <= 12; x++) for (let y = 2; y <= 4; y++) g[y][x] = 'k';
+        g[4][10] = 'o'; g[4][11] = 'o'; g[3][10] = 'o'; g[3][11] = 'o';
+        g[5][10] = 'o'; g[5][11] = 'o';
+        // 校场外的草地：零星岩石、巨岩和树
+        for (let i = 0; i < 16; i++) {
+          const x = 2 + ((rnd() * (w - 4)) | 0), y = 2 + ((rnd() * (h - 4)) | 0);
+          if (g[y][x] === '.') g[y][x] = rnd() < 0.25 ? 'R' : (rnd() < 0.5 ? '#' : 't');
+        }
+        // S 在南侧巡逻道西端，篝火在堡垒铁门前，营地放在可达的校场石砖 / 草地上
+        const sx = 6, sy = 28;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) g[sy + dy][sx + dx] = 'Y';
+        g[sy][sx] = 'S';
+        const reach = tplReach(g, w, h, sx, sy);
+        const pts = [[sx, sy]];
+        g[24][28] = 'B'; pts.push([28, 24]);
+        for (let c = 1; c <= 5; c++) tplPlace(g, w, h, rnd, reach, pts, String(c), 8, 'Y.');
+        return { grid: g, campTypes: [['clockwork', 'clockwork'], ['turret', 'clockwork'], ['steambomb', 'steambomb', 'clockwork'], ['bulwark', 'turret'], ['steambomb', 'turret', 'clockwork']] };
+      }
+    },
+    darkcastle: {
+      label: '黑暗城堡',
+      campTypes: [['darkknight', 'darkknight'], ['necromancer', 'skeleton', 'skeleton'], ['gargoyle', 'gargoyle'], ['bonegolem'], ['skeleton', 'skeleton', 'necromancer']],
+      make(w, h, rnd) {
+        const g = blankGrid(w, h);
+        const rect = (x0, y0, x1, y1, ch) => { for (let y = Math.max(1, y0); y <= Math.min(h - 2, y1); y++) for (let x = Math.max(1, x0); x <= Math.min(w - 2, x1); x++) g[y][x] = ch; };
+        const inner = (x, y) => x > 1 && y > 1 && x < w - 2 && y < h - 2;
+        // 城堡四周荒芜的苔藓地（m）斑块
+        for (let i = 0; i < 14; i++) {
+          const cx = 5 + ((rnd() * (w - 10)) | 0), cy = 4 + ((rnd() * (h - 8)) | 0);
+          const rx = 4 + rnd() * 4, ry = 3 + rnd() * 2.5;
+          for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+            if (!inner(x, y)) continue;
+            const ex = (x - cx) / rx, ey = (y - cy) / ry;
+            if (ex * ex + ey * ey <= 1) g[y][x] = 'm';
+          }
+        }
+        // 诅咒石地庭院（o 洞穴地面当深色石地）+ 裂开的大道 + 外圈小径
+        rect(15, 10, 40, 27, 'o');
+        rect(27, 23, 29, 30, 'o');
+        rect(6, 28, w - 7, 29, 'o');
+        rect(6, 6, 7, 29, 'o');
+        rect(w - 8, 6, w - 7, 29, 'o');
+        rect(6, 6, w - 7, 7, 'o');
+        // 黑暗城堡（X，17×9）：城门标记格 (28, 22)，占 x 20..36、y 14..22
+        g[22][28] = 'X';
+        // 四周嶙峋的黑色尖岩（k 洞穴岩壁）
+        for (let i = 0; i < 9; i++) {
+          const cx = 4 + ((rnd() * (w - 8)) | 0), cy = 4 + ((rnd() * (h - 8)) | 0);
+          const r = 1 + ((rnd() * 2) | 0);
+          for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+            const x = cx + dx, y = cy + dy;
+            if (inner(x, y) && Math.hypot(dx, dy) <= r + 0.2 && (g[y][x] === '.' || g[y][x] === 'm') && rnd() < 0.8) g[y][x] = 'k';
+          }
+        }
+        // 枯树丛（普通树 t + 古树 f）、巨岩 / 岩石
+        for (let i = 0; i < 14; i++) {
+          const cx = 4 + ((rnd() * (w - 8)) | 0), cy = 4 + ((rnd() * (h - 8)) | 0);
+          for (const [dx, dy] of [[0, 0], [1, 0], [0, 1]]) {
+            const x = cx + dx, y = cy + dy;
+            if (inner(x, y) && (g[y][x] === '.' || g[y][x] === 'm') && rnd() < 0.7) g[y][x] = rnd() < 0.75 ? 't' : 'f';
+          }
+        }
+        for (let i = 0; i < 10; i++) { const x = 2 + ((rnd() * (w - 4)) | 0), y = 2 + ((rnd() * (h - 4)) | 0); if (g[y][x] === '.' || g[y][x] === 'm') g[y][x] = rnd() < 0.4 ? 'R' : '#'; }
+        // 庭院两侧的黑色水洼
+        for (const [cx, cy] of [[10, 11], [46, 11]]) {
+          for (let y = cy - 1; y <= cy + 1; y++) for (let x = cx - 2; x <= cx + 2; x++) {
+            const ex = (x - cx) / 2.6, ey = (y - cy) / 1.6;
+            if (inner(x, y) && ex * ex + ey * ey <= 1 && (g[y][x] === '.' || g[y][x] === 'm')) g[y][x] = '~';
+          }
+        }
+        // 庭院两侧与城门前两侧的黑色石柱（U 地牢石墙）
+        for (const [px2, py2] of [[17, 12], [17, 13], [38, 12], [38, 13], [23, 24], [33, 24]]) g[py2][px2] = 'U';
+        // S 在南侧小径西端，篝火在城门前大道上，营地放在可达的深色石地 / 苔藓 / 草地上
+        const sx = 6, sy = 29;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) g[sy + dy][sx + dx] = 'o';
+        g[sy][sx] = 'S';
+        const reach = tplReach(g, w, h, sx, sy);
+        const pts = [[sx, sy]];
+        g[24][28] = 'B'; pts.push([28, 24]);
+        for (let c = 1; c <= 5; c++) tplPlace(g, w, h, rnd, reach, pts, String(c), 8, 'om.');
+        return { grid: g, campTypes: [['darkknight', 'darkknight'], ['necromancer', 'skeleton', 'skeleton'], ['gargoyle', 'gargoyle'], ['bonegolem'], ['skeleton', 'skeleton', 'necromancer']] };
+      }
+    },
+    alpine: {
+      label: '高山',
+      campTypes: [['wolf', 'wolf', 'wolf'], ['golem', 'golem'], ['gargoyle', 'gargoyle', 'wolf'], ['crystal', 'crystal'], ['golem', 'gargoyle']],
+      make(w, h, rnd) {
+        const g = blankGrid(w, h);
+        const inner = (x, y) => x > 1 && y > 1 && x < w - 2 && y < h - 2;
+        // 1) 全图铺满雪地（z）
+        for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) g[y][x] = 'z';
+        // 2) 山脚草甸（.）
+        for (const [cx, cy, rx, ry] of [[12, 26, 8, 3.5], [42, 25, 7, 3.5], [28, 29, 12, 2.2]]) {
+          for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+            if (!inner(x, y)) continue;
+            const ex = (x - cx) / rx, ey = (y - cy) / ry;
+            if (ex * ex + ey * ey <= 1) g[y][x] = '.';
+          }
+        }
+        // 3) 雪峰群（V）：北面主山脊 + 东西两侧的支脉 + 中间一排矮峰
+        for (const [cx, cy, rx, ry] of [[10, 6, 5, 3.5], [20, 5, 6, 3.5], [34, 5, 6, 3.5], [44, 7, 5, 3.5], [7, 16, 3.5, 4.5], [49, 16, 3.5, 4.5], [28, 9, 4, 2.2]]) {
+          for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+            if (!inner(x, y)) continue;
+            const ex = (x - cx) / rx, ey = (y - cy) / ry;
+            if (ex * ex + ey * ey <= 1 && rnd() < 0.92) g[y][x] = 'V';
+          }
+        }
+        // 4) 山腰的多层高台（^，可跳上去；紧挨雪峰形成层叠山体）
+        for (const [cx, cy, rx, ry] of [[28, 15, 7, 3.2], [16, 13, 4, 2.2], [40, 13, 4, 2.2]]) {
+          for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+            if (!inner(x, y)) continue;
+            const ex = (x - cx) / rx, ey = (y - cy) / ry;
+            if (ex * ex + ey * ey <= 1 && g[y][x] === 'z') g[y][x] = '^';
+          }
+        }
+        // 5) 冰湖（~）+ 一圈雪岸沙滩（b）
+        {
+          const cx = 13, cy = 21, rx = 5, ry = 2.4;
+          for (let y = Math.floor(cy - ry - 1.5); y <= cy + ry + 1.5; y++) for (let x = Math.floor(cx - rx - 1.5); x <= cx + rx + 1.5; x++) {
+            if (!inner(x, y)) continue;
+            const ex = (x - cx) / (rx + 1.4), ey = (y - cy) / (ry + 1.4);
+            const inx = (x - cx) / rx, iny = (y - cy) / ry;
+            if (inx * inx + iny * iny <= 1) g[y][x] = '~';
+            else if (ex * ex + ey * ey <= 1 && g[y][x] === 'z') g[y][x] = 'b';
+          }
+        }
+        // 6) 山脚雪松（t）与散落的岩石（# / R）
+        for (let i = 0; i < 10; i++) {
+          const cx = 5 + ((rnd() * (w - 10)) | 0), cy = h - 9 + ((rnd() * 6) | 0);
+          for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [-1, 0]]) {
+            const x = cx + dx, y = cy + dy;
+            if (inner(x, y) && (g[y][x] === 'z' || g[y][x] === '.') && rnd() < 0.8) g[y][x] = 't';
+          }
+        }
+        for (let i = 0; i < 14; i++) { const x = 2 + ((rnd() * (w - 4)) | 0), y = 2 + ((rnd() * (h - 4)) | 0); if (g[y][x] === 'z') g[y][x] = '#'; }
+        for (let i = 0; i < 4; i++) { const x = 2 + ((rnd() * (w - 4)) | 0), y = 2 + ((rnd() * (h - 4)) | 0); if (g[y][x] === 'z') g[y][x] = 'R'; }
+        // 7) 一条踩出来的雪地山道（仍是雪地 z，只把挡道的碎石 / 树让开）：从西南角斜向东北
+        for (let x = 5; x < w - 5; x++) {
+          const y = Math.round(h - 6 - (x - 5) * 0.22);
+          for (let dy = 0; dy <= 1; dy++) { const yy = y + dy; if (inner(x, yy) && '.#R'.indexOf(g[yy][x]) >= 0) g[yy][x] = 'z'; }
+        }
+        // S 在西南角山道起点，B / 营地放在从 S 可达的雪地 / 草地上（不会落进湖、雪峰或高台里）
+        const sx = 5, sy = h - 5;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) g[sy + dy][sx + dx] = 'z';
+        g[sy][sx] = 'S';
+        const reach = tplReach(g, w, h, sx, sy);
+        const pts = [[sx, sy]];
+        tplPlace(g, w, h, rnd, reach, pts, 'B', 10, 'z.');
+        for (let c = 1; c <= 5; c++) tplPlace(g, w, h, rnd, reach, pts, String(c), 8, 'z.');
+        return { grid: g, campTypes: [['wolf', 'wolf', 'wolf'], ['golem', 'golem'], ['gargoyle', 'gargoyle', 'wolf'], ['crystal', 'crystal'], ['golem', 'gargoyle']] };
+      }
+    },
+    dungeon: {
+      label: '地牢',
+      campTypes: [['skeleton', 'skeleton'], ['spider', 'spider', 'spider'], ['skeleton', 'darkknight'], ['crystal', 'crystal', 'skeleton'], ['necromancer', 'skeleton', 'skeleton']],
+      make(w, h, rnd) {
+        const g = blankGrid(w, h);
+        // 整张图先填满地牢石墙（U），再用 4×2 的石砖牢房（Y）+ 两格宽走廊挖出规整的地牢
+        const ro = tplRoomGrid(g, w, h, rnd, 'U', 'Y');
+        const rooms = ro.rooms, order = ro.order;
+        // 每间牢房内侧四角的石柱（1×1 的 U）+ 偶尔一小堆碎石（#）
+        for (const r of rooms) {
+          for (const [cx2, cy2] of [[r.x0 + 2, r.y0 + 2], [r.x1 - 2, r.y0 + 2], [r.x0 + 2, r.y1 - 2], [r.x1 - 2, r.y1 - 2]]) {
+            if (g[cy2][cx2] === 'Y' && rnd() < 0.55) g[cy2][cx2] = 'U';
+          }
+          if (rnd() < 0.6) {
+            const x = r.x0 + 1 + ((rnd() * (r.x1 - r.x0 - 1)) | 0), y = r.y0 + 1 + ((rnd() * (r.y1 - r.y0 - 1)) | 0);
+            if (g[y][x] === 'Y') g[y][x] = '#';
+          }
+        }
+        // 最后一间牢房角落的积水（~）
+        const lr = rooms[order[7]];
+        for (const [dx, dy] of [[1, 1], [2, 1], [1, 2], [2, 2]]) {
+          const x = lr.x0 + dx, y = lr.y0 + dy;
+          if (x < lr.x1 && y < lr.y1 && g[y][x] === 'Y') g[y][x] = '~';
+        }
+        tplRoomAnchors(g, w, h, rnd, ro, 'Y');
+        return { grid: g, campTypes: [['skeleton', 'skeleton'], ['spider', 'spider', 'spider'], ['skeleton', 'darkknight'], ['crystal', 'crystal', 'skeleton'], ['necromancer', 'skeleton', 'skeleton']] };
       }
     }
   };
@@ -771,8 +1277,15 @@
     const key = document.getElementById('tpl').value;
     const tpl = TEMPLATES[key] || TEMPLATES.plains;
     const rnd = seeded((Date.now() & 0x7fffffff) ^ ((MAPS.length + 1) * 7919));
-    const w = 56, h = 32;
-    const g = tpl.make(w, h, rnd);
+    let w = tpl.w || 56, h = tpl.h || 32;   // 默认 56×32；模板可用 tpl.w / tpl.h 或 make 返回的 w / h 自定尺寸
+    const res = tpl.make(w, h, rnd);
+    // 模板 make 可以返回字符二维数组（老写法），也可以返回 { grid, campTypes, w, h }
+    const isArr = Array.isArray(res);
+    if (!isArr) {
+      if (res && res.w) w = res.w;
+      if (res && res.h) h = res.h;
+    }
+    const g = isArr ? res : ((res && res.grid) || blankGrid(w, h));
     const curM = MAPS[cur] || {};
     const chapter = curM.chapter || 1;
     const prefix = chapter + '.';
@@ -780,6 +1293,10 @@
     MAPS.forEach((m) => { if (m.id && String(m.id).indexOf(prefix) === 0) maxN = Math.max(maxN, parseInt(String(m.id).slice(prefix.length), 10) || 0); });
     const id = prefix + (maxN + 1);
     const chName = curM.chapterName || '';
+    const defaultCamps = [['slime', 'slime', 'slime'], ['slime', 'slime'], ['slime', 'wasp'], ['slime', 'slime', 'brute'], ['slime']];
+    // 营地编成优先级：make 返回的 campTypes > 模板自带的 campTypes > 默认的史莱姆组合
+    const rawCamps = (!isArr && res && Array.isArray(res.campTypes) && res.campTypes.length) ? res.campTypes : (tpl.campTypes || defaultCamps);
+    const campTypes = rawCamps.map((a) => (Array.isArray(a) && a.length ? a.map(String) : ['slime']));
     const m = {
       id: id, chapter: chapter, chapterName: chName,
       name: '第' + chapter + '章 · ' + (chName ? chName + ' · ' : '') + '新' + tpl.label,
@@ -787,7 +1304,7 @@
       width: w, height: h,
       grid: g.map((r) => r.join('')),
       links: [],
-      campTypes: [['slime', 'slime', 'slime'], ['slime', 'slime'], ['slime', 'wasp'], ['slime', 'slime', 'brute'], ['slime']]
+      campTypes: campTypes
     };
     MAPS.push(m);
     addChapterOption(m, MAPS.length - 1);
@@ -806,7 +1323,8 @@
       : '  links: [],';
     return [
       '// ' + (nmEl.value || ('地图 ' + id)) + '（地图 ' + id + '）——可直接改下面的字符，也可用 mapEditor.html 可视化编辑后导出覆盖本文件',
-      '// 图例：. 草地   # 岩石   R 巨岩（不可跳过）   ~ 水（河/海）   ^ 高台   b 沙滩   W 破船   t 树（不可通过、不可跳过）   H 小屋（底边中格标记，占 3×3、不可通过）   D 木码头（可走过）   C 城堡（底边中格标记，占 19×9、不可通过）   w 断枪（破损的铁枪拾取点）   c 宝箱（内容见 chestItems）   E 路口   M 商人   F 铁匠   a 铁砧   i 铁块   T 冲刺试炼石碑   S 出生点   B 篝火存档点   1-5 敌人营地（0 = 第 10 号营地的标记，编成见 campTypes 第 10 项；旧地图 6-9 号营地的编成保留在 campTypes 后几项）',
+      '// 图例：. 草地   # 岩石   R 巨岩（不可跳过）   ~ 水（河/海）   ^ 高台   b 沙滩   W 破船   t 树（不可通过、不可跳过）   H 小屋（底边中格标记，占 3×3、不可通过）   D 木码头（可走过）   C 城堡（底边中格标记，占 19×9、不可通过）   w 断枪（破损的铁枪拾取点）   c 宝箱（内容见 chestItems）   f 密林古树（不可通过）   m 苔藓地   k 洞穴岩壁（不可通过）   o 洞穴地面   U 地牢石墙（不可通过）   Y 地牢石砖   V 雪峰（不可通过）   z 雪地   A 修道院（底边中格标记，占 13×9、不可通过）   K 钢铁堡垒（底边中格标记，占 15×9、不可通过）   X 黑暗城堡（底边中格标记，占 17×9、不可通过）   E 路口   M 商人   F 铁匠   a 铁砧   i 铁块   T 冲刺试炼石碑   S 出生点   B 篝火存档点   1-5 敌人营地（0 = 第 10 号营地的标记，编成见 campTypes 第 10 项；旧地图 6-9 号营地的编成保留在 campTypes 后几项）',
+      '// 新地形：f 密林古树（不可通过、不可跳过）   m 苔藓地（密林地面，可走）   k 洞穴岩壁（不可通过）   o 洞穴地面（可走）   U 地牢石墙（不可通过）   Y 地牢石砖（可走）   V 雪峰（不可通过、不可跳过）   z 雪地（可走）   A 修道院（底边中格标记，占 13×9、不可通过）   K 钢铁堡垒（底边中格标记，占 15×9、不可通过）   X 黑暗城堡（底边中格标记，占 17×9、不可通过）',
       '// grid 每行 width 个字符、共 height 行；外圈边界格保持 #（不绘制地形，游戏里显示为黑色，也不能走出地图）',
       '(window.MAPS = window.MAPS || [])[' + cur + '] = {',
       '  id: ' + JSON.stringify(id) + ',',

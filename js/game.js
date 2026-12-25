@@ -51,7 +51,9 @@
   // DEV MODE 地图选择子菜单布局：列出 window.MAPS 里的全部地图
   function mapGeom() {
     const n = Math.max(1, (window.MAPS || []).length);
-    return { n: n, step: n <= 7 ? 12 : Math.max(8, Math.floor(74 / n)), y0: 78 };
+    // 地图多了（用编辑器新建/保存更多地图后）自动压缩行距，最多能排下约 18 张图而不压到页脚
+    if (n <= 7) return { n: n, step: 12, y0: 78 };
+    return { n: n, step: Math.min(10, Math.max(5, Math.floor(82 / n))), y0: 72 };
   }
 
   // ================= NPC：数据来自 js/npcs.js 的 window.NPCS（可用 npcEditor.html 可视化编辑） =================
@@ -2031,6 +2033,11 @@
     for (const ro of G.world.rocks) list.push(ro);      // 普通岩石也动态绘制（比其他图块宽，可按 y 遮挡）
     for (const hs of G.world.houses) list.push(hs);     // 小屋也按 y 排序（站在屋子南侧时挡住屋檐，北侧时被屋子挡住）
     for (const cs of G.world.castles) list.push(cs);    // 城堡也按 y 排序（序章的地图）
+    for (const at of G.world.ancientTrees) list.push(at);   // 密林古树：更大的树冠，按 y 排序遮挡角色
+    for (const sp of G.world.snowPeaks) list.push(sp);      // 雪峰：向上高出一截，按 y 排序遮挡角色
+    for (const ab of G.world.abbeys) list.push(ab);         // 修道院（13×9）
+    for (const fo of G.world.fortresses) list.push(fo);     // 钢铁堡垒（15×9）
+    for (const dc of G.world.darkCastles) list.push(dc);    // 黑暗城堡（17×9）
     list.sort((a, b) => a.y - b.y);
     for (const e of list) e.shadow(c);
     for (const e of list) e.draw(c);
