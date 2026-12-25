@@ -24,6 +24,7 @@
   .row2 select { flex: 1; margin: 0; }
   .act { width: 100%; margin-top: 8px; padding: 8px; background: #3b5dc9; border: 0; color: #fff; cursor: pointer; border-radius: 3px; font-size: 13px; }
   .act.alt { background: #257179; }
+  .act.danger { background: #73303f; }
   .act.sm { width: auto; margin: 0; padding: 5px 10px; font-size: 12px; white-space: nowrap; flex: none; }
   #links .prow { display: flex; gap: 4px; align-items: center; margin-bottom: 4px; }
   #links .prow span { width: 100px; flex: none; color: #8b9bb4; font-size: 10px; }
@@ -54,6 +55,10 @@
     </select>
     <button class="act sm" id="newmap">新建</button>
   </div>
+  <div class="row2">
+    <button class="act sm alt" id="applytpl" title="用上面选中的模板重新生成当前地图的地形（保留 id、名称、尺寸、提示文字；路口连接与宝箱内容清空，营地编成换成模板自带的）">切换模板（套用到当前地图）</button>
+    <button class="act sm danger" id="delmap" title="删除当前地图：删掉 js/mapX.js，从 main.html / mapEditor.html 移除 script 标签，重写其余地图文件（下标前移、路口连接修正）">删除当前地图</button>
+  </div>
   <div class="lab">地图大小（宽 × 高，格）</div>
   <div class="row2">
     <input type="number" id="mw" min="16" max="120" step="1">
@@ -78,7 +83,7 @@
   <button class="act alt" id="cp">复制地图文本</button>
   <div id="savestat" class="tip" style="margin-top:4px;min-height:16px;color:#8fd8ff"></div>
   <textarea id="out" readonly></textarea>
-  <div class="tip">「地图大小」可改宽高（保留左上角内容，新增处为草地，外圈自动补边界；缩小会裁掉右/下部分并提示）。左键绘制，右键擦回草地；外圈边界不可改，也不显示地形（游戏里是黑色）：用巨岩（R）和树（t）挡路。<b>H</b> 是小屋：点击的那一格是屋子底边中间的门口格，房子实际占左中右 3 格、再往上 2 格共 3×3 格，整块不可通过。<b>E</b> 是路口：编辑器里显示方向箭头（游戏里只显示土路），可在「路口连接」里指定通往哪张地图的哪个路口；画布四周虚化的就是路口通往的相邻地图，鼠标移上去可看相邻地图的坐标。<b>c</b> 是宝箱：主角接触即打开，按「宝箱内容」里的顺序（从左到右、从上到下）给出对应的装备（js/items.js 的 id，如 h_pearl）或道具（js/props.js 的 id，如 monster_essence）。新建的地图只在编辑器内存里：首次点<b>保存地图</b>会让你选一次项目文件夹（含 main.html、mapEditor.html、js 的那层），之后保存会直接覆盖（或新建）js/mapN.js，并自动在 mapEditor.html、main.html 里补上 &lt;script src="js/mapN.js"&gt;&lt;/script&gt;（已有则跳过）；刷新两页即可看到新地图。<b>新地形</b>：f 密林古树（不可通过）、m 苔藓地、k 洞穴岩壁 / o 洞穴地面、U 地牢石墙 / Y 地牢石砖、V 雪峰（不可通过）、z 雪地；<b>新建筑</b>（底边中格标记，不可通过）：A 修道院（13×9）、K 钢铁堡垒（15×9）、X 黑暗城堡（17×9）。放在新地面（m/o/Y/z）上的地标（S/B/营地/建筑等）脚下会自动跟随周围地面。不支持的浏览器会退回下载。</div>
+  <div class="tip">「地图大小」可改宽高（保留左上角内容，新增处为草地，外圈自动补边界；缩小会裁掉右/下部分并提示）。左键绘制，右键擦回草地；外圈边界不可改，也不显示地形（游戏里是黑色）：用巨岩（R）和树（t）挡路。<b>H</b> 是小屋：点击的那一格是屋子底边中间的门口格，房子实际占左中右 3 格、再往上 2 格共 3×3 格，整块不可通过。<b>E</b> 是路口：编辑器里显示方向箭头（游戏里只显示土路），可在「路口连接」里指定通往哪张地图的哪个路口；画布四周虚化的就是路口通往的相邻地图，鼠标移上去可看相邻地图的坐标。<b>c</b> 是宝箱：主角接触即打开，按「宝箱内容」里的顺序（从左到右、从上到下）给出对应的装备（js/items.js 的 id，如 h_pearl）或道具（js/props.js 的 id，如 monster_essence）。新建的地图只在编辑器内存里：首次点<b>保存地图</b>会让你选一次项目文件夹（含 main.html、mapEditor.html、js 的那层），之后保存会直接覆盖（或新建）js/mapN.js，并自动在 mapEditor.html、main.html 里补上 &lt;script src="js/mapN.js"&gt;&lt;/script&gt;（已有则跳过）；刷新两页即可看到新地图。<b>新地形</b>：f 密林古树（不可通过）、m 苔藓地、k 洞穴岩壁 / o 洞穴地面、U 地牢石墙 / Y 地牢石砖、V 雪峰（不可通过）、z 雪地；<b>新建筑</b>（底边中格标记，不可通过）：A 修道院（13×9）、K 钢铁堡垒（15×9）、X 黑暗城堡（17×9）。放在新地面（m/o/Y/z）上的地标（S/B/营地/建筑等）脚下会自动跟随周围地面。<b>切换模板</b>：用下拉选中的模板重新生成当前地图地形（保留 id / 名称 / 尺寸 / 提示文字；路口连接与宝箱内容清空，营地编成换成模板自带的）。<b>删除当前地图</b>：删掉 js/mapX.js，从 mapEditor.html / main.html 移除 script 标签，重写其余地图文件（MAPS 下标前移、路口连接修正），并同步 js/intro.js 的序章地图下标（序章地图 0.1 / 0.2 不能删）。不支持的浏览器会退回下载。</div>
 </div>
 <canvas id="cv"></canvas>
 <script src="js/map1.1.js"></script>
@@ -88,6 +93,7 @@
 <script src="js/map0.1.js"></script>
 <script src="js/map0.2.js"></script>
 <script src="js/map100.1.js"></script>
+<script src="js/map1.5.js"></script>
 <script src="js/monsters.js"></script>
 <script>
 (function () {
@@ -220,7 +226,10 @@
     chSel.appendChild(o);
   }
   MAPS.forEach((m, i) => addChapterOption(m, i));
-  document.getElementById('maplab').textContent = '地图（已加载 ' + MAPS.map((m) => m.id || '?').join(' / ') + '，来自 mapEditor.html 里的 <script> 标签）';
+  function updateMapLab() {
+    document.getElementById('maplab').textContent = '地图（已加载 ' + MAPS.map((m) => m.id || '?').join(' / ') + '，来自 mapEditor.html 里的 <script> 标签）';
+  }
+  updateMapLab();
   const nmEl = document.getElementById('nm'), tgEl = document.getElementById('tg');
   nmEl.oninput = () => { refreshOut(); syncMapMeta(); };
   tgEl.oninput = () => { refreshOut(); syncMapMeta(); };
@@ -693,6 +702,7 @@
     nmEl.value = m.name || ('地图 ' + (i + 1));
     tgEl.value = m.tag || '';
     chestItemsEl.value = (Array.isArray(m.chestItems) ? m.chestItems : []).join(', ');
+    if (m.template && TEMPLATES[m.template]) document.getElementById('tpl').value = m.template;   // 下拉同步成这张图用的模板
     document.getElementById('mw').value = W;
     document.getElementById('mh').value = H;
     syncLinks();
@@ -1301,6 +1311,7 @@
       id: id, chapter: chapter, chapterName: chName,
       name: '第' + chapter + '章 · ' + (chName ? chName + ' · ' : '') + '新' + tpl.label,
       tag: '新' + tpl.label,
+      template: key,
       width: w, height: h,
       grid: g.map((r) => r.join('')),
       links: [],
@@ -1311,30 +1322,62 @@
     chSel.value = String(MAPS.length - 1);
     loadChapter(MAPS.length - 1);
   };
+  // 切换模板：用当前选中的模板重新生成当前地图的地形（保留 id / 名称 / 尺寸 / 提示文字；路口连接与宝箱内容清空，营地编成换成模板自带的）
+  document.getElementById('applytpl').onclick = () => {
+    const key = document.getElementById('tpl').value;
+    const tpl = TEMPLATES[key] || TEMPLATES.plains;
+    const m = MAPS[cur] || {};
+    if (!confirm('用「' + tpl.label + '」模板重新生成当前地图「' + (nmEl.value || m.id || '') + '」的地形？\n\n· 当前地形会被覆盖，保留 id、名称、提示文字和尺寸（' + W + '×' + H + '）\n· 营地编成换成该模板的（模板自带时）\n· 新地形里没有路口和宝箱：路口连接、宝箱内容会清空\n\n改完记得点「保存地图」写入 js 文件；保存前刷新页面可以放弃。')) return;
+    if (W < 32 || H < 20) { alert('当前地图太小（' + W + '×' + H + '），模板至少需要 32×20：请先用「地图大小」调大后再套用。'); return; }
+    refreshOut();   // 先把正在编辑的内容同步进 MAPS[cur]
+    const rnd = seeded((Date.now() & 0x7fffffff) ^ ((cur + 1) * 7919));
+    const res = tpl.make(W, H, rnd);
+    const isArr = Array.isArray(res);
+    const g = isArr ? res : ((res && res.grid) || blankGrid(W, H));
+    const rawCamps = (!isArr && res && Array.isArray(res.campTypes) && res.campTypes.length) ? res.campTypes : (tpl.campTypes || null);
+    m.grid = g.map((r) => r.join(''));
+    m.width = W; m.height = H;
+    if (rawCamps) m.campTypes = rawCamps.map((a) => (Array.isArray(a) && a.length ? a.map(String) : ['slime']));
+    m.links = [];
+    m.chestItems = [];
+    m.template = key;
+    loadChapter(cur);
+    setStat('已用「' + tpl.label + '」模板重新生成当前地图「' + (m.name || m.id) + '」（还没保存：点「保存地图」才会写入 js 文件）');
+  };
 
   // ---------- 导出 ----------
-  function build() {
-    const m = MAPS[cur] || {};
-    const id = m.id || String(cur + 1);
-    const lines = grid.map((r) => "    '" + r.join('') + "',");
-    const types = campTypesOf().map((arr) => "    ['" + arr.join("', '") + "']");
-    const linksSrc = links.length
-      ? '  links: [\n' + links.map((l, i) => '    { map: ' + (l.map | 0) + ', portal: ' + (l.portal | 0) + ' }' + (i < links.length - 1 ? ',' : '')).join('\n') + '\n  ],'
+  // 把第 mi 张地图导出成 js 文件文本（opts 可传入正在编辑中的 DOM 状态：name / tag / grid / links / campTypes / chestItems）
+  function buildMapText(mi, opts) {
+    opts = opts || {};
+    const m = MAPS[mi] || {};
+    const id = m.id || String(mi + 1);
+    const name = opts.name !== undefined ? opts.name : (m.name || ('地图 ' + id));
+    const tag = opts.tag !== undefined ? opts.tag : (m.tag || '');
+    const gridArr = opts.grid || gridOf(m);
+    const lines = gridArr.map((r) => "    '" + r.join('') + "',");
+    const lks = opts.links || (Array.isArray(m.links) ? m.links : []);
+    const linksSrc = lks.length
+      ? '  links: [\n' + lks.map((l, i) => '    { map: ' + (l.map | 0) + ', portal: ' + (l.portal | 0) + ' }' + (i < lks.length - 1 ? ',' : '')).join('\n') + '\n  ],'
       : '  links: [],';
+    const cts = opts.campTypes || (Array.isArray(m.campTypes) ? m.campTypes : []);
+    const types = cts.map((arr) => "    ['" + (Array.isArray(arr) ? arr.join("', '") : 'slime') + "']");
+    const chest = opts.chestItems || (Array.isArray(m.chestItems) ? m.chestItems : []);
+    const W2 = gridArr[0] ? gridArr[0].length : (m.width || 0), H2 = gridArr.length || (m.height || 0);
     return [
-      '// ' + (nmEl.value || ('地图 ' + id)) + '（地图 ' + id + '）——可直接改下面的字符，也可用 mapEditor.html 可视化编辑后导出覆盖本文件',
+      '// ' + (name || ('地图 ' + id)) + '（地图 ' + id + '）——可直接改下面的字符，也可用 mapEditor.html 可视化编辑后导出覆盖本文件',
       '// 图例：. 草地   # 岩石   R 巨岩（不可跳过）   ~ 水（河/海）   ^ 高台   b 沙滩   W 破船   t 树（不可通过、不可跳过）   H 小屋（底边中格标记，占 3×3、不可通过）   D 木码头（可走过）   C 城堡（底边中格标记，占 19×9、不可通过）   w 断枪（破损的铁枪拾取点）   c 宝箱（内容见 chestItems）   f 密林古树（不可通过）   m 苔藓地   k 洞穴岩壁（不可通过）   o 洞穴地面   U 地牢石墙（不可通过）   Y 地牢石砖   V 雪峰（不可通过）   z 雪地   A 修道院（底边中格标记，占 13×9、不可通过）   K 钢铁堡垒（底边中格标记，占 15×9、不可通过）   X 黑暗城堡（底边中格标记，占 17×9、不可通过）   E 路口   M 商人   F 铁匠   a 铁砧   i 铁块   T 冲刺试炼石碑   S 出生点   B 篝火存档点   1-5 敌人营地（0 = 第 10 号营地的标记，编成见 campTypes 第 10 项；旧地图 6-9 号营地的编成保留在 campTypes 后几项）',
       '// 新地形：f 密林古树（不可通过、不可跳过）   m 苔藓地（密林地面，可走）   k 洞穴岩壁（不可通过）   o 洞穴地面（可走）   U 地牢石墙（不可通过）   Y 地牢石砖（可走）   V 雪峰（不可通过、不可跳过）   z 雪地（可走）   A 修道院（底边中格标记，占 13×9、不可通过）   K 钢铁堡垒（底边中格标记，占 15×9、不可通过）   X 黑暗城堡（底边中格标记，占 17×9、不可通过）',
       '// grid 每行 width 个字符、共 height 行；外圈边界格保持 #（不绘制地形，游戏里显示为黑色，也不能走出地图）',
-      '(window.MAPS = window.MAPS || [])[' + cur + '] = {',
+      '(window.MAPS = window.MAPS || [])[' + mi + '] = {',
       '  id: ' + JSON.stringify(id) + ',',
       '  chapter: ' + (m.chapter || 1) + ',',
       '  chapterName: ' + JSON.stringify(m.chapterName || '') + ',',
-      '  name: ' + JSON.stringify(nmEl.value) + ',',
-      '  tag: ' + JSON.stringify(tgEl.value) + ',',
+      '  name: ' + JSON.stringify(name) + ',',
+      '  tag: ' + JSON.stringify(tag) + ',',
       (m.en ? '  en: ' + JSON.stringify(m.en) + ',' : null),
-      '  width: ' + W + ',',
-      '  height: ' + H + ',',
+      (m.template ? '  template: ' + JSON.stringify(m.template) + ',' : null),
+      '  width: ' + W2 + ',',
+      '  height: ' + H2 + ',',
       '  grid: [',
       ...lines,
       '  ],',
@@ -1345,10 +1388,13 @@
       types.map((t, i) => t + (i < types.length - 1 ? ',' : '')).join('\n'),
       '  ],',
       '  // 宝箱内容：第 N 项对应地图上第 N 个宝箱（c，按从左到右、从上到下数）—— 装备 id（js/items.js）或道具 id（js/props.js）',
-      '  chestItems: ' + JSON.stringify(chestItemsOf()),
+      '  chestItems: ' + JSON.stringify(chest),
       '};',
       ''
     ].filter((x) => x !== null).join('\n');
+  }
+  function build() {
+    return buildMapText(cur, { name: nmEl.value, tag: tgEl.value, grid: grid, links: links, campTypes: campTypesOf(), chestItems: chestItemsOf() });
   }
   const out = document.getElementById('out');
   function syncMapMeta() {
@@ -1499,6 +1545,104 @@
       document.execCommand('copy');
       alert('已复制（请粘贴覆盖 ' + mapFile() + '）');
     }
+  };
+
+  // ---------- 删除当前地图：删除 js/mapX.js、从 mapEditor.html / main.html 移除 script 标签、重写其余地图文件（下标前移 / 路口连接修正）、同步 js/intro.js ----------
+  // 从 html 文件里移除某张地图的 script 标签行（匹配 <script src="js/mapX.js"> 那一行）
+  async function removeScriptTag(dir, htmlName, id) {
+    try {
+      const fh = await dir.getFileHandle(htmlName);
+      const html = await (await fh.getFile()).text();
+      const esc = String(id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp('<script src="js/map' + esc + '\\.js"></' + 'script>[ \\t]*\\r?\\n?');
+      if (!re.test(html)) return 'none';
+      const w = await fh.createWritable();
+      await w.write(html.replace(re, ''));
+      await w.close();
+      return 'removed';
+    } catch (e) { return 'skip'; }
+  }
+  // 删掉下标 k 的地图后，序章地图（map0.1 / map0.2）的 MAPS 下标前移：同步改 js/intro.js 里带「// MAPS 下标：N = map0.x」注释的 map: N
+  async function patchIntroMaps(dir, k) {
+    try {
+      const jsDir = await dir.getDirectoryHandle('js');
+      const fh = await jsDir.getFileHandle('intro.js');
+      let text = await (await fh.getFile()).text();
+      const before = text;
+      text = text.replace(/map:\s*(\d+)(,\s*\/\/ MAPS 下标：)(\d+)( = map0\.\d)/g, (all, n, mid, n2, tail) => {
+        const num = +n;
+        return num > k ? ('map: ' + (num - 1) + mid + (num - 1) + tail) : all;
+      });
+      if (text === before) return 0;
+      const w = await fh.createWritable();
+      await w.write(text);
+      await w.close();
+      return 1;
+    } catch (e) { return 0; }
+  }
+  document.getElementById('delmap').onclick = async () => {
+    if (MAPS.length <= 1) { alert('至少保留一张地图，不能删除。'); return; }
+    const k = cur;
+    const m = MAPS[k] || {};
+    const id = String(m.id || (k + 1));
+    if (id === '0.1' || id === '0.2') { alert('地图 ' + id + ' 是序幕过场（js/intro.js）用的地图，不能删除。'); return; }
+    refreshOut();   // 先把正在编辑的内容同步进 MAPS[cur]
+    const msg = '确认删除地图「' + (m.name || id) + '」（id: ' + id + '，第 ' + (k + 1) + ' 张）？\n\n会清理这些相关文件：\n· 删除 js/map' + id + '.js\n· 从 mapEditor.html、main.html 移除它的 <script> 标签\n· 后面的地图 MAPS 下标前移 1（重写这些 js/map*.js）\n· 其它地图里指向它的路口连接改到相邻地图（并重写这些文件）\n' +
+      (k < 4 ? '· js/intro.js 里序章地图的 MAPS 下标同步修正\n' : '') +
+      (k === 0 ? '\n注意：第 1 张地图（下标 0）用于新游戏开场教学（断枪 w 在 1.1 上）；删掉后新游戏改从新的第 1 张图开始，没有断枪的图会跳过教学。\n' : '') +
+      '\n（其它地图会按编辑器内存里的当前内容重写；已保存的游戏存档里记录的地图下标不会自动改。此操作不可撤销，除非用 git 还原。）\n确定删除吗？';
+    if (!confirm(msg)) return;
+    // 先拿项目文件夹（选择框取消就什么都不动）
+    let dir = null, dirErr = null;
+    if (typeof window.showDirectoryPicker === 'function') {
+      setStat('请选择项目文件夹…');
+      try { dir = await getDirHandle(); } catch (e) { if (e && (e.name === 'AbortError' || e.name === 'NotAllowedError')) { setStat('已取消删除'); return; } dirErr = e; }
+    }
+    // 内存：移除该地图，并修正其余地图的路口连接（指向它的改到相邻地图，位于它后面的下标 -1）
+    const oldLinks = MAPS.map((mm) => JSON.stringify(Array.isArray(mm.links) ? mm.links : []));
+    const rest = MAPS.slice(0, k).concat(MAPS.slice(k + 1));
+    for (let i = 0; i < rest.length; i++) {
+      const mm = rest[i];
+      if (!Array.isArray(mm.links)) continue;
+      for (const l of mm.links) {
+        if (!l || typeof l !== 'object') continue;
+        const t = l.map | 0;
+        if (t === k) { l.map = (i + 1) % rest.length; l.portal = 0; }   // 指向被删地图的路口 → 改到这张图后面的下一张（不会自连）
+        else if (t > k) l.map = t - 1;
+      }
+    }
+    const changed = rest.map((mm, i) => { const oldIdx = i < k ? i : i + 1; return i >= k || JSON.stringify(Array.isArray(mm.links) ? mm.links : []) !== oldLinks[oldIdx]; });
+    MAPS.length = 0;
+    for (const mm of rest) MAPS.push(mm);
+    const notes = [];
+    if (dir) {
+      try {
+        const jsDir = await dir.getDirectoryHandle('js', { create: true });
+        try { await jsDir.removeEntry('map' + id + '.js'); notes.push('已删 js/map' + id + '.js'); } catch (e) { notes.push('js/map' + id + '.js 不存在（可能没保存过）'); }
+        const r1 = await removeScriptTag(dir, 'mapEditor.html', id);
+        const r2 = await removeScriptTag(dir, 'main.html', id);
+        notes.push('script 标签：mapEditor.html ' + (r1 === 'removed' ? '已移除' : r1 === 'none' ? '无需改动' : '未找到文件') + '、main.html ' + (r2 === 'removed' ? '已移除' : r2 === 'none' ? '无需改动' : '未找到文件'));
+        let rw = 0;
+        for (let i = 0; i < MAPS.length; i++) {
+          if (!changed[i]) continue;
+          try { await writeFileTo(jsDir, 'map' + String(MAPS[i].id || (i + 1)) + '.js', buildMapText(i)); rw++; } catch (e) { /* 单张重写失败不中断 */ }
+        }
+        notes.push('已重写 ' + rw + ' 个 js/map*.js（更新 MAPS 下标 / 路口连接）');
+        if (k < 4) { const n = await patchIntroMaps(dir, k); if (n) notes.push('已同步 js/intro.js 里序章地图的下标'); }
+      } catch (e) {
+        notes.push('写文件时出错：' + (e && e.message ? e.message : e) + '（请手动清理 js / html）');
+      }
+    } else {
+      notes.push(dirErr ? ('没能写入文件：' + (dirErr.message || dirErr)) : '浏览器不支持直接写文件', '仅从编辑器内存移除，请手动删除 js/map' + id + '.js 以及 main.html、mapEditor.html 里的 script 标签');
+    }
+    // 刷新界面：重建地图下拉并选中被删位置上的下一张
+    cur = Math.min(k, MAPS.length - 1);
+    chSel.innerHTML = '';
+    MAPS.forEach((mm, i) => addChapterOption(mm, i));
+    chSel.value = String(cur);
+    loadChapter(cur);
+    updateMapLab();
+    setStat('已删除地图 ' + id + '：' + notes.join('；') + '。刷新 main.html / mapEditor.html 后生效。');
   };
 
   loadChapter(0);
