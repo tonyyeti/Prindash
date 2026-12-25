@@ -20,33 +20,7 @@ window.NPCS.push({
   sw: 12, sh: 13,
   // 货物：商店里出售的装备 [{ id 装备 id（js/items.js）, count 库存数量（0 = 不限量）, price 售价（XP） }]（可用 npcEditor.html 的商人页面编辑）
   goods: [
-    { id: "h_tiara", count: 0, price: 250 },
-    { id: "h_pearl", count: 0, price: 400 },
-    { id: "h_thorns", count: 0, price: 500 },
-    { id: "d_princess", count: 0, price: 0 },
-    { id: "d_gorgeous", count: 0, price: 350 },
-    { id: "d_blood", count: 0, price: 550 },
-    { id: "d_nun", count: 0, price: 650 },
-    { id: "c_forest", count: 0, price: 300 },
-    { id: "c_cloak", count: 0, price: 500 },
-    { id: "c_wind", count: 0, price: 550 },
-    { id: "s_wind", count: 0, price: 350 },
-    { id: "s_pegasus", count: 0, price: 400 },
-    { id: "s_ninja", count: 0, price: 450 },
-    { id: "w_broken", count: 0, price: 0 },
-    { id: "w_iron", count: 0, price: 200 },
-    { id: "w_silver", count: 0, price: 450 },
-    { id: "w_sharp", count: 0, price: 600 },
-    { id: "w_trident", count: 0, price: 500 },
-    { id: "w_glaive", count: 0, price: 700 },
-    { id: "n_royal", count: 0, price: 300 },
-    { id: "n_crystal", count: 0, price: 450 },
-    { id: "n_steel", count: 0, price: 800 },
-    { id: "r_royal", count: 0, price: 0 },
-    { id: "r_thorn", count: 0, price: 400 },
-    { id: "r_power", count: 0, price: 450 },
-    { id: "r_bushido", count: 0, price: 700 },
-    { id: "r_ultimate", count: 0, price: 900 }
+    { id: "h_tiara", count: 0, price: 250 }
   ],
   talks: [
     {

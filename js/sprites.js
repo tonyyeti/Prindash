@@ -24,7 +24,7 @@
   const LEGS = [
     ['..kBBkkBBk..', '..kBBkkBBk..', '..kkk..kkk..'],
     ['..kBBkkBBk..', '..kkk.kBBk..', '.......kkk..'],
-    ['..kBBkkBBk..', '..kBBk.kkk..', '..kkk......']
+    ['..kBBkkBBk..', '..kBBk.kkk..', '..kkk.......']
   ];
   const EYES = { down: [4, 7], up: [], left: [3, 5], right: [6, 8] };
 

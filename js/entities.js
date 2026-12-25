@@ -11,17 +11,20 @@
     }
     HERO_SPR[d.id] = set;
   }
-  // 序幕、暂停头像、选角、preview.html 仍按名字取 S.princess / S.ronin
+  // 序幕、暂停头像、选角、preview.html 仍按名字取 S.princess / S.ronin；护卫骑士 guard：序幕 / 立绘改用 heroes.js 里 guard 的精灵与立绘（覆盖 sprites.js 的默认 S.player / S.portraitGuard）
   if (HERO_SPR.princess) S.princess = HERO_SPR.princess;
   if (HERO_SPR.ronin) S.ronin = HERO_SPR.ronin;
-  // 主角立绘来自 js/heroes.js 的 portrait 字段（48×60 字符网格，可用 heroEditor.html 编辑）：覆盖 sprites.js 里的默认 portraitPrincess / portraitRonin
+  if (HERO_SPR.guard) S.player = HERO_SPR.guard;
+  // 主角立绘来自 js/heroes.js 的 portrait 字段（48×60 字符网格，可用 heroEditor.html 编辑）：按主角 id 记到 S.heroPortrait[id]，并只为内置角色 id 覆盖对应立绘键
   S.heroPortrait = {};
   for (const d of (window.HEROES || [])) {
     const pr = d.portrait;
     if (Array.isArray(pr) && pr.length && pr[0]) {
       const b = { img: G.bake(pr, false), white: G.bake(pr, true), w: pr[0].length, h: pr.length };
-      S[d.tmpl === 'princess' ? 'portraitPrincess' : 'portraitRonin'] = b;
       S.heroPortrait[d.id] = b;
+      if (d.id === 'princess') S.portraitPrincess = b;
+      else if (d.id === 'ronin') S.portraitRonin = b;
+      else if (d.id === 'guard') S.portraitGuard = b;
     }
   }
   // NPC 精灵来自 js/npcs.js 的 window.NPCS（可用 npcEditor.html 可视化编辑）

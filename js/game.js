@@ -34,7 +34,7 @@
     const p = d.params || {};
     return {
       id: d.id, tmpl: d.tmpl === 'princess' ? 'princess' : 'ronin',
-      name: d.name || String(d.id || '').toUpperCase(), sub: d.sub || '',
+      name: d.name || String(d.id || '').toUpperCase(), cname: d.cname || '', sub: d.sub || '',
       maxHp: p.maxHp || 3, atk: p.atk || 0,
       speed: p.speed || 94, dashTime: p.dashTime || G.DASH_TIME,
       spr: G.SPR.heroes[d.id]
@@ -565,21 +565,27 @@
   // ===== NPC 对话框：底部 1/4 全宽对话框 + 对话框上方左右两侧立绘（左主角 / 右对方；正在说话的一方立绘正常，另一方置灰） =====
   const PORTRAIT_BY_ID = { princess: 'portraitPrincess', ronin: 'portraitRonin', merchant: 'portraitMerchant', blacksmith: 'portraitBlacksmith' };
   const porUrls = {};
-  // key：'portraitPrincess' 等内置立绘键，或 'npc:<NPC id>'（来自 js/npcs.js 的 portrait 字段）
+  // key：'portraitPrincess' 等内置立绘键，/'npc:<NPC id>'（来自 js/npcs.js 的 portrait 字段），/'hero:<主角 id>'（来自 js/heroes.js 的 portrait 字段）
   function portraitUrl(key) {
     if (!porUrls[key]) {
       let sp = G.SPR[key];
       if (!sp && key.indexOf('npc:') === 0) sp = (G.SPR.portraitNpc || {})[key.slice(4)];
+      if (!sp && key.indexOf('hero:') === 0) sp = (G.SPR.heroPortrait || {})[key.slice(5)];
       porUrls[key] = sp && sp.img ? sp.img.toDataURL() : '';
     }
     return porUrls[key];
   }
   function playerPortraitKey() {
     const p = game.player;
-    return (p && p.tmpl === 'ronin') ? 'portraitRonin' : 'portraitPrincess';
+    if (!p) return 'portraitPrincess';
+    const h = HEROES[heroIndex(p.hero)];
+    if (h && h.id && (G.SPR.heroPortrait || {})[h.id]) return 'hero:' + h.id;   // 按主角 id 取立绘（护卫骑士等自定义主角用自己的立绘）
+    return (p.tmpl === 'ronin') ? 'portraitRonin' : 'portraitPrincess';
   }
   function playerTitle() {
     const p = game.player;
+    const h = p ? HEROES[heroIndex(p.hero)] : null;
+    if (h && h.cname) return h.cname;   // 中文名来自 js/heroes.js 的 cname（公主 / 浪人 / 护卫骑士…）
     return (p && p.tmpl === 'ronin') ? '浪人' : '公主';
   }
   function npcPortraitKey(npc) {
@@ -1798,7 +1804,8 @@
         // 角色小像（来自 js/heroes.js 的精灵）
         const spr = h.spr || (h.tmpl === 'princess' ? G.SPR.princess : G.SPR.ronin);
         if (spr && spr.down && spr.down[0]) {
-          ctx.drawImage(spr.down[0].img, 0, 0, 12, 13, tx - (big ? 36 : 22), y - (big ? 13 : 6), big ? 24 : 12, big ? 26 : 13);
+          const im0 = spr.down[0].img;   // 按各自精灵的实际尺寸画（护卫骑士 12×14，浪人 / 公主 12×13）
+          ctx.drawImage(im0, 0, 0, im0.width, im0.height, tx - (big ? 36 : 22), y - (big ? 13 : 6), big ? 24 : im0.width, big ? 26 : im0.height);
         }
         G.text(h.name, tx, y, sel ? PAL.y : PAL.S, { shadow: PAL.k });
         G.textCenter(h.sub, y + 8, sel ? PAL.l : PAL.S, { shadow: PAL.k });
