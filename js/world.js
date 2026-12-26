@@ -20,7 +20,7 @@
   const T_MOUNTAIN = 16;       // N 山地（高台式崖壁方块 + 山顶山峰；任何高度都阻挡：跳跃 / 冲刺都过不去）
   // 放在高台上的地面地标（篝火 B / 出生点 S / 商人 M / 铁匠 F / 铁砧 a / 铁块 i / 试炼碑 T / 宝箱 c / 怪物营地 0-9）：
   // 上下左右至少有 2 格是 '^' 时，地标脚下那格仍算高台顶面（不在高台中间留出一个坑）；放在平地上就保持普通地面
-  const HIGH_MARKS = 'BSMFaicT0123456789';
+  const HIGH_MARKS = 'BSMFaicTn0123456789';
   function onHighGrid(grid, tx, ty) {
     const r = grid[ty] || '', up = grid[ty - 1] || '', dn = grid[ty + 1] || '';
     let n = (r[tx + 1] === '^') + (r[tx - 1] === '^') + (up[tx] === '^') + (dn[tx] === '^');
@@ -29,7 +29,7 @@
   // 放在新地面（苔藓 m / 洞穴地面 o / 地牢石砖 Y / 雪地 z）上的地标与建筑标记：
   // 上下左右至少有 2 格是同一种新地面时，脚下也铺成该地面（不在石板地 / 洞穴 / 雪地里留一块草地）
   const FLOOR_FOR = { m: T_MOSS, o: T_CAVE_FLOOR, Y: T_DUNGEON_FLOOR, z: T_SNOW };
-  const FLOOR_MARKS = 'SB0123456789aiTcMFwAKXCHEG';
+  const FLOOR_MARKS = 'SB0123456789aiTcMFwAKXCHEGn';
   function floorAt(grid, tx, ty) {
     const r = grid[ty] || '', up = grid[ty - 1] || '', dn = grid[ty + 1] || '';
     const nb = [r[tx + 1], r[tx - 1], up[tx], dn[tx]];
@@ -51,7 +51,7 @@
       MOUNTAIN: T_MOUNTAIN
     },
     start: null, camps: [], saves: [], portals: [], npcs: [], trials: [], boats: [], trees: [], boulders: [], rocks: [], pickups: [], houses: [],
-    castles: [], ancientTrees: [], peaks: [], abbeys: [], fortresses: [], darkCastles: [], spear: null, chests: [],
+    castles: [], ancientTrees: [], peaks: [], abbeys: [], fortresses: [], darkCastles: [], spear: null, chests: [], necklaces: [],
     mapIndex: 0, name: '', tag: ''
   });
   world.mapCount = () => MAPS.length;
@@ -63,7 +63,7 @@
   world.tileAt = tileAt;
 
   // 载入第 i 张地图并烘焙底图：. 草地  # 岩石  ~ 水（河/海）  ^ 高台  b 沙滩  t 树  R 巨岩  W 破船  E 路口  S 出生点  B 篝火  c 宝箱  1-9、0 营地（编成取 campTypes[N-1]，0 = 第 10 号营地）
-  // 另有：D 木码头（可走过）  C 城堡（底边中格标记，占 19×9、整块阻挡）  w 断枪（交互拾取物，序章后第一章用）
+  // 另有：D 木码头（可走过）  C 城堡（底边中格标记，占 19×9、整块阻挡）  w 断枪（交互拾取物，序章后第一章用）  n 皇家项链（交互拾取物，拾取后获得装备「皇家项链」）
   // 新地形：f 密林古树（阻挡）  m 苔藓地（可走）  k 洞穴岩壁（阻挡）  o 洞穴地面（可走）  U 地牢石墙（阻挡）  Y 地牢石砖（可走）
   //         V 雪峰（阻挡）  z 雪地（可走）  A 修道院（底边中格标记，占 13×9、整块阻挡）  K 钢铁堡垒（底边中格标记，占 15×9、整块阻挡）
   //         X 黑暗城堡（底边中格标记，占 17×9、整块阻挡）
@@ -100,6 +100,7 @@
     world.darkCastles = [];
     world.spear = null;
     world.chests = [];
+    world.necklaces = [];
     world.chestTiles = new Set();   // 宝箱所在的格子（挡住主角/敌人，不能站上去把宝箱挡住；走上去贴着它即打开）
     const grid = M.grid || [];
     const types = M.campTypes || [];
@@ -250,6 +251,10 @@
           // 断枪（公主的「破损的铁枪」）：躺在沙滩上的交互拾取物
           world.spear = { x: (tx + 0.5) * T, y: (ty + 0.5) * T, tx: tx, ty: ty };
         }
+        else if (ch === 'n') {
+          // 皇家项链：地上的特殊交互物品，走上去拾取后获得装备「皇家项链」
+          world.necklaces.push({ x: (tx + 0.5) * T, y: (ty + 0.5) * T, tx: tx, ty: ty });
+        }
         else if (ch === 'c') {
           // 宝箱：内容按地图上宝箱出现的顺序（从左到右、从上到下）取 M.chestItems[N] —— 装备 id（js/items.js）或道具 id（js/props.js）
           const chestItems = Array.isArray(M.chestItems) ? M.chestItems : [];
@@ -346,7 +351,7 @@
       }
     }
     // 站在沙滩上的地标（出生点 / 石碑 / 篝火 / 路口 / NPC / 任务道具）脚下也铺成沙滩，避免沙滩中间出现一块草地
-    const sandPts = [world.start, world.spear].concat(world.trials, world.saves, world.npcs, world.pickups);
+    const sandPts = [world.start, world.spear].concat(world.trials, world.saves, world.npcs, world.pickups, world.necklaces);
     for (const pt of world.portals) for (const c of pt.cells) sandPts.push(c);
     for (const pt of sandPts) {
       if (!pt) continue;

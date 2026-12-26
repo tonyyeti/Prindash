@@ -1611,6 +1611,23 @@
       if (onGround(p) && Math.abs(p.x - c.x) < 15 && Math.abs(p.y - c.y) < 14) openChest(c, p);
     }
 
+    // 皇家项链（地图上的 'n' 特殊交互物品）：走上去（贴近）即拾取，获得装备「皇家项链」（拾取状态记在 game.chestGot，随存档保存）
+    for (let k = 0; k < G.world.necklaces.length; k++) {
+      const nk = G.world.necklaces[k];
+      const nkey = G.world.mapIndex + ':n' + k;
+      if (game.chestGot[nkey]) continue;
+      if (onGround(p) && Math.abs(p.x - nk.x) < 15 && Math.abs(p.y - nk.y) < 14) {
+        game.chestGot[nkey] = 1;
+        G.audio.chest();
+        G.audio.heal();
+        G.particles.burst(nk.x, nk.y - 8, 22, { speed: 88, life: 0.6, color: [PAL.y, PAL.o, PAL.w, PAL.l, PAL.b], size: 2 });
+        const it = ITEM_BY_ID.n_royal;
+        if (it && p.bag.indexOf(it.id) < 0) p.bag.push(it.id);
+        game.banner = 2.0;
+        game.bannerText = '获得装备：' + (it ? it.name : '皇家项链');
+      }
+    }
+
     // 篝火存档点：走上去回满血并刷新全图敌人；离开后才重新生效
     for (let i = 0; i < game.saves.length; i++) {
       const sp = game.saves[i];
@@ -2141,6 +2158,27 @@
       const bl = ((d.t * 5 + d.x) | 0) % 4;
       if (bl === 0) { G.px(dx + 6, dy - bh - 1, 1, 3, PAL.w); G.px(dx + 5, dy - bh, 3, 1, PAL.w); }
       else if (bl === 2) { G.px(dx - 8, dy - 6, 1, 1, PAL.n); G.px(dx + 7, dy - 2, 1, 1, PAL.y); }
+    }
+
+    // 皇家项链（地图 'n' 特殊交互物品）：没拾取前摆在地上，轻轻浮动 + 闪光（图标同装备图标 n_royal）
+    for (let k = 0; k < G.world.necklaces.length; k++) {
+      if (game.chestGot[G.world.mapIndex + ':n' + k]) continue;
+      const nk = G.world.necklaces[k];
+      const nx = Math.round(nk.x - c.x), ny = Math.round(nk.y - c.y);
+      const ic = G.SPR.itemIcon && G.SPR.itemIcon['n_royal'];
+      const ih = ic ? ic.h : 12;
+      const bob = Math.round(Math.sin(game.time * 3 + nk.x * 0.1) * 1.2);
+      ctx.fillStyle = 'rgba(0,0,0,0.26)';
+      ctx.fillRect(nx - 5, ny + 2, 10, 3);
+      if (ic) G.draw(ic.img, nx - Math.round(ic.w / 2), ny + 1 - ih + bob);
+      const bl = ((game.time * 5 + nk.x) | 0) % 4;
+      if (bl === 0) {
+        G.px(nx + 6, ny - ih - 1 + bob, 1, 3, PAL.w);
+        G.px(nx + 5, ny - ih + bob, 3, 1, PAL.w);
+      } else if (bl === 2) {
+        G.px(nx - 8, ny - 5 + bob, 1, 1, PAL.l);
+        G.px(nx + 7, ny - 1 + bob, 1, 1, PAL.y);
+      }
     }
 
     // 破船旁的断枪（第一章开场教学里的「破损的铁枪」拾取物）：公主拿到之前一直躺在沙滩上
