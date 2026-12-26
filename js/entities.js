@@ -526,19 +526,23 @@
 
       this.walkT = Math.hypot(this.vx, this.vy) > 20 ? this.walkT + dt : 0;
 
-      // 离地判定（相对脚下表面）与落水判定：几乎整个人都进到水里（身体区域 ≥ WATER_SINK 落在水面）且不在冲刺中
+      // 离地判定（相对脚下表面）与落水 / 掉坑判定：几乎整个人都进到水里（身体区域 ≥ WATER_SINK 落在水面）且不在冲刺中
       // → 扣血并回到岸边（三叉戟可涉水）；只在岸边浅水区沾到一点水不会受伤，可以沿着水边走动
+      // 洞穴深坑同理：整个人都在坑上且不在冲刺中 → 掉下去、扣 1 颗心并回到最近的安全点（三叉戟不能涉坑）
       const surf = G.world.surface(this);
       this.air = this.z > surf + 0.5;
       if (Math.abs(this.z - surf) < 0.01) {
         const wf = G.world.waterRatio(this.x, this.y - 2, 10, 12);   // 身体区域落在水面上的比例
+        const pf = G.world.pitRatio(this.x, this.y - 2, 10, 12);     // 身体区域落在洞穴深坑上的比例
         if (wf >= WATER_SINK && this.dashT <= 0 && !this.canWalkWater) {
           this.fallInWater(game);
+        } else if (pf >= WATER_SINK && this.dashT <= 0) {
+          this.fallInPit(game);
         } else {
           // 从南缘落下/没跳上去落到崖壁格里：脚底滑到墙根
           if (surf === 0) G.world.snapToWallBase(this);
-          // 只在整个人都站在实地上（身体采样点没有一个在水里）时记录安全点，浅水里的位置不当作回岸点
-          if (wf === 0) {
+          // 只在整个人都站在实地上（身体采样点没有一个在水里 / 坑上）时记录安全点，浅水里的位置不当作回岸点
+          if (wf === 0 && pf === 0) {
             this.safeX = this.x;
             this.safeY = this.y;
             this.safeZ = this.z;
@@ -686,6 +690,25 @@
       this.vx = 0; this.vy = 0; this.vz = 0; this.kx = 0; this.ky = 0; this.dashT = 0;
       G.audio.splash();
       G.particles.burst(wx, wy, 16, { speed: 85, life: 0.5, color: [PAL.s, PAL.w, '#3d63b8'], size: 2 });
+      game.hitStop(0.06);
+      game.shake(4);
+      if (this.inv <= 0) {
+        this.hp--;
+        this.inv = 1.0;
+        G.audio.hurt();
+        if (this.hp <= 0) game.die();
+      }
+    }
+
+    // 掉进洞穴深坑：和落水一样回到最近的安全点、扣 1 颗心（粒子换成坑口的暗色尘土）
+    fallInPit(game) {
+      const wx = this.x, wy = this.y;
+      this.x = this.safeX;
+      this.y = this.safeY;
+      this.z = this.safeZ;
+      this.vx = 0; this.vy = 0; this.vz = 0; this.kx = 0; this.ky = 0; this.dashT = 0;
+      G.audio.splash();
+      G.particles.burst(wx, wy, 16, { speed: 70, life: 0.45, color: ['#1a1410', '#4a3324', '#8a6440'], size: 2 });
       game.hitStop(0.06);
       game.shake(4);
       if (this.inv <= 0) {

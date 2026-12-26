@@ -2217,6 +2217,32 @@
       }
     }
 
+    // 火炬（地图 'h' 地形，固定在洞穴岩壁上）：墙面上的托架 + 木柄 + 摇曳火焰（3 帧循环），周围暖光在实体之后统一叠加
+    for (const tr of G.world.torches) {
+      const tx0 = Math.round(tr.x - c.x), ty0 = Math.round(tr.y - c.y);
+      const f = ((game.time * 9 + tr.tx * 0.37) | 0) % 3;
+      G.px(tx0 - 1, ty0 + 3, 3, 1, '#2a1c13');          // 墙上托架
+      G.px(tx0, ty0 - 1, 1, 5, '#3a2418');              // 木柄
+      G.px(tx0 - 1, ty0, 3, 1, '#5c3c28');              // 火把头部
+      if (f === 0) {
+        G.px(tx0 - 2, ty0 - 4, 5, 3, '#ef7d57');
+        G.px(tx0 - 1, ty0 - 6, 3, 2, '#f5a742');
+        G.px(tx0, ty0 - 7, 1, 2, '#ffcd75');
+        G.px(tx0 - 1, ty0 - 3, 3, 2, '#ffcd75');
+      } else if (f === 1) {
+        G.px(tx0 - 2, ty0 - 4, 5, 3, '#ef7d57');
+        G.px(tx0 - 1, ty0 - 6, 3, 2, '#f5a742');
+        G.px(tx0 - 1, ty0 - 7, 1, 2, '#ffcd75');
+        G.px(tx0 - 1, ty0 - 3, 3, 2, '#ffcd75');
+      } else {
+        G.px(tx0 - 2, ty0 - 4, 4, 3, '#ef7d57');
+        G.px(tx0 - 1, ty0 - 6, 2, 2, '#f5a742');
+        G.px(tx0, ty0 - 7, 2, 1, '#ffcd75');
+        G.px(tx0 - 1, ty0 - 3, 2, 2, '#ffcd75');
+      }
+      G.px(tx0, ty0 - 3, 1, 1, '#fff6d0');
+    }
+
     const list = game.enemies.slice();
     // 开场醒来：公主不按普通方式绘制，由 drawWaking 画成“趴着 → 慢慢站起”
     const waking = !!(game.tutorial && game.tutorial.phase === 'wake');
@@ -2259,6 +2285,24 @@
       G.px(ox3, oy3, 1, 1, '#ffffff');
     }
     G.particles.draw(c);
+
+    // 火炬照亮周围环境：加色混合的暖色径向光晕（随火焰轻微明暗闪烁）
+    for (const tr of G.world.torches) {
+      const lx = Math.round(tr.x - c.x), ly = Math.round(tr.y - c.y) - 3;
+      const fl = 1 + Math.sin(game.time * 9 + tr.tx * 1.7) * 0.06;
+      const R = Math.round(46 * fl);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const gr = ctx.createRadialGradient(lx, ly, 2, lx, ly, R);
+      gr.addColorStop(0, 'rgba(255,190,110,0.36)');
+      gr.addColorStop(0.35, 'rgba(255,150,70,0.17)');
+      gr.addColorStop(0.7, 'rgba(255,120,40,0.06)');
+      gr.addColorStop(1, 'rgba(255,120,40,0)');
+      ctx.fillStyle = gr;
+      ctx.fillRect(lx - R, ly - R, R * 2, R * 2);
+      ctx.restore();
+    }
+
     if (game.saveFx >= 0) drawSaveFx(game.saveFx / SAVE_FX_T);
     hud();
 
