@@ -18,7 +18,7 @@
   const T_SNOW_PEAK = 14;      // V 雪峰（阻挡，动态 y 排序）
   const T_SNOW = 15;           // z 雪地（高山地面，可走，烘焙）
   const T_MOUNTAIN = 16;       // N 山地（高台式崖壁方块 + 山顶山峰；任何高度都阻挡：跳跃 / 冲刺都过不去）
-  const T_CAVE_CEIL = 17;      // d 洞穴顶部（黑色主体 + 洞穴岩壁色边缘；任何高度都阻挡）
+  const T_CAVE_CEIL = 17;      // d 洞穴顶部（黑色主体 + 洞穴岩壁色边缘；可以走到它下面，按 y 排序作为前景层遮住角色）
   const T_CAVE_PIT = 18;       // p 洞穴深坑（黑色坑 + 洞穴地面色边缘；主角走上去会掉下去扣 1 颗心，类似水面）
   // 放在高台上的地面地标（篝火 B / 出生点 S / 商人 M / 铁匠 F / 铁砧 a / 铁块 i / 试炼碑 T / 宝箱 c / 怪物营地 0-9）：
   // 上下左右至少有 2 格是 '^' 时，地标脚下那格仍算高台顶面（不在高台中间留出一个坑）；放在平地上就保持普通地面
@@ -53,7 +53,7 @@
       MOUNTAIN: T_MOUNTAIN, CAVE_CEIL: T_CAVE_CEIL, CAVE_PIT: T_CAVE_PIT
     },
     start: null, camps: [], saves: [], portals: [], npcs: [], trials: [], boats: [], trees: [], boulders: [], rocks: [], pickups: [], houses: [],
-    castles: [], ancientTrees: [], peaks: [], abbeys: [], fortresses: [], darkCastles: [], spear: null, chests: [], necklaces: [], torches: [],
+    castles: [], ancientTrees: [], peaks: [], abbeys: [], fortresses: [], darkCastles: [], spear: null, chests: [], necklaces: [], torches: [], ceilings: [],
     mapIndex: 0, name: '', tag: ''
   });
   world.mapCount = () => MAPS.length;
@@ -70,7 +70,7 @@
   //         V 雪峰（阻挡）  z 雪地（可走）  A 修道院（底边中格标记，占 13×9、整块阻挡）  K 钢铁堡垒（底边中格标记，占 15×9、整块阻挡）
   //         X 黑暗城堡（底边中格标记，占 17×9、整块阻挡）
   //         N 山地（侧面同高台、顶部是山峰；任何高度都阻挡，跳跃 / 冲刺都过不去）  G 山洞（放在高台 / 山峰下缘的洞口，和 E 路口一样切换地图）
-  //         h 火炬（固定在洞穴岩壁上的火把，照亮周围，所在格仍是洞穴岩壁）  d 洞穴顶部（黑色主体 + 洞穴岩壁色边缘，阻挡）  p 洞穴深坑（黑色坑 + 洞穴地面色边缘，走上去会掉下去扣 1 颗心）
+  //         h 火炬（固定在洞穴岩壁上的火把，照亮周围，所在格仍是洞穴岩壁）  d 洞穴顶部（黑色主体 + 洞穴岩壁色边缘，可走到下面、北侧会遮住角色）  p 洞穴深坑（黑色坑 + 洞穴地面色边缘，走上去会掉下去扣 1 颗心）
   function load(i) {
     const n = MAPS.length || 1;
     i = ((i % n) + n) % n;
@@ -105,6 +105,7 @@
     world.chests = [];
     world.necklaces = [];
     world.torches = [];
+    world.ceilings = [];
     world.chestTiles = new Set();   // 宝箱所在的格子（挡住主角/敌人，不能站上去把宝箱挡住；走上去贴着它即打开）
     const grid = M.grid || [];
     const types = M.campTypes || [];
@@ -382,6 +383,41 @@
             x: ((c0 + c1 + 1) / 2) * T, y: (r1 + 1) * T - 3,
             shadow() {},
             draw(cam) { world.drawPeakCluster(G.ctx, Math.round(c0 * T - cam.x), Math.round(r0 * T - cam.y), comp); }
+          });
+        }
+      }
+    }
+    // 洞穴顶部（d）连通块：整块按 y 排序动态绘制（前景层）——角色走到洞顶下面时会被洞顶的黑色主体遮住，走到它南侧（下方）才重新露出来
+    {
+      const seen = new Set();
+      for (let ty = 1; ty < MH - 1; ty++) {
+        for (let tx = 1; tx < MW - 1; tx++) {
+          const k0 = ty * MW + tx;
+          if (seen.has(k0) || world.tiles[k0] !== T_CAVE_CEIL) continue;
+          const q = [k0];
+          seen.add(k0);
+          const cells = [];
+          let c0 = tx, c1 = tx, r0 = ty, r1 = ty;
+          while (q.length) {
+            const k = q.shift();
+            const cx = k % MW, cy = (k / MW) | 0;
+            cells.push({ tx: cx, ty: cy });
+            if (cx < c0) c0 = cx;
+            if (cx > c1) c1 = cx;
+            if (cy < r0) r0 = cy;
+            if (cy > r1) r1 = cy;
+            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+              const nx = cx + dx, ny = cy + dy;
+              if (nx < 0 || ny < 0 || nx >= MW || ny >= MH) continue;
+              const nk = ny * MW + nx;
+              if (!seen.has(nk) && world.tiles[nk] === T_CAVE_CEIL) { seen.add(nk); q.push(nk); }
+            }
+          }
+          const comp = { c0: c0, c1: c1, r0: r0, r1: r1, cells: cells };
+          world.ceilings.push({
+            x: ((c0 + c1 + 1) / 2) * T, y: (r1 + 1) * T - 2,
+            shadow() {},
+            draw(cam) { world.drawCaveCeiling(G.ctx, Math.round(c0 * T - cam.x), Math.round(r0 * T - cam.y), comp); }
           });
         }
       }
@@ -1003,20 +1039,7 @@
       }
     }
 
-    // 4.55) 洞穴顶部（d，阻挡）：主体纯黑，边缘一圈和洞穴岩壁同色的岩边（只描在不挨着洞穴顶部的边上）
-    for (let ty = 0; ty < MH; ty++) {
-      for (let tx = 0; tx < MW; tx++) {
-        if (tileAt(tx, ty) !== T_CAVE_CEIL) continue;
-        const px = tx * T, py = ty * T;
-        x.fillStyle = '#07070b';
-        x.fillRect(px, py, T, T);
-        const upC = tileAt(tx, ty - 1), dnC = tileAt(tx, ty + 1), lfC = tileAt(tx - 1, ty), rtC = tileAt(tx + 1, ty);
-        if (upC !== T_CAVE_CEIL) { x.fillStyle = '#573e2c'; x.fillRect(px, py, T, 3); x.fillStyle = '#8a6440'; for (let i = 2; i < T - 2; i += 5) x.fillRect(px + i, py, 2, 1); x.fillStyle = '#3a291c'; x.fillRect(px, py + 3, T, 1); }
-        if (dnC !== T_CAVE_CEIL) { x.fillStyle = '#4a3324'; x.fillRect(px, py + T - 2, T, 2); x.fillStyle = '#3a291c'; x.fillRect(px, py + T - 3, T, 1); }
-        if (lfC !== T_CAVE_CEIL) { x.fillStyle = '#4a3324'; x.fillRect(px, py, 2, T); x.fillStyle = '#3a291c'; x.fillRect(px + 2, py, 1, T); }
-        if (rtC !== T_CAVE_CEIL) { x.fillStyle = '#4a3324'; x.fillRect(px + T - 2, py, 2, T); x.fillStyle = '#3a291c'; x.fillRect(px + T - 3, py, 1, T); }
-      }
-    }
+    // （洞穴顶部 d 不烘焙：整块作为前景层按 y 排序动态绘制，见 world.drawCaveCeiling —— 角色走到它下面时会被遮住）
 
     // 嵌在阻挡地形（洞穴岩壁 / 岩石 / 山地等）里、只有北侧朝可走地面的普通山洞：不画整个洞口拱门，改在洞口北侧画光（像通道通向外界）
     const solidForCave = (t) => t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN;
@@ -1242,6 +1265,21 @@
         ctx.fillRect(vx + (k % 4 === 2 ? 1 : 0), vy + k, 1, 1);
         if (k % 3 === 1) { ctx.fillStyle = '#5fae7c'; ctx.fillRect(vx - 1, vy + k, 1, 1); }
       }
+    }
+  };
+
+  // 洞穴顶部（d）：一整块连通区域画成纯黑岩顶 + 洞穴岩壁色的岩边（只描在不挨着洞穴顶部的边上）；
+  // 作为前景层参与 y 排序：角色走到洞顶下面（北侧）时被它挡住，走到它南侧（下方）才露出来。px, py 为包围框左上角屏幕坐标
+  world.drawCaveCeiling = function (ctx, px, py, comp) {
+    for (const c of comp.cells) {
+      const ox = px + (c.tx - comp.c0) * T, oy = py + (c.ty - comp.r0) * T;
+      ctx.fillStyle = '#07070b';
+      ctx.fillRect(ox, oy, T, T);
+      const upC = tileAt(c.tx, c.ty - 1), dnC = tileAt(c.tx, c.ty + 1), lfC = tileAt(c.tx - 1, c.ty), rtC = tileAt(c.tx + 1, c.ty);
+      if (upC !== T_CAVE_CEIL) { ctx.fillStyle = '#573e2c'; ctx.fillRect(ox, oy, T, 3); ctx.fillStyle = '#8a6440'; for (let i = 2; i < T - 2; i += 5) ctx.fillRect(ox + i, oy, 2, 1); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox, oy + 3, T, 1); }
+      if (dnC !== T_CAVE_CEIL) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox, oy + T - 2, T, 2); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox, oy + T - 3, T, 1); }
+      if (lfC !== T_CAVE_CEIL) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox, oy, 2, T); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox + 2, oy, 1, T); }
+      if (rtC !== T_CAVE_CEIL) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox + T - 2, oy, 2, T); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox + T - 3, oy, 1, T); }
     }
   };
 
@@ -2332,7 +2370,7 @@
     for (let ty = y0; ty <= y1; ty++) {
       for (let tx = x0; tx <= x1; tx++) {
         const t = tileAt(tx, ty);
-        if (t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN) return true;   // 树 / 巨岩 / 古树 / 洞壁 / 洞穴顶部 / 地牢墙 / 雪峰 / 山地：任何高度都挡（跳/空中冲刺也过不去）
+        if (t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN) return true;   // 树 / 巨岩 / 古树 / 洞壁 / 地牢墙 / 雪峰 / 山地：任何高度都挡（跳/空中冲刺也过不去）
         if (world.chestTiles && world.chestTiles.has(ty * MW + tx)) return true;   // 宝箱：实心（主角贴着它就能打开，不会站上去把宝箱挡在身后）
         if (t === T_ROCK && !(e.dashT > 0 && e.air)) return true;    // 普通岩石：只有空中冲刺能越过（跳跃 / 地面冲刺都过不去）
         if (t === T_HIGH && z < CLIFF_H - 2) return true;
@@ -2421,7 +2459,7 @@
     for (const fo of world.fortresses) if (tx >= fo.tx0 && tx <= fo.tx1 && ty >= fo.ty0 && ty <= fo.ty1) return true;
     for (const dc of world.darkCastles) if (tx >= dc.tx0 && tx <= dc.tx1 && ty >= dc.ty0 && ty <= dc.ty1) return true;
     const t = tileAt(tx, ty);
-    if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN) return true;
+    if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN) return true;
     return t === T_HIGH && (z || 0) < CLIFF_H;
   };
 
@@ -2433,7 +2471,7 @@
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
         const t = tileAt(tx, ty);
-        if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK) rects.push([tx * T, ty * T, tx * T + T, ty * T + T]);
+        if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK) rects.push([tx * T, ty * T, tx * T + T, ty * T + T]);
       }
     }
     for (const hs of world.houses) {
