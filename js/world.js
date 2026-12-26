@@ -1186,7 +1186,7 @@
     x.fillRect(W - T, 0, T, H);
     // 山洞模板生成的地图（M.template === 'cave'）：整体亮度压暗一点（只压烘焙的底图，火把 / 洞口的光和角色保持原亮度，在暗处更突出）
     if (world.template === 'cave') {
-      x.fillStyle = 'rgba(8,6,14,0.17)';
+      x.fillStyle = 'rgba(8,6,14,0.30)';
       x.fillRect(0, 0, W, H);
     }
     world.canvas = c;
