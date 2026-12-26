@@ -1290,13 +1290,14 @@
     const tc = tg ? (tg.cells[Math.min(Math.max(tr.cellIdx | 0, 0), tg.cells.length - 1)] || tg.cells[0]) : G.world.start;
     if (tg) tg.cool = true;   // 落点格先冷却，等自动走开一格后再放开（见 updatePortalTrans）
     const p = game.player;
+    const ly = tc.ly != null ? tc.ly : tc.y;   // 嵌在山体里的山洞：落在洞口脚下的崖壁前（格中心是实心山体，不能落在那里）
     p.x = tc.x;
-    p.y = tc.y;
+    p.y = ly;
     const sz = G.world.surface(p);   // 路口若在高台上，落地高度按台面算
     p.vx = 0; p.vy = 0; p.vz = 0; p.kx = 0; p.ky = 0; p.z = sz; p.dashT = 0;
     p.air = false;
     p.visSurf = sz;
-    p.safeX = tc.x; p.safeY = tc.y; p.safeZ = sz;
+    p.safeX = tc.x; p.safeY = ly; p.safeZ = sz;
     p.facing = Math.atan2(tr.fy, tr.fx);
     G.world.snapCam(p.x, p.y);
     tr.bannerText = G.world.tag;   // 地图名横幅先存着，等淡入结束（黑屏完全退出）后再弹出（见 updatePortalTrans）
@@ -2170,8 +2171,7 @@
     for (const hs of G.world.houses) list.push(hs);     // 小屋也按 y 排序（站在屋子南侧时挡住屋檐，北侧时被屋子挡住）
     for (const cs of G.world.castles) list.push(cs);    // 城堡也按 y 排序（序章的地图）
     for (const at of G.world.ancientTrees) list.push(at);   // 密林古树：更大的树冠，按 y 排序遮挡角色
-    for (const sp of G.world.snowPeaks) list.push(sp);      // 雪峰：向上高出一截，按 y 排序遮挡角色
-    for (const mt of G.world.mountains) list.push(mt);      // 山地山顶（山峰）：同样向上高出一截，按 y 排序遮挡角色
+    for (const pk of G.world.peaks) list.push(pk);         // 山峰（雪峰 / 山地连成的整座山）：向上高出一截，按 y 排序遮挡角色
     for (const ab of G.world.abbeys) list.push(ab);         // 修道院（13×9）
     for (const fo of G.world.fortresses) list.push(fo);     // 钢铁堡垒（15×9）
     for (const dc of G.world.darkCastles) list.push(dc);    // 黑暗城堡（17×9）
