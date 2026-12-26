@@ -836,9 +836,9 @@
   }
   function itemInfoHtml(id) {
     const it = id ? ITEM_BY_ID[id] : null;
-    if (it) return '<b>' + it.name + '</b>' + it.desc;
+    if (it) return '<b>' + it.name + '</b><br>' + it.desc;
     const pd = id ? PROP_BY_ID[id] : null;
-    if (pd) return '<b>' + pd.name + '</b>' + pd.desc + (pd.effect === 'heal1' ? '（点击使用）' : '');
+    if (pd) return '<b>' + pd.name + '</b><br>' + pd.desc + (pd.effect === 'heal1' ? '（点击使用）' : '');
     return '<span class="dim">指向图标查看说明 · 点击穿戴 / 卸下 · Esc 继续游戏</span>';
   }
   function itemInfoText(id) {
@@ -924,7 +924,7 @@
         const def = PROP_BY_ID[id];
         if (!def) return;
         if (def.effect === 'heal1') {
-          if (p.hp >= p.maxHp) { G.audio.hit(); if (infoEl) infoEl.innerHTML = '<b>' + def.name + '</b>血量已满，暂时用不上。'; return; }
+          if (p.hp >= p.maxHp) { G.audio.hit(); if (infoEl) infoEl.innerHTML = '<b>' + def.name + '</b><br>血量已满，暂时用不上。'; return; }
           useProp(id);
         } else show();
       };
