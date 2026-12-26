@@ -95,7 +95,7 @@
       <div class="row"><label>高度 hz</label><input type="number" id="p-hz" min="1" step="1"></div>
       <div class="row"><label>悬浮 zBase</label><input type="number" id="p-zbase" min="0" step="1"></div>
       <div class="row"><label>仇恨 aggro</label><input type="number" id="p-aggro" min="1" step="1"></div>
-      <div class="row"><label>经验 xp</label><input type="number" id="p-xp" min="1" step="1"></div>
+      <div class="row"><label>掉落怪物碎片 xp</label><input type="number" id="p-xp" min="1" step="1"></div>
       <div class="row"><label>体积宽 w</label><input type="number" id="p-w" min="1" step="1"></div>
       <div class="row"><label>体积高 h</label><input type="number" id="p-h" min="1" step="1"></div>
     </div>
@@ -124,7 +124,7 @@
     knight: '追击·蓄力挥砍：贴近后蓄力（头顶出现 !）→ 朝锁定方向挥砍出一道弧光（比接触伤害更痛，跳起来可躲）→ 硬直，循环。',
     caster: '保持中距离·咏唱环形弹幕：与主角保持中距离环绕 → 蓄力（头顶出现 !，周身聚能光点）→ 向四周放射一圈慢速弹丸（贴地飞行，跳起来或冲刺无敌可躲；拉开距离等弹丸飞散）→ 收招，循环。',
     lunge: '追击·蓄力突刺：靠近后短蓄力（抖动 + 头顶 ! + 突刺方向闪烁预警线，后半段方向锁死）→ 朝锁定方向直线突刺固定一段距离（侧移或冲刺躲开；撞墙会自晕）→ 硬直，循环。',
-    bomber: '贴近·自爆：快速贴近主角 → 停下点引信（抖动 + 头顶 ! + 收缩的爆炸范围预警圈，约 0.6 秒）→ 范围爆炸（跳得够高、冲刺无敌或跑出圈外可躲）→ 自身在爆炸中死亡（正常给经验）；贴近前把它打退或击杀。',
+    bomber: '贴近·自爆：快速贴近主角 → 停下点引信（抖动 + 头顶 ! + 收缩的爆炸范围预警圈，约 0.6 秒）→ 范围爆炸（跳得够高、冲刺无敌或跑出圈外可躲）→ 自身在爆炸中死亡（正常给怪物碎片）；贴近前把它打退或击杀。',
     shield: '举盾推进·盾击：举盾缓慢逼近（正面 ±60° 受到的伤害减半，盾牌弧面显示在朝向一侧）→ 近身蓄力（!）→ 盾击（小步前压 + 弧光，比接触伤害更痛，跳起可躲）→ 收盾硬直（此时无减伤，从背后打或硬直时集火），循环。'
   };
   const PX = 20;                    // 像素画放大倍数
@@ -351,7 +351,7 @@
     out.push('//   sw, sh  精灵画布尺寸（宽 × 高，像素格）；frames 里每帧都是 sw × sh 的字符网格');
     out.push("//   frames  动画帧：字符对应 gfx.js 的调色板（k 黑 w 白 l 肤 s 银 S 灰 b 蓝 … '.' 透明）");
     out.push('//   params  参数：hp 生命 / speed 速度 / dmg 接触伤害 / kb 被击退系数 / hz 身体 z 区间高度 /');
-    out.push('//           zBase 悬浮基准高度 / air 是否空中敌人（只能空中冲刺命中）/ aggro 仇恨半径 / xp 掉落经验 /');
+    out.push('//           zBase 悬浮基准高度 / air 是否空中敌人（只能空中冲刺命中）/ aggro 仇恨半径 / xp 掉落怪物碎片 /');
     out.push('//           w,h 受击与碰撞体积 / undead 是否不死类（银枪额外伤害）');
     out.push('(window.MONSTERS = window.MONSTERS || []);');
     out.push('window.MONSTERS.length = 0;');

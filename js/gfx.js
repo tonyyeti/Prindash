@@ -78,16 +78,77 @@
     '-': '00700', '.': '00002', '/': '11244', '+': '02720', '>': '42124'
   };
 
+  // 9×9 像素中文字（只收录画布上会用到的「怪物碎片」）：'#' 为笔画，字符宽 10（9 + 1 格间距）
+  const CJK9 = {
+    '怪': [
+      '.#.#####.',
+      '##.....#.',
+      '.#....#..',
+      '.#...#...',
+      '.#..#.#..',
+      '.#.#...#.',
+      '.#...#...',
+      '.#...#...',
+      '.#.#####.'
+    ],
+    '物': [
+      '..#.#..#.',
+      '.##..#...',
+      '#########',
+      '..#..#.#.',
+      '..#..#.#.',
+      '..#.#..#.',
+      '..#.#..#.',
+      '..#.#..#.',
+      '#.#...##.'
+    ],
+    '碎': [
+      '####.#...',
+      '..#..###.',
+      '.#...#.#.',
+      '####.#.#.',
+      '#..#.#.#.',
+      '#..#.#.#.',
+      '#..#.#.#.',
+      '####.#.#.',
+      '....#..#.'
+    ],
+    '片': [
+      '..#...#..',
+      '..#...#..',
+      '..#...#..',
+      '..#####..',
+      '..#......',
+      '..#......',
+      '..#......',
+      '..#......',
+      '..#......'
+    ]
+  };
+  function hasCJK9(str) { for (const ch of String(str)) if (CJK9[ch]) return true; return false; }
+
   function glyphs(str, x, y, sc, color) {
     ctx.fillStyle = color;
     let cx = x;
-    for (const ch of String(str).toUpperCase()) {
+    const s = String(str).toUpperCase();
+    const yo = hasCJK9(s) ? 2 * sc : 0;   // 同一行里有 9 行高的中文时，5 行高的英文数字下移 2 格对齐中线
+    for (const ch of s) {
+      if (CJK9[ch]) {
+        const g = CJK9[ch];
+        for (let j = 0; j < 9; j++) {
+          for (let i = 0; i < 9; i++) {
+            if (g[j][i] === '#') ctx.fillRect(cx + i * sc, y + j * sc, sc, sc);
+          }
+        }
+        cx += 10 * sc;
+        continue;
+      }
       const g = FONT[ch];
       if (g) {
         for (let j = 0; j < 5; j++) {
           const bits = +g[j];
           for (let i = 0; i < 3; i++) {
-            if (bits & (4 >> i)) ctx.fillRect(cx + i * sc, y + j * sc, sc, sc);
+            if (bits & (4 >> i)) ctx.fillRect(cx + i * sc, y + j * sc + yo, sc, sc);
           }
         }
       }
@@ -95,7 +156,11 @@
     }
   }
 
-  G.textWidth = (str, sc) => (String(str).length * 4 - 1) * (sc || 1);
+  G.textWidth = function (str, sc) {
+    let w = 0;
+    for (const ch of String(str)) w += CJK9[ch] ? 10 : 4;
+    return (w - 1) * (sc || 1);
+  };
 
   G.text = function (str, x, y, color, opts) {
     const sc = (opts && opts.scale) || 1;

@@ -871,7 +871,7 @@
   // 怪物数据来自 js/monsters.js 的 window.MONSTERS（可用 monsterEditor.html 可视化编辑）
   // 行为模板 ai：hop 追击·蹦跳 / brute 追击·蓄力冲撞 / wasp 悬停·蓄力俯冲 / eye 保持距离·远程弹幕 / knight 追击·蓄力挥砍
   // 新增：caster 保持中距离·咏唱环形弹幕 / lunge 追击·蓄力突刺 / bomber 贴近·自爆 / shield 举盾推进·盾击
-  // hz = 身体占用的 z 区间高度，zBase = 巡航高度，air = 空中敌人（只能在空中冲刺命中），aggro = 仇恨半径，xp = 击杀掉落的经验颗粒数
+  // hz = 身体占用的 z 区间高度，zBase = 巡航高度，air = 空中敌人（只能在空中冲刺命中），aggro = 仇恨半径，xp = 击杀掉落的怪物碎片颗粒数
   const AI_COLORS = {
     hop: [PAL.n, PAL.g, PAL.w],
     brute: [PAL.r, PAL.s, PAL.w],
@@ -1176,7 +1176,7 @@
                 && (this.z + this.floor) < p.z + P_HZ && p.z < (this.z + this.floor) + this.hz) {
               p.hurt(game, this.x, this.y, BOMB_DMG);
             }
-            // 自身按正常击杀流程结算（击杀数、经验颗粒、清营地统计都按 camp）
+            // 自身按正常击杀流程结算（击杀数、怪物碎片颗粒、清营地统计都按 camp）
             this.state = 'rest';
             game.hitEnemy(this, this.x, this.y, 999, 'bomb');
           }

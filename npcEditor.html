@@ -157,7 +157,7 @@
   };
   const TMPLS = ['merchant', 'blacksmith'];
   const TM_DESC = {
-    merchant: '商人模板：公主接触后触发对话（按下面的对话段检测决定开哪一段），常见做法是最后一句的「触发」选「打开商店」，可以花经验购买装备和道具（在同一页里，不按装备部位分页）。商店里卖什么由下面的「货物」列表决定：每件货物可设 数量（库存件数，0 = 不限量，卖完显示「已售罄」）和 价格（XP）；列表为空时商店里什么都不卖，不写 goods 字段的旧数据默认按 js/items.js 各自的价格不限量出售装备。',
+    merchant: '商人模板：公主接触后触发对话（按下面的对话段检测决定开哪一段），常见做法是最后一句的「触发」选「打开商店」，可以花怪物碎片购买装备和道具（在同一页里，不按装备部位分页；已拥有的装备不再显示）。商店里卖什么由下面的「货物」列表决定：每件货物可设 数量（库存件数，0 = 不限量，卖完显示「已售罄」）和 价格（怪物碎片）；列表为空时商店里什么都不卖，不写 goods 字段的旧数据默认按 js/items.js 各自的价格不限量出售装备。',
     blacksmith: '铁匠模板：公主接触后触发对话（按下面的对话段检测决定开哪一段）。默认三段：①事件 forged（已修好）→ 寒暄；②物品 anvil + block（铁砧和铁块都已找回）→ 触发「把铁砧和铁块交给他」把破损的铁枪修成铁枪；③无条件兜底 → 请公主去找铁砧和铁块。'
   };
   // 事件检测 / 物品检测可选项（键名与 game.js 的 npcEventOn / npcItemOn 对应）
@@ -606,7 +606,7 @@
       cnt.oninput = () => { g.count = Math.max(0, Math.floor(+cnt.value) || 0); refreshOut(); };
       const pr = document.createElement('input');
       pr.type = 'number'; pr.min = 0; pr.step = 10; pr.value = g.price;
-      pr.title = '价格：售价（XP）';
+      pr.title = '价格：售价（怪物碎片）';
       pr.oninput = () => { g.price = Math.max(0, Math.floor(+pr.value) || 0); refreshOut(); };
       const mk2 = (label, title, fn, cls) => { const b = document.createElement('button'); b.className = 'mini' + (cls ? ' ' + cls : ''); b.textContent = label; b.title = title; b.onclick = fn; return b; };
       row.appendChild(idx); row.appendChild(sel);
@@ -703,7 +703,7 @@
     out.push("//   tmpl   行为模板：'merchant' 商人（可打开商店：装备和道具都在同一页里）/ 'blacksmith' 铁匠（把「破损铁枪」修成「铁枪」：需要先找回铁砧和铁块）");
     out.push("//   sw, sh 精灵尺寸；frames 动画帧字符网格（字符对应 gfx.js 调色板，'.' 透明；多帧自动循环播放）");
     out.push('//   portrait 立绘字符网格 48×60（对话框右侧的大头像）');
-    out.push('//   goods  商人的货物（只有 merchant 模板用）：[{ id 装备 id（js/items.js）或道具 id（js/props.js）, count 库存数量（0 = 不限量）, price 售价（XP） }]；不写 goods 字段时默认全部装备按各自 price 不限量出售');
+    out.push('//   goods  商人的货物（只有 merchant 模板用）：[{ id 装备 id（js/items.js）或道具 id（js/props.js）, count 库存数量（0 = 不限量）, price 售价（怪物碎片） }]；不写 goods 字段时默认全部装备按各自 price 不限量出售');
     out.push('//   talks  对话段数组：先在带条件（events 或 items 非空）的段落里按从上到下顺序找第一个全部满足的；都没命中时用第一段无条件的（events 与 items 都为空）兜底；都没有时只说“……”');
     out.push('//          events 事件检测：' + EVENTS.map((e) => e[0] + ' ' + e[1]).join(' / '));
     out.push('//          items  物品检测：' + ITEMS.map((e) => e[0] + ' ' + e[1]).join(' / '));
@@ -720,7 +720,7 @@
       out.push('  tmpl: ' + JSON.stringify(d.tmpl) + ',');
       out.push('  sw: ' + d.sw + ', sh: ' + d.sh + ',');
       if (d.tmpl === 'merchant' && d.goods) {
-        out.push('  // 货物：商店里出售的装备（js/items.js）或道具（js/props.js）[{ id, count 库存数量（0 = 不限量）, price 售价（XP） }]（可用 npcEditor.html 的商人页面编辑）');
+        out.push('  // 货物：商店里出售的装备（js/items.js）或道具（js/props.js）[{ id, count 库存数量（0 = 不限量）, price 售价（怪物碎片） }]（可用 npcEditor.html 的商人页面编辑）');
         out.push('  goods: [');
         d.goods.forEach((g, gi) => out.push('    { id: ' + JSON.stringify(g.id) + ', count: ' + (g.count | 0) + ', price: ' + (g.price | 0) + ' }' + (gi < d.goods.length - 1 ? ',' : '')));
         out.push('  ],');

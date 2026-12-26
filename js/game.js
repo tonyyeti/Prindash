@@ -89,7 +89,7 @@
     { id: 'neck', name: '项链' },
     { id: 'ring', name: '戒指' }
   ];
-  // hp = 血量上限增减（单位：颗心），atk = 攻击力增减，fx = 特殊效果标记，price = 商人处售价（XP）
+  // hp = 血量上限增减（单位：颗心），atk = 攻击力增减，fx = 特殊效果标记，price = 商人处售价（怪物碎片）
   // 装备目录来自 js/items.js 的 window.ITEMS（可用 equipEditor.html 可视化编辑：数据 + 12×12 图标）
   const ITEMS = (window.ITEMS || []).map((d) => ({
     id: d.id, slot: d.slot, name: d.name || d.id, hp: d.hp || 0, atk: d.atk || 0, price: d.price || 0, desc: d.desc || '', fx: d.fx || {}
@@ -550,6 +550,7 @@
     uiEl.classList.remove('hidden');
     uiEl.classList.toggle('dlgmode', kind === 'dialog');
     uiEl.classList.toggle('pausemode', kind === 'pause');
+    uiEl.classList.toggle('shopmode', kind === 'shop');
     if (kind !== 'dialog') dlg = null;
   }
   function closeUI() {
@@ -559,6 +560,7 @@
     uiEl.classList.remove('cine');
     uiEl.classList.remove('dlgmode');
     uiEl.classList.remove('pausemode');
+    uiEl.classList.remove('shopmode');
     uiEl.classList.add('hidden');
     uiEl.innerHTML = '';
     if (cb) cb();   // 对话关闭后的回调（开场教学里推进流程）
@@ -717,7 +719,7 @@
   function slotItems(slot) {
     return ITEMS.filter((it) => it.slot === slot);
   }
-  // 商人的货物：来自 js/npcs.js 里商人 NPC 的 goods: [{ id: 装备 id（items.js）或道具 id（props.js）, count: 库存数量（0 = 不限量）, price: 售价（XP） }]（可在 npcEditor.html 的商人页面编辑）
+  // 商人的货物：来自 js/npcs.js 里商人 NPC 的 goods: [{ id: 装备 id（items.js）或道具 id（props.js）, count: 库存数量（0 = 不限量）, price: 售价（怪物碎片） }]（可在 npcEditor.html 的商人页面编辑）
   // 没写 goods 字段时退回默认：全部装备按各自 price 不限量出售（旧的商店行为）
   function merchantGoods() {
     const def = npcDef('merchant');
@@ -765,33 +767,33 @@
       c.drawImage(s.img, 0, 0, s.w, s.h, 0, 0, cv.width, cv.height);
     });
   }
-  // 商店：装备和道具在同一页里（按 js/npcs.js 里商人 goods 的顺序），不按装备部位分页
+  // 商店里当前列出的货物：按 js/npcs.js 里商人 goods 的顺序；已经拥有的装备不再显示（买过就消失），道具一直显示
+  function shopGoodsList(p) {
+    return merchantGoods().filter((g) => {
+      const k = goodKind(g);
+      if (!k) return false;
+      if (k.kind === 'item' && p && p.bag.indexOf(k.def.id) >= 0) return false;
+      return true;
+    });
+  }
+  // 商店：装备和道具在同一页里，不按装备部位分页
   function renderShop() {
     const p = game.player;
     let items = '';
-    merchantGoods().forEach((g, i) => {
+    shopGoodsList(p).forEach((g, i) => {
       const k = goodKind(g);
-      if (!k) return;
       const def = k.def;
       const left = goodLeft(g);
       const price = goodPrice(g);
       const soldOut = left <= 0;
+      const poor = !soldOut && game.xp < price;
       const icon = k.kind === 'item' ? def.id : 'prop:' + def.id;
-      let cls = '', st = '';
-      if (k.kind === 'item') {
-        const own = p.bag.indexOf(def.id) >= 0;
-        const on = p.eq[def.slot] === def.id;
-        const poor = !own && !soldOut && game.xp < price;
-        cls = on ? ' owned on' : own ? ' owned' : (soldOut || poor) ? ' poor' : '';
-        st = on ? '装备中' : own ? '点击穿戴' : soldOut ? '已售罄' : price + ' XP' + (left !== Infinity ? '（剩 ' + left + '）' : '');
-      } else {
+      let st = soldOut ? '已售罄' : price + ' 怪物碎片' + (left !== Infinity ? '（剩 ' + left + '）' : '');
+      if (k.kind === 'prop') {
         const cnt = propCount(p, def.id);
-        const poor = !soldOut && game.xp < price;
-        cls = (soldOut || poor) ? ' poor' : '';
-        st = soldOut ? '已售罄' : price + ' XP' + (left !== Infinity ? '（剩 ' + left + '）' : '');
         if (cnt > 0) st += ' · 已有 ' + cnt;
       }
-      items += '<button class="item' + cls + '" data-i="' + i + '">' +
+      items += '<button class="item' + ((soldOut || poor) ? ' poor' : '') + '" data-i="' + i + '">' +
         '<span class="iname"><canvas class="icn" width="24" height="24" data-icon="' + icon + '"></canvas>' +
         '<span>' + def.name + '<span class="desc">' + def.desc + '</span></span></span>' +
         '<span class="price">' + st + '</span></button>';
@@ -799,9 +801,8 @@
     if (!items) items = '<div class="sub" style="padding:10px 2px">商人暂时没有货物。</div>';
     openUI('shop',
       '<div class="panel shop"><h2>商店</h2>' +
-      '<div class="xpline">当前经验：' + game.xp + ' XP</div>' +
+      '<div class="xpline">怪物碎片：' + game.xp + '</div>' +
       '<div class="items">' + items + '</div>' +
-      '<div class="sub">点击购买：装备直接穿戴（已拥有的装备点击穿戴）· 道具放入背包 · Esc 离开</div>' +
       '<div class="row-btns"><button class="btn alt" id="ui-leave">离开商店</button></div></div>');
     paintItemIcons(uiEl);
     uiEl.querySelectorAll('.item').forEach((b) => { b.onclick = () => buyItem(+b.dataset.i); });
@@ -810,45 +811,26 @@
   function buyItem(idx) {
     const p = game.player;
     if (!p) return;
-    const g = merchantGoods()[idx];
+    const g = shopGoodsList(p)[idx];
     const k = g ? goodKind(g) : null;
     if (!k) return;
     const def = k.def;
+    const left = goodLeft(g);
+    if (left <= 0) { G.audio.hit(); return; }          // 已售罄
+    const price = goodPrice(g);
+    if (game.xp < price) { G.audio.hit(); return; }
+    game.xp -= price;
+    if (left !== Infinity) game.shopStock[def.id] = left - 1;   // 有限量货物扣库存
+    game.shopped = true;   // 记下「在商人处买过装备」，供 NPC 对话段的事件检测使用
     if (k.kind === 'prop') {
-      const left = goodLeft(g);
-      if (left <= 0) { G.audio.hit(); return; }          // 已售罄
-      const price = goodPrice(g);
-      if (game.xp < price) { G.audio.hit(); return; }
-      game.xp -= price;
-      if (left !== Infinity) game.shopStock[def.id] = left - 1;
       addProp(p, def.id, 1);
-      game.shopped = true;
       G.audio.chest();
-      G.particles.burst(p.x, p.y - 4, 14, { speed: 60, life: 0.4, color: ['#8fd8ff', PAL.y, PAL.w], size: 2 });
-      renderShop();
-      return;
-    }
-    if (p.bag.indexOf(def.id) < 0) {
-      const left = goodLeft(g);
-      if (left <= 0) {           // 已售罄
-        G.audio.hit();
-        return;
-      }
-      const price = goodPrice(g);
-      if (game.xp < price) {
-        G.audio.hit();
-        return;
-      }
-      game.xp -= price;
-      if (left !== Infinity) game.shopStock[def.id] = left - 1;   // 有限量货物扣库存
+    } else {
       p.bag.push(def.id);
-      game.shopped = true;   // 记下「在商人处买过装备」，供 NPC 对话段的事件检测使用
+      equipItem(p, def.slot, def.id);   // 买装备直接穿戴（已拥有的装备不在商店列表里）
       G.audio.heal();
-      G.particles.burst(p.x, p.y - 4, 14, { speed: 60, life: 0.4, color: ['#8fd8ff', PAL.y, PAL.w], size: 2 });
-    } else if (p.eq[def.slot] === def.id) {
-      return;
     }
-    equipItem(p, def.slot, def.id);
+    G.particles.burst(p.x, p.y - 4, 14, { speed: 60, life: 0.4, color: ['#8fd8ff', PAL.y, PAL.w], size: 2 });
     renderShop();
   }
   function itemInfoHtml(id) {
@@ -908,7 +890,7 @@
       '<div class="pbody">' +
       '<div class="pcol pcl-info"><div class="coltitle">角色</div>' +
       '<div class="stats">' +
-      stat('血量', p.hp + ' / ' + p.maxHp) + stat('经验', game.xp) + stat('攻击力', p.dmg) +
+      stat('血量', p.hp + ' / ' + p.maxHp) + stat('怪物碎片', game.xp) + stat('攻击力', p.dmg) +
       stat('冲刺能量', game.energy + ' / ' + ENERGY_MAX) + stat('冲刺距离', p.canDash ? dist + ' px' : '未解锁') + stat('杀敌数', game.kills) +
       '</div>' +
       (ronin ? '' : '<div class="eqinfo" id="ui-info">' + itemInfoHtml(infoId) + '</div>') +
@@ -1007,7 +989,7 @@
       if (inp.menuBack()) closeUI();
       else {
         const d = inp.digitPressed();
-        if (d && merchantGoods()[d - 1]) buyItem(d - 1);
+        if (d && shopGoodsList(game.player)[d - 1]) buyItem(d - 1);
       }
     } else if (game.ui === 'pause') {
       // 暂停菜单打开时游戏不暂停：只有 Esc / Backspace（或点「继续游戏」）才关闭，避免走跳时空格误关
@@ -1408,7 +1390,7 @@
           game.bannerText = 'DASH UNLOCKED';
         }
       }
-      // 掉落经验颗粒（数量由敌人类型决定：史莱姆 1、黄蜂/魔眼 2、巨汉 4）
+      // 掉落怪物碎片颗粒（数量由敌人类型决定：史莱姆 1、黄蜂/魔眼 2、巨汉 4）
       const n = e.t.xp || 1;
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2;
@@ -1737,7 +1719,7 @@
       }
     }
 
-    // 经验颗粒：先向外散开，再被主角吸引并吸收
+    // 怪物碎片颗粒：先向外散开，再被主角吸引并吸收
     for (let i = game.orbs.length - 1; i >= 0; i--) {
       const o = game.orbs[i];
       o.t += dt;
@@ -1806,8 +1788,8 @@
       sy += 16;
     }
 
-    // 右上角只显示经验值
-    const xx = 'XP ' + game.xp;
+    // 右上角只显示怪物碎片
+    const xx = '怪物碎片 ' + game.xp;
     G.text(xx, G.W - 6 - G.textWidth(xx), 6, '#8fd8ff', { shadow: PAL.k });
 
     // 横幅：纯英文用像素字体画在画布上；含中文的（章节名等）用 HTML 横幅显示在画布上方
@@ -1898,7 +1880,7 @@
     if (!s) return 'SLOT ' + (k + 1) + '  EMPTY';
     const m = (window.MAPS || [])[s.map | 0];
     const mid = m && m.id ? m.id : String((s.map | 0) + 1);
-    return 'SLOT ' + (k + 1) + '  M' + mid + '  XP' + (s.xp | 0) + '  K' + (s.kills | 0) + '  ' + fmtTime(s.played);
+    return 'SLOT ' + (k + 1) + '  M' + mid + '  怪物碎片' + (s.xp | 0) + '  K' + (s.kills | 0) + '  ' + fmtTime(s.played);
   }
 
   function titleScreen() {
@@ -2210,7 +2192,7 @@
       const fi = ((s.t * 18) | 0) % 2;
       G.draw(G.SPR.shuriken[fi].img, Math.round(s.x - c.x) - 12, Math.round(s.y - c.y) - 12);
     }
-    // 经验颗粒：蓝色小光点
+    // 怪物碎片颗粒：蓝色小光点
     for (const o of game.orbs) {
       const ox3 = Math.round(o.x - c.x), oy3 = Math.round(o.y - c.y + Math.sin(o.t * 9 + o.seed) * 1.5);
       G.px(ox3 - 2, oy3, 5, 1, '#8fd8ff');

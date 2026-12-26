@@ -73,7 +73,7 @@
       <select id="e-slot"></select>
     </div>
     <div class="row"><label>血量上限 hp</label><input type="number" id="e-hp" step="1"><label style="width:auto">攻击力 atk</label><input type="number" id="e-atk" step="1"></div>
-    <div class="row"><label>售价 price（XP）</label><input type="number" id="e-price" min="0" step="10"></div>
+    <div class="row"><label>售价 price（怪物碎片）</label><input type="number" id="e-price" min="0" step="10"></div>
     <div class="row"><label>说明 desc</label><input type="text" id="e-desc"></div>
     <div class="lab">特殊效果 fx（勾选即启用对应效果；多项可同时启用）</div>
     <div id="fxbox"></div>
@@ -324,7 +324,7 @@
     out.push('//   id     唯一标识（PRINCESS_GEAR / 存档 / 铁匠任务按 id 引用：d_princess、r_royal、w_broken、w_iron）');
     out.push("//   slot   部位：'head' 头饰 / 'dress' 长裙 / 'cape' 披风 / 'shoes' 鞋子 / 'weapon' 武器 / 'neck' 项链 / 'ring' 戒指");
     out.push('//   name   显示名；desc 说明（商店 / 暂停面板里显示）');
-    out.push('//   hp     血量上限增减（颗心）；atk 攻击力增减；price 商人处售价（XP，0 = 非卖品）');
+    out.push('//   hp     血量上限增减（颗心）；atk 攻击力增减；price 商人处售价（怪物碎片，0 = 非卖品）');
     out.push('//   fx     特殊效果标记（键名对应 game.js 的 recalc）：' + FX_KEYS.join(' / '));
     out.push("//   icon   像素图标字符网格（字符对应 gfx.js 调色板，'.' 透明）");
     out.push('window.ITEMS = [');
