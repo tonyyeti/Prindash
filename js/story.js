@@ -15,7 +15,8 @@ window.STORY = {
     { who: 'right', text: "“你们这些怪物，是从哪里冒出来的？！”" },
     { who: 'right', text: "“为什么要入侵我们国家？！”" },
     { who: 'left', text: "“父王和母后...”" },
-    { who: 'right', text: "“公主放心，国王和王后一定没事的！”" }
+    { who: 'right', text: "“公主放心，国王和王后一定没事的！”" },
+    { who: 'right', text: "“公主，你先上船！”" }
   ],
   dock2: [
     { who: 'right', text: "“啊！！！”" },
