@@ -105,6 +105,30 @@
     const grid = M.grid || [];
     const types = M.campTypes || [];
     const eCells = [];
+    // 路口（E）在高台顶面边缘上的判定：下方（南侧）紧挨高台（或连着已判定在高台上的路口格），
+    // 或自身周围 ≥2 格是高台 / 已判定在高台上的路口格 → 这一格仍算高台顶面（土路画在高台顶上，和平台连成一体）
+    const eHigh = new Set();
+    {
+      const gch = (x, y) => (x < 0 || y < 0 || x >= MW || y >= MH) ? '' : ((grid[y] || '')[x] || '');
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (let ty = 1; ty < MH - 1; ty++) {
+          for (let tx = 1; tx < MW - 1; tx++) {
+            if (gch(tx, ty) !== 'E') continue;
+            const k = ty * MW + tx;
+            if (eHigh.has(k)) continue;
+            const southHigh = gch(tx, ty + 1) === '^' || (gch(tx, ty + 1) === 'E' && eHigh.has((ty + 1) * MW + tx));
+            let n = 0;
+            if (gch(tx - 1, ty) === '^' || eHigh.has(ty * MW + tx - 1)) n++;
+            if (gch(tx + 1, ty) === '^' || eHigh.has(ty * MW + tx + 1)) n++;
+            if (gch(tx, ty - 1) === '^' || eHigh.has((ty - 1) * MW + tx)) n++;
+            if (southHigh) n++;
+            if (southHigh || n >= 2) { eHigh.add(k); changed = true; }
+          }
+        }
+      }
+    }
     for (let ty = 0; ty < MH; ty++) {
       const row = grid[ty] || '';
       for (let tx = 0; tx < MW; tx++) {
@@ -271,6 +295,8 @@
         }
         // 放在高台上的地面地标（篝火 / 出生点 / 商人 / 铁匠 / 铁砧 / 试炼碑等）：脚下仍铺高台顶面，不会凹下去
         if (t !== T_HIGH && HIGH_MARKS.indexOf(ch) >= 0 && onHighGrid(grid, tx, ty)) t = T_HIGH;
+        // 高台顶面边缘上的路口格也算高台顶面（土路画在高台顶上）
+        if (ch === 'E' && eHigh.has(ty * MW + tx)) t = T_HIGH;
         // 放在苔藓 / 洞穴地面 / 地牢石砖 / 雪地上的地标与建筑标记：脚下跟随周围的新地面，不留一块草地
         if (t === T_GRASS && FLOOR_MARKS.indexOf(ch) >= 0) t = floorAt(grid, tx, ty);
         if (tx === 0 || ty === 0 || tx === MW - 1 || ty === MH - 1) t = T_ROCK;   // 外圈永远是边界墙
@@ -775,38 +801,46 @@
         }
       }
     }
+    // 高台 / 山地顶面边缘：北/西/东三侧的 3px 棕色侧壁 + 南侧台面下沿倒角（崖壁本体在下面 4) 里另画）
+    // 高台顶面上的路口格铺完土路后也会调用它重画这层边缘（土路铺在高台顶上，不盖掉高台边缘）
+    function paintHighEdges(tx, ty, myT) {
+      const px = tx * T, py = ty * T;
+      // 北/西/东三侧：3px 棕色侧壁（像有厚度的立体块）
+      if (tileAt(tx, ty - 1) !== myT) {
+        x.fillStyle = '#b5835a'; x.fillRect(px, py, T, 1);
+        x.fillStyle = '#8a5c3c'; x.fillRect(px, py + 1, T, 1);
+        x.fillStyle = '#5c3c28'; x.fillRect(px, py + 2, T, 1);
+        x.fillStyle = '#c99565';
+        for (let i = 0; i < 3; i++) x.fillRect(px + ((Math.random() * (T - 2)) | 0), py + 1, 2, 1);
+      }
+      if (tileAt(tx - 1, ty) !== myT) {
+        x.fillStyle = '#5c3c28'; x.fillRect(px, py, 1, T);
+        x.fillStyle = '#8a5c3c'; x.fillRect(px + 1, py, 1, T);
+        x.fillStyle = '#b5835a'; x.fillRect(px + 2, py, 1, T);
+        x.fillStyle = '#c99565';
+        for (let i = 0; i < 3; i++) x.fillRect(px + 1, py + ((Math.random() * T) | 0), 1, 2);
+      }
+      if (tileAt(tx + 1, ty) !== myT) {
+        x.fillStyle = '#b5835a'; x.fillRect(px + T - 3, py, 1, T);
+        x.fillStyle = '#8a5c3c'; x.fillRect(px + T - 2, py, 1, T);
+        x.fillStyle = '#5c3c28'; x.fillRect(px + T - 1, py, 1, T);
+        x.fillStyle = '#c99565';
+        for (let i = 0; i < 3; i++) x.fillRect(px + T - 2, py + ((Math.random() * T) | 0), 1, 2);
+      }
+      // 台面下沿倒角
+      if (tileAt(tx, ty + 1) !== myT) {
+        x.fillStyle = myT === T_MOUNTAIN ? '#3f475b' : '#3b5c37'; x.fillRect(px, py + T - 2, T, 2);
+      }
+    }
     // 4) 高台 / 山地边缘：北/西/东描边，南侧画崖壁（山地与高台用同一套棕色崖壁）
     for (let ty = 0; ty < MH; ty++) {
       for (let tx = 0; tx < MW; tx++) {
         const myT = world.tiles[ty * MW + tx];
         if (myT !== T_HIGH && myT !== T_MOUNTAIN) continue;
-        const px = tx * T, py = ty * T;
-        // 北/西/东三侧：3px 棕色侧壁（像有厚度的立体块）
-        if (tileAt(tx, ty - 1) !== myT) {
-          x.fillStyle = '#b5835a'; x.fillRect(px, py, T, 1);
-          x.fillStyle = '#8a5c3c'; x.fillRect(px, py + 1, T, 1);
-          x.fillStyle = '#5c3c28'; x.fillRect(px, py + 2, T, 1);
-          x.fillStyle = '#c99565';
-          for (let i = 0; i < 3; i++) x.fillRect(px + ((Math.random() * (T - 2)) | 0), py + 1, 2, 1);
-        }
-        if (tileAt(tx - 1, ty) !== myT) {
-          x.fillStyle = '#5c3c28'; x.fillRect(px, py, 1, T);
-          x.fillStyle = '#8a5c3c'; x.fillRect(px + 1, py, 1, T);
-          x.fillStyle = '#b5835a'; x.fillRect(px + 2, py, 1, T);
-          x.fillStyle = '#c99565';
-          for (let i = 0; i < 3; i++) x.fillRect(px + 1, py + ((Math.random() * T) | 0), 1, 2);
-        }
-        if (tileAt(tx + 1, ty) !== myT) {
-          x.fillStyle = '#b5835a'; x.fillRect(px + T - 3, py, 1, T);
-          x.fillStyle = '#8a5c3c'; x.fillRect(px + T - 2, py, 1, T);
-          x.fillStyle = '#5c3c28'; x.fillRect(px + T - 1, py, 1, T);
-          x.fillStyle = '#c99565';
-          for (let i = 0; i < 3; i++) x.fillRect(px + T - 2, py + ((Math.random() * T) | 0), 1, 2);
-        }
+        const px = tx * T;
+        paintHighEdges(tx, ty, myT);
         if (tileAt(tx, ty + 1) !== myT) {
           const fy = ty * T + T;   // 崖壁向下伸进南侧相邻格，营造落差
-          // 台面下沿倒角
-          x.fillStyle = myT === T_MOUNTAIN ? '#3f475b' : '#3b5c37'; x.fillRect(px, fy - 2, T, 2);
           // 棕色岩壁：顶缘高光 → 崖沿暗线 → 岩体（不规则块面明暗 + 裂缝）→ 底部阴影
           x.fillStyle = '#e3b081'; x.fillRect(px, fy, T, 1);
           x.fillStyle = '#6b4630'; x.fillRect(px, fy + 1, T, 1);
@@ -935,6 +969,7 @@
     }
 
     // 5) 路口格：土路（游戏里不画箭头，只在编辑器里显示方向）；山洞格不铺土路
+    //    在高台顶面上的路口（所在格仍算高台顶面）：土路铺在高台顶上，再补回高台边缘的 3px 侧壁 / 倒角
     for (const pt of world.portals) {
       if (pt.cave) continue;
       for (const c of pt.cells) {
@@ -944,6 +979,7 @@
         for (let i = 0; i < 8; i++) x.fillRect(px + ((Math.random() * 14) | 0), py + ((Math.random() * 14) | 0), 2, 1);
         x.fillStyle = '#a58d63';
         for (let i = 0; i < 4; i++) x.fillRect(px + ((Math.random() * 14) | 0), py + ((Math.random() * 14) | 0), 1, 1);
+        if (world.tiles[c.ty * MW + c.tx] === T_HIGH) paintHighEdges(c.tx, c.ty, T_HIGH);
       }
     }
     // 6) 外圈边界格：不绘制任何地形，整圈涂黑
