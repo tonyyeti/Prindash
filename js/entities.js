@@ -329,7 +329,7 @@
       this.parryFx = Math.max(0, this.parryFx - dt);
       this.stealthT = Math.max(0, this.stealthT - dt);
 
-      // 岩石上方不能停留：冲过岩石却停在岩石上 → 从起冲的一侧滑下去（滑落期间不接受操作）
+      // 岩石上方不能停留：冲过岩石却停在岩石上 → 滑到最近的可站立地面（滑落期间不接受操作）
       if (this.slideT > 0) {
         this.slideT = Math.max(0, this.slideT - dt);
         const k = ease(1 - this.slideT / SLIDE_T);
@@ -545,7 +545,7 @@
           }
         }
       }
-      // 冲刺越过岩石却没能冲出去（停在岩石上）：岩石上不能停留，从起冲一侧滑下去
+      // 冲刺越过岩石却没能冲出去（停在岩石上）：岩石上不能停留，滑到最近的可站立地面
       if (this.dashT <= 0 && G.world.overlapsRock(this)) this.startSlide();
 
       // 冲刺撞击：碰到敌人就造成伤害，每个敌人每次冲刺只结算一次
@@ -651,10 +651,11 @@
       }
     }
 
-    // 冲刺停在岩石上：从当前位置滑回本轮的起冲点（滑落时限免伤）
+    // 冲刺停在岩石上：滑到最近的可站立地面（找不到时退回起冲点；滑落时限免伤）
     startSlide() {
+      const tg = G.world.nearestGround ? G.world.nearestGround(this.x, this.y, this.w, this.h) : null;
       this.slideX0 = this.x; this.slideY0 = this.y; this.slideZ0 = Math.max(this.z, G.world.ROCK_H);
-      this.slideX1 = this.dashX; this.slideY1 = this.dashY;
+      this.slideX1 = tg ? tg.x : this.dashX; this.slideY1 = tg ? tg.y : this.dashY;
       this.slideT = SLIDE_T;
       this.dashT = 0;
       this.thrust = 0;

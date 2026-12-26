@@ -1700,6 +1700,24 @@
     return false;
   };
 
+  // 离 (x, y) 最近的可站立平地（冲过岩石却停在岩石上时滑落到这里）：返回最近可行站位格中心 { x, y }，附近找不到返回 null
+  // 用 collides（不传 isPlayer → 水面也算阻挡）排除岩石 / 水面 / 高台 / 障碍，站在该格中心不压到任何阻挡格即可站立
+  world.nearestGround = function (x, y, w, h) {
+    const tx0 = Math.floor(x / T), ty0 = Math.floor(y / T);
+    let best = null, bestD = 1e9;
+    for (let ty = ty0 - 8; ty <= ty0 + 8; ty++) {
+      for (let tx = tx0 - 8; tx <= tx0 + 8; tx++) {
+        const cx = (tx + 0.5) * T, cy = (ty + 0.5) * T;
+        const d = Math.hypot(cx - x, cy - y);
+        if (d >= bestD) continue;
+        if (world.collides({ x: cx, y: cy, w: w, h: h, z: 0, dashT: 0 })) continue;
+        best = { x: cx, y: cy };
+        bestD = d;
+      }
+    }
+    return best;
+  };
+
   // 按实体当前高度判定碰撞：普通岩石走路/跳跃都挡，只有空中冲刺（dashT > 0 且 air，即跳起来后再冲）能越过去，地面冲刺也挡，且岩石顶不能站立；
   // 树和巨岩任何高度都挡；高台在 z 不够高时挡；河水只挡地面单位；
   // 地图外圈始终是边界墙；高台南侧的崖壁格（北邻是高台）：脚底越过墙根（该格底边）就挡住，脚底正好到墙根即可停下
