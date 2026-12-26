@@ -993,7 +993,7 @@
 
   // ---------------- 山峰（雪峰 V / 山地 N）：4 邻接相连的山峰格（前后左右都算）合成一整座山 ----------------
   // world.peaks 里每个元素是一个连通块（包围框 c0..c1 × r0..r1，最多可到 9×9 等大块），整块一起绘制：
-  // 整个包围框是一堵「高台侧壁同色」的棕色岩壁，顶部是起伏的雪顶山脊；东西两侧做成台阶 / 岩突，不画成笔直竖线。
+  // 整个包围框是一堵「高台侧壁同色」的棕色岩壁，顶部是圆润起伏的山脊（无积雪）；靠受光 / 背光 + 离山脊远近的明暗层次做出体积感。
   world.drawPeakCluster = function (ctx, px, py, comp) {
     const W = (comp.c1 - comp.c0 + 1) * T, H = (comp.r1 - comp.r0 + 1) * T;
     // 山地：整座山连同最下面一格的崖壁一起画（岩体同色调、同纹理一路接到底），不依赖烘焙崖壁 → 山峰与底部没有断层
@@ -1002,7 +1002,9 @@
     const seed = ((comp.seed || 1) * 2654435761) >>> 0;
     const A = Math.max(14, Math.min(72, 18 + Math.round((W - T) * 0.42), comp.r0 * T - 2));   // 山顶高出最上行的像素：单格 18，越宽越高（上限 72，且不超出地图上边界）
     const rnd = (i) => { const v = Math.sin(seed * 0.0001 + i * 12.9898) * 43758.5453; return v - Math.floor(v); };
-    // 山顶峰：窄的（单格 / 两格）是一个尖峰；宽的（≥3 格）是 2~3 个峰错落相连的一道山脊（鞍部相连，仍是同一座山）
+    // 圆顶山包形状（smoothstep：顶部斜率为 0，顶是圆的不是尖的）
+    const pshape = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
+    // 山顶峰：窄的（单格 / 两格）是一个圆顶山包；宽的（≥3 格）是 2~3 个高低不同的圆顶连成一道山脊（鞍部相连，仍是同一座山）
     const peaks = [];
     if (W <= 24) {
       peaks.push([(W - 1) / 2, A, Math.max(1, (W - 1) / 2)]);
@@ -1013,21 +1015,21 @@
       for (let i = 0; i < npk; i++) {
         const pxx = W * (fr[i] + (rnd(i + 1) - 0.5) * 0.05);
         const hgt = Math.min(A, A * (hf[i] + (rnd(i + 11) - 0.5) * 0.08));
-        peaks.push([pxx, hgt, W * 0.55]);
+        peaks.push([pxx, hgt, W * 0.56]);
       }
     }
     const tops = new Array(W), domPeak = new Array(W);
     for (let x = 0; x < W; x++) {
       let h = 0, bi = 0;
       for (let i = 0; i < peaks.length; i++) {
-        const v = Math.max(0, 1 - Math.abs(x - peaks[i][0]) / peaks[i][2]);
-        const hh = peaks[i][1] * Math.pow(v, 1.1);
+        const v = 1 - Math.abs(x - peaks[i][0]) / peaks[i][2];
+        const hh = peaks[i][1] * pshape(v);
         if (hh > h + 0.001) { h = hh; bi = i; }
       }
       domPeak[x] = bi;
       if (W > 24) {
         h *= Math.min(1, x / 7, (W - 1 - x) / 7);                                   // 两端 7px 内斜落到台面角上
-        if (x > 1 && x < W - 2) h += (((x * 7 + (seed & 255)) % 5) - 2) * 0.8;     // 山脊岩石起伏
+        if (x > 1 && x < W - 2) h += (((x * 7 + (seed & 255)) % 5) - 2) * 0.7;     // 山脊岩石起伏
       }
       tops[x] = -Math.round(Math.max(0, h));
     }
@@ -1050,10 +1052,10 @@
       rowL[y] = inL[yy];
       rowR[y] = W - 1 - inR[yy];
     }
-    // 每列雪盖厚度（沿山脊向下 7~11px + 雪沿滴落）
-    const snowD = new Array(W);
-    for (let x = 0; x < W; x++) snowD[x] = 7 + ((x * 3 + seed) & 3) + (((x * 7 + seed) & 5) === 0 ? 2 : 0);
-    // 明暗：按该列所属山峰的峰脊分左右（迎光左亮、背光右暗），交界随高度左右抖动，做成岩石折线（不出现一条笔直的中缝）
+    // 每列山脊下方留出多少像素不做岩块斑块（保持脊线干净）+ 起伏
+    const rimD = new Array(W);
+    for (let x = 0; x < W; x++) rimD[x] = 7 + ((x * 3 + seed) & 3);
+    // 明暗分界：按该列所属山峰的中轴分左右（迎光左亮、背光右暗），交界随高度左右抖动，做成岩石折线（不出现一条笔直的中缝）
     const litAt = (x, y) => {
       const xc = Math.max(0, Math.min(W - 1, x));
       const pkx = peaks[domPeak[xc]][0];
@@ -1065,43 +1067,37 @@
       if (y < 0) return x >= 0 && x <= W - 1;      // 山脊高出包围框上沿的部分（y<0）：不做两侧台阶
       return x >= rowL[y] && x <= rowR[y];
     };
-    // 1) 底色 + 雪盖（x 允许画到格外的 -3..W+2，用来画外凸的岩石突起）
+    // 1) 岩体底色：无积雪；立体感来自「受光 / 背光 × 离山脊远近」的明暗层次（脊顶受光棱最亮 → 往下渐暗；左侧受光、右侧背光）
     for (let x = -3; x < W + 3; x++) {
       const xc = Math.max(0, Math.min(W - 1, x));
       const ty0 = tops[xc];
-      const sd = snowD[xc];
       for (let y = ty0; y <= HH - 1; y++) {
         if (!inside(x, y)) continue;
         const depth = y - ty0;
         const lit = litAt(x, y);
         let col;
-        if (depth <= sd) {
-          col = lit ? '#f4f8fd' : '#c9d8ea';
-          if (!lit && ((x + y) & 3) === 0) col = '#aebfd6';
-          if (depth === 0 && ((x * 3 + seed) & 5) === 0) col = '#ffffff';
-        } else if (depth === sd + 1) {
-          col = lit ? '#b5835a' : '#8a5c3c';            // 雪沿下方一圈岩沿
-        } else {
-          col = lit ? '#9a6844' : '#7a5033';
-          if (SKIRT && y >= HH - 3) col = lit ? '#8a5c3c' : '#6b4630';   // 最底下几行略压暗，收住山脚
-        }
+        if (depth <= 2) col = lit ? '#c99565' : '#a0704a';                 // 脊顶受光棱
+        else if (depth <= 13) col = lit ? '#b5835a' : '#8a5c3c';            // 近山脊亮面
+        else if (depth <= HH * 0.58) col = lit ? '#a2704a' : '#7a5033';     // 山腰
+        else col = lit ? '#8a5c3c' : '#66432c';                             // 山脚渐暗
+        if (SKIRT && y >= HH - 3) col = lit ? '#7f5536' : '#5a3b26';        // 最底下几行压暗收脚
         ctx.fillStyle = col;
         ctx.fillRect(px + x, py + y, 1, 1);
       }
     }
-    // 2) 岩面块状明暗（不规则岩块，只画在雪线以下的岩体上；一直分布到山脚崖壁）
-    const nPatch = Math.round((W * HH) / 130);
+    // 2) 岩面块状明暗（不规则岩块，只画在离山脊 7px 以下的岩体上；同色系微调，不打乱明暗层次）
+    const nPatch = Math.round((W * HH) / 150);
     for (let i = 0; i < nPatch; i++) {
       const rx = Math.floor(rnd(i * 3 + 20) * W);
       const ry = Math.floor(rnd(i * 3 + 21) * HH);
       const rw = 3 + Math.floor(rnd(i * 3 + 22) * 5), rh = 2 + Math.floor(rnd(i * 3 + 23) * 3);
       const kind = rnd(i * 3 + 24);
       for (let x = rx; x < Math.min(W, rx + rw); x++) {
-        const top = Math.max(ry, tops[x] + snowD[x] + 2);
+        const top = Math.max(ry, tops[x] + rimD[x] + 2);
         const bot = Math.min(HH - 2, ry + rh);
         if (bot < top) continue;
         const lit = litAt(x, top);
-        ctx.fillStyle = kind < 0.45 ? (lit ? '#7a5033' : '#5c3c28') : (lit ? '#b5835a' : '#8a5c3c');
+        ctx.fillStyle = kind < 0.5 ? (lit ? '#8f6039' : '#68462d') : (lit ? '#b5835a' : '#875a39');
         for (let y = top; y <= bot; y++) if (inside(x, y)) ctx.fillRect(px + x, py + y, 1, 1);
       }
     }
@@ -1110,7 +1106,7 @@
     for (let i = 0; i < nCrack; i++) {
       let cx2 = Math.floor(((i + 0.5) / nCrack) * W + (rnd(i + 60) - 0.5) * 10);
       cx2 = Math.max(2, Math.min(W - 3, cx2));
-      let cy2 = Math.max(tops[cx2] + snowD[cx2] + 3, Math.floor(rnd(i + 70) * H * 0.4 + 4));
+      let cy2 = Math.max(tops[cx2] + rimD[cx2] + 3, Math.floor(rnd(i + 70) * H * 0.4 + 4));
       const len = 6 + Math.floor(rnd(i + 80) * 9) + (SKIRT ? 4 : 0);
       ctx.fillStyle = '#553524';
       for (let k = 0; k < len && cy2 < HH - 2; k++) {
@@ -1123,7 +1119,7 @@
         cy2++;
       }
     }
-    // 4) 山脊轮廓（顶边 1px 深棕）+ 外侧陡坡补描 + 受光岩沿
+    // 4) 山脊轮廓（顶边 1px 深棕）+ 外侧陡坡补描
     for (let x = 0; x < W; x++) {
       const ty0 = tops[x];
       ctx.fillStyle = '#3a2418';
@@ -1131,18 +1127,12 @@
       const tL = x > 0 ? tops[x - 1] : 99, tR = x < W - 1 ? tops[x + 1] : 99;
       if (tL > ty0 + 1) ctx.fillRect(px + x - 1, py + ty0, 1, 1);
       if (tR > ty0 + 1) ctx.fillRect(px + x + 1, py + ty0, 1, 1);
-      if (tL > ty0 + 1 && litAt(x, ty0 + 2)) { ctx.fillStyle = '#c99565'; ctx.fillRect(px + x, py + ty0 + 1, 1, 2); }
     }
     // 两侧轮廓：每一行贴着左右边界的像素描 1px 深棕（台阶 / 岩突的轮廓线）
     ctx.fillStyle = '#3a2418';
     for (let y = 0; y < HH; y++) {
       ctx.fillRect(px + rowL[y], py + y, 1, 1);
       ctx.fillRect(px + rowR[y], py + y, 1, 1);
-    }
-    // 5) 峰顶亮雪 + 底边收边（山地的崖壁已经和山体画成一体，底边就在整块最下面；雪峰山脚直接在地面上投一条阴影）
-    for (const pk2 of peaks) {
-      const px2 = Math.round(pk2[0]);
-      if (px2 > 0 && px2 < W && pk2[1] >= A * 0.6) { ctx.fillStyle = '#ffffff'; ctx.fillRect(px + px2 - 1, py + tops[px2], 2, 2); }
     }
     // 山地山脚崖壁上嵌入的山洞拱门（和烘焙的普通洞口同款），画在崖壁对应的格子里
     if (SKIRT && comp.caves && comp.caves.length) {
@@ -1163,6 +1153,7 @@
         ctx.fillStyle = '#2a3040'; ctx.fillRect(ax + 3, ay + T - 4, 10, 1);
       }
     }
+    // 5) 底边收边（山地的崖壁已经和山体画成一体，底边就在整块最下面；雪峰山脚直接在地面上投一条阴影）
     ctx.fillStyle = '#5c3c28';
     ctx.fillRect(px, py + HH - 1, W, 1);
     if (SKIRT) {
