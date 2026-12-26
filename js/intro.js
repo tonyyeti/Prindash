@@ -577,7 +577,8 @@
           const bsp = G.SPR.boatOK;
           ctx.drawImage(bsp.img, 0, 10, bsp.w, 5, sx - 14, sy + 2, bsp.w, 5);
         }
-        if (d.spearLanded) G.drawSpear(sx - 7, sy + 0, -1.85, 7);
+        const ic = G.SPR.itemIcon && G.SPR.itemIcon['w_broken'];
+        if (d.spearLanded && ic) G.draw(ic.img, sx - 21, sy - 12);
       }
     });
     list.sort((a, b) => a.y - b.y);
@@ -592,7 +593,15 @@
       const y = lerp(sy0, sy1, u) - Math.sin(u * Math.PI) * 44;
       const ang = -2.2 + u * 11.5;
       if (Math.random() < 0.85) fxBurst(x, y, 1, { speed: 14, life: 0.3, color: ['#ffcd75', '#ffffff', '#ffcd75'] });
-      G.drawSpear(Math.round(x - camX), Math.round(y - camY), ang, 8);
+      const ic = G.SPR.itemIcon && G.SPR.itemIcon['w_broken'];
+      if (ic) {
+        ctx.save();
+        ctx.translate(Math.round(x - camX), Math.round(y - camY));
+        ctx.rotate(ang + 2.356);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(ic.img, -6, -6);
+        ctx.restore();
+      }
     }
     fxDraw(camX, camY);
     weather(t + 40);

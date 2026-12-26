@@ -2115,14 +2115,15 @@
     if (spk && pl0 && pl0.bag.indexOf('w_broken') < 0 && pl0.bag.indexOf('w_iron') < 0) {
       const sx = Math.round(spk.x - c.x), sy = Math.round(spk.y - c.y);
       ctx.fillStyle = 'rgba(0,0,0,0.26)';
-      ctx.fillRect(sx - 8, sy + 1, 16, 3);
-      G.drawSpear(sx - 5, sy - 2, 0.32, 13);
+      ctx.fillRect(sx - 6, sy + 1, 14, 3);
+      const spkIc = G.SPR.itemIcon && G.SPR.itemIcon['w_broken'];
+      if (spkIc) G.draw(spkIc.img, sx - 6, sy - 11);
       const bl = ((game.time * 5 + spk.x) | 0) % 4;
       if (bl === 0) {
         G.px(sx - 1, sy - 9, 1, 3, PAL.w);
         G.px(sx - 2, sy - 8, 3, 1, PAL.w);
       } else if (bl === 1) {
-        G.px(sx + 12, sy - 4, 1, 1, PAL.l);
+        G.px(sx + 8, sy - 6, 1, 1, PAL.l);
         G.px(sx - 9, sy - 2, 1, 1, PAL.l);
       }
     }
