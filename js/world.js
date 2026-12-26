@@ -1067,8 +1067,24 @@
       }
       return runs;
     }
-    // 山洞在可走地面南侧（嵌在岩壁里、只朝北开口）：不画成内凹通道，也不画拱门——山洞格就是普通洞穴地面，只在北侧画亮光（洞口亮边 + 洒在北侧地面上的光斑 + 斜光柱 + 光尘）
+    // 山洞在可走地面南侧（嵌在岩壁里、只朝北开口）：山洞格本身渲染成洞穴顶部（黑色主体 + 洞壁色边缘，北侧只一道棕色线），不画拱门，只在北侧画亮光
     function paintCaveOpening(pt, runs) {
+      const set = new Set();
+      for (const cc of pt.cells) set.add(cc.ty * MW + cc.tx);
+      const ceilLike = (tx, ty) => tileAt(tx, ty) === T_CAVE_CEIL || set.has(ty * MW + tx);
+      // 1) 山洞格画成洞穴顶部（和 d 洞顶同款：黑体 + 棕色边；北侧黑体多伸出 5px + 一道棕色线）
+      for (const cc of pt.cells) {
+        const px = cc.tx * T, py = cc.ty * T;
+        x.fillStyle = '#07070b'; x.fillRect(px, py, T, T);
+        if (!ceilLike(cc.tx, cc.ty - 1)) {
+          x.fillStyle = '#07070b'; x.fillRect(px, py - 5, T, 5);
+          x.fillStyle = '#573e2c'; x.fillRect(px, py - 7, T, 2);
+        }
+        if (!ceilLike(cc.tx, cc.ty + 1)) { x.fillStyle = '#4a3324'; x.fillRect(px, py + T - 2, T, 2); x.fillStyle = '#3a291c'; x.fillRect(px, py + T - 3, T, 1); }
+        if (!ceilLike(cc.tx - 1, cc.ty)) { x.fillStyle = '#4a3324'; x.fillRect(px, py, 2, T); x.fillStyle = '#3a291c'; x.fillRect(px + 2, py, 1, T); }
+        if (!ceilLike(cc.tx + 1, cc.ty)) { x.fillStyle = '#4a3324'; x.fillRect(px + T - 2, py, 2, T); x.fillStyle = '#3a291c'; x.fillRect(px + T - 3, py, 1, T); }
+      }
+      // 2) 北侧的亮光
       for (const r of runs) {
         const ox = r.x0 * T, oy = r.ty * T, ow = r.n * T;
         // 洒在北侧可走地面上的光斑：离门口越远越淡，并沿可走地面向两侧稍稍扩散
@@ -1256,10 +1272,9 @@
       ctx.fillRect(ox, oy, T, T);
       const upC = tileAt(c.tx, c.ty - 1), dnC = tileAt(c.tx, c.ty + 1), lfC = tileAt(c.tx - 1, c.ty), rtC = tileAt(c.tx + 1, c.ty);
       if (upC !== T_CAVE_CEIL) {
-        // 北侧屋檐：向上（北）多伸出 6px，像树冠一样能遮住紧贴在洞顶北侧的角色下半身
-        ctx.fillStyle = '#573e2c'; ctx.fillRect(ox, oy - 7, T, 6);
-        ctx.fillStyle = '#8a6440'; for (let i = 2; i < T - 2; i += 5) ctx.fillRect(ox + i, oy - 7, 2, 1);
-        ctx.fillStyle = '#3a291c'; ctx.fillRect(ox, oy - 1, T, 3);
+        // 北侧：黑色主体向北多伸出 5px（像树冠一样能遮住紧贴在洞顶北侧的角色下半身），最外面只画一道棕色线
+        ctx.fillStyle = '#07070b'; ctx.fillRect(ox, oy - 5, T, 5);
+        ctx.fillStyle = '#573e2c'; ctx.fillRect(ox, oy - 7, T, 2);
       }
       if (dnC !== T_CAVE_CEIL) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox, oy + T - 2, T, 2); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox, oy + T - 3, T, 1); }
       if (lfC !== T_CAVE_CEIL) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox, oy, 2, T); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox + 2, oy, 1, T); }
