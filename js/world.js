@@ -54,7 +54,7 @@
     },
     start: null, camps: [], saves: [], portals: [], npcs: [], trials: [], boats: [], trees: [], boulders: [], rocks: [], pickups: [], houses: [],
     castles: [], ancientTrees: [], peaks: [], abbeys: [], fortresses: [], darkCastles: [], spear: null, chests: [], necklaces: [], torches: [], ceilings: [],
-    mapIndex: 0, name: '', tag: ''
+    mapIndex: 0, name: '', tag: '', template: '',
   });
   world.mapCount = () => MAPS.length;
 
@@ -78,6 +78,7 @@
     world.mapIndex = i;
     world.name = M.name || ('地图 ' + (i + 1));
     world.tag = M.tag || ('CHAPTER ' + (i + 1));
+    world.template = M.template || '';   // 用哪个地图模板生成的（'cave' 山洞模板的地图整体压暗一点）
     MW = G.MW = M.width || 68;
     MH = G.MH = M.height || 40;
     W = MW * T;
@@ -1167,6 +1168,11 @@
     x.fillRect(0, H - T, W, T);
     x.fillRect(0, 0, T, H);
     x.fillRect(W - T, 0, T, H);
+    // 山洞模板生成的地图（M.template === 'cave'）：整体亮度压暗一点（只压烘焙的底图，火把 / 洞口的光和角色保持原亮度，在暗处更突出）
+    if (world.template === 'cave') {
+      x.fillStyle = 'rgba(8,6,14,0.17)';
+      x.fillRect(0, 0, W, H);
+    }
     world.canvas = c;
   }
 
