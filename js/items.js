@@ -3,14 +3,14 @@
 //   id     唯一标识（PRINCESS_GEAR / 存档 / 铁匠任务按 id 引用：d_princess、r_royal、w_broken、w_iron）
 //   slot   部位：'head' 头饰 / 'dress' 长裙 / 'cape' 披风 / 'shoes' 鞋子 / 'weapon' 武器 / 'neck' 项链 / 'ring' 戒指
 //   name   显示名；desc 说明（商店 / 暂停面板里显示）
-//   hp     血量上限增减（颗心）；atk 攻击力增减；price 商人处售价（怪物碎片，0 = 非卖品）
+//   hp     血量上限增减（颗心）；atk 攻击力增减；price 商人处售价（XP，0 = 非卖品）
 //   fx     特殊效果标记（键名对应 game.js 的 recalc）：bubbles / thorns / thornRing / pray / wind / pegasus / ninja / windBlade / silver / trident / sweep / crystal / steel / cloak / bushi / ulti / stealth / shuriken
 //   icon   像素图标字符网格（字符对应 gfx.js 调色板，'.' 透明）
 window.ITEMS = [
   {
     id: "h_tiara", slot: "head", name: "公主头冠",
     hp: 1, atk: 0, price: 250,
-    desc: "血量上限 +1 颗心",
+    desc: "公主日常佩戴的头冠，镶嵌着璀璨的蓝宝石 。（血量上限增加 1 颗心）",
     fx: {},
     icon: [
       '............',
@@ -30,7 +30,7 @@ window.ITEMS = [
   {
     id: "h_pearl", slot: "head", name: "珍珠头冠",
     hp: 0, atk: 0, price: 400,
-    desc: "人鱼族的工匠制作的头冠，顶部镶嵌着5颗珍珠，似乎蕴含了微量的大海的魔力。",
+    desc: "人鱼族的工匠制作的头冠，顶部镶嵌着5颗珍珠，似乎蕴含了微量的大海的魔力。（攻击时会产生泡泡）",
     fx: { bubbles: true },
     icon: [
       '............',
@@ -70,7 +70,7 @@ window.ITEMS = [
   {
     id: "d_princess", slot: "dress", name: "公主长裙",
     hp: 1, atk: 0, price: 0,
-    desc: "血量上限 +1 颗心",
+    desc: "公主日常穿着的长裙，白色纱制的裙身上镶嵌宝石，边缘缝制金色的流苏。（血量上限增加 1 颗心）",
     fx: {},
     icon: [
       '............',
@@ -270,7 +270,7 @@ window.ITEMS = [
   {
     id: "w_broken", slot: "weapon", name: "破损铁枪",
     hp: 0, atk: 1, price: 0,
-    desc: "攻击力 +1",
+    desc: "护卫骑士佩戴的铁枪，在战斗中破损了，枪身布满了裂纹，枪头也折断了。（攻击力 +1）",
     fx: {},
     icon: [
       '............',
@@ -290,7 +290,7 @@ window.ITEMS = [
   {
     id: "w_iron", slot: "weapon", name: "铁枪",
     hp: 0, atk: 2, price: 200,
-    desc: "攻击力 +2",
+    desc: "护卫骑士佩戴的铁枪，经过小岛铁匠的修复，已经恢复了锋芒。（攻击力 +2）",
     fx: {},
     icon: [
       '.k..........',
@@ -450,7 +450,7 @@ window.ITEMS = [
   {
     id: "r_royal", slot: "ring", name: "皇家戒指",
     hp: 1, atk: 0, price: 0,
-    desc: "血量上限 +1 颗心",
+    desc: "皇室日常佩戴的戒指，镶嵌着璀璨的蓝宝石 。（血量上限增加 1 颗心）",
     fx: {},
     icon: [
       '............',

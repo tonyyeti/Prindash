@@ -3,12 +3,12 @@
 //   id     唯一标识（铁匠任务按 id 用 anvil / block；怪物精华 monster_essence 由清空怪物营地概率掉落）
 //   name   显示名；desc 说明（暂停菜单里指向 / 点击道具格时显示）
 //   effect 使用效果：'none' 不能直接使用（任务道具，如交给铁匠）/ 'heal1' 使用后恢复 1 颗心
-//   icon   12×12 像素图标字符网格（字符对应 gfx.js 调色板，'.' 透明）
+//   icon   像素图标字符网格（字符对应 gfx.js 调色板，'.' 透明）
 (window.PROPS = window.PROPS || []);
 window.PROPS.length = 0;
 window.PROPS.push({
-  id: 'anvil', name: '铁砧', effect: 'none',
-  desc: '铁匠丢失的铁砧。交给铁匠就能修复破损的铁枪。',
+  id: "anvil", name: "铁砧", effect: 'none',
+  desc: "铁匠丢失的铁砧。交给铁匠就能修复破损的铁枪。",
   icon: [
     '............',
     '..kkkkkkkk..',
@@ -25,8 +25,8 @@ window.PROPS.push({
   ]
 });
 window.PROPS.push({
-  id: 'block', name: '铁块', effect: 'none',
-  desc: '铁匠丢失的铁块。交给铁匠就能修复破损的铁枪。',
+  id: "block", name: "铁块", effect: 'none',
+  desc: "铁匠丢失的铁块。交给铁匠就能修复破损的铁枪。",
   icon: [
     '............',
     '............',
@@ -43,8 +43,8 @@ window.PROPS.push({
   ]
 });
 window.PROPS.push({
-  id: 'monster_essence', name: '怪物精华', effect: 'heal1',
-  desc: '怪物营地被清空时偶尔凝结出的精华。使用后恢复 1 颗心（在暂停菜单的「道具」格里点击使用）。',
+  id: "monster_essence", name: "怪物精华", effect: 'heal1',
+  desc: "怪物被消灭时偶尔凝结出的精华。使用后恢复 1 颗心。",
   icon: [
     '............',
     '.....kk.....',

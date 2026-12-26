@@ -319,8 +319,9 @@
     game.trial = null;
     const q = (s.quest && typeof s.quest === 'object') ? s.quest : {};
     game.quest = { anvil: !!q.anvil, forged: !!q.forged };   // 旧档的 block 字段忽略（铁匠任务现在只需要铁砧）
-    // 旧存档只有任务标记：把已找回的铁砧补进道具栏（旧档道具栏里残留的铁块读档时清掉）
-    if (game.quest.anvil && !p.props.anvil) p.props.anvil = 1;
+    // 旧存档只有任务标记：把已找回的铁砧补进道具栏；铁枪已修好（铁砧早已交给铁匠）时不再补，并清掉旧档残留的铁砧 / 铁块
+    if (game.quest.forged) delete p.props.anvil;
+    else if (game.quest.anvil && !p.props.anvil) p.props.anvil = 1;
     delete p.props.block;
     // 兜底：公主存档里没有武器（开场教学途中存档 / 旧档）时补发「破损的铁枪」，避免读档后无法攻击
     if (HEROES[hero].tmpl === 'princess' && !p.eq.weapon && p.bag.indexOf('w_broken') < 0 && p.bag.indexOf('w_iron') < 0 && !game.quest.forged) {
@@ -696,8 +697,8 @@
     if (i >= 0) p.bag.splice(i, 1);
     if (p.bag.indexOf('w_iron') < 0) p.bag.push('w_iron');
     if (p.eq.weapon === 'w_broken') p.eq.weapon = 'w_iron';
-    removeProp(p, 'anvil', 1);   // 铁砧交给铁匠，从道具栏扣掉（旧档里若还有铁块也一并收走）
-    removeProp(p, 'block', 1);
+    // 铁砧交给铁匠：从道具栏彻底清掉（旧档里若还有铁块也一并收走）；game.quest.anvil 保持为 true，地图上的铁砧拾取点不会重新出现
+    if (p.props) { delete p.props.anvil; delete p.props.block; }
     const hp0 = p.hp;
     recalc(p);
     p.hp = Math.max(1, Math.min(p.maxHp, hp0));
