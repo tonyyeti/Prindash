@@ -53,7 +53,7 @@
       MOUNTAIN: T_MOUNTAIN, CAVE_CEIL: T_CAVE_CEIL, CAVE_PIT: T_CAVE_PIT
     },
     start: null, camps: [], saves: [], portals: [], npcs: [], trials: [], boats: [], trees: [], boulders: [], rocks: [], pickups: [], houses: [],
-    castles: [], ancientTrees: [], peaks: [], abbeys: [], fortresses: [], darkCastles: [], spear: null, chests: [], necklaces: [], torches: [], ceilings: [],
+    castles: [], ancientTrees: [], peaks: [], abbeys: [], fortresses: [], darkCastles: [], spear: null, chests: [], necklaces: [], torches: [], ceilings: [], caveOpenCells: new Set(),
     mapIndex: 0, name: '', tag: '', template: '',
   });
   world.mapCount = () => MAPS.length;
@@ -107,6 +107,7 @@
     world.necklaces = [];
     world.torches = [];
     world.ceilings = [];
+    world.caveOpenCells = new Set();   // 在可走地面南侧、嵌在岩壁里的山洞格（渲染成洞穴顶部，和 d 洞顶连成一片）
     world.chestTiles = new Set();   // 宝箱所在的格子（挡住主角/敌人，不能站上去把宝箱挡住；走上去贴着它即打开）
     const grid = M.grid || [];
     const types = M.campTypes || [];
@@ -1072,24 +1073,23 @@
       const set = new Set();
       for (const cc of pt.cells) set.add(cc.ty * MW + cc.tx);
       const ceilLike = (tx, ty) => tileAt(tx, ty) === T_CAVE_CEIL || set.has(ty * MW + tx);
-      // 1) 山洞格画成洞穴顶部（和 d 洞顶同款：黑体 + 棕色边；北侧黑体多伸出 5px + 一道棕色线）
+      // 1) 山洞格画成洞穴顶部（纯黑主体；北侧朝可走地面时：黑体向北伸出 5px + 最外面一道 2px 棕色线，左右各多描 3px 盖住旁边洞顶边线的尾巴）
       for (const cc of pt.cells) {
         const px = cc.tx * T, py = cc.ty * T;
         x.fillStyle = '#07070b'; x.fillRect(px, py, T, T);
         if (!ceilLike(cc.tx, cc.ty - 1)) {
-          x.fillStyle = '#07070b'; x.fillRect(px, py - 5, T, 5);
-          x.fillStyle = '#573e2c'; x.fillRect(px, py - 7, T, 2);
+          const exL = ceilLike(cc.tx - 1, cc.ty) ? 3 : 0, exR = ceilLike(cc.tx + 1, cc.ty) ? 3 : 0;
+          x.fillStyle = '#07070b'; x.fillRect(px - exL, py - 5, T + exL + exR, 5);
+          x.fillStyle = '#573e2c'; x.fillRect(px - exL, py - 7, T + exL + exR, 2);
         }
-        if (!ceilLike(cc.tx, cc.ty + 1)) { x.fillStyle = '#4a3324'; x.fillRect(px, py + T - 2, T, 2); x.fillStyle = '#3a291c'; x.fillRect(px, py + T - 3, T, 1); }
-        if (!ceilLike(cc.tx - 1, cc.ty)) { x.fillStyle = '#4a3324'; x.fillRect(px, py, 2, T); x.fillStyle = '#3a291c'; x.fillRect(px + 2, py, 1, T); }
-        if (!ceilLike(cc.tx + 1, cc.ty)) { x.fillStyle = '#4a3324'; x.fillRect(px + T - 2, py, 2, T); x.fillStyle = '#3a291c'; x.fillRect(px + T - 3, py, 1, T); }
       }
-      // 2) 北侧的亮光
+      // 2) 北侧的亮光：从洞顶棕色线的北侧（py-8）开始渲染
       for (const r of runs) {
         const ox = r.x0 * T, oy = r.ty * T, ow = r.n * T;
-        // 洒在北侧可走地面上的光斑：离门口越远越淡，并沿可走地面向两侧稍稍扩散
+        const ly = oy - 8;
+        // 洒在北侧可走地面上的光斑：离洞口越远越淡，并沿可走地面向两侧稍稍扩散
         for (let d = 0; d < 30; d++) {
-          const yy = oy - 1 - d;
+          const yy = ly - d;
           if (yy < 0) break;
           const a = 0.5 * Math.pow(1 - d / 30, 1.7);
           if (a <= 0.012) break;
@@ -1106,11 +1106,11 @@
         for (let k = 0; k < nRay; k++) {
           const sx = ox + Math.round(ow * ((k + 0.5) / nRay)) + (k % 2 ? 2 : -2);
           const tilt = (k - (nRay - 1) / 2) * 2.2;
-          for (let d = 1; d < 26; d++) {
+          for (let d = 0; d < 26; d++) {
             const a = 0.20 * (1 - d / 26);
             if (a <= 0.01) break;
-            const rx = Math.round(sx + tilt * (d / 26) * 2);
-            const ry = oy - 1 - d;
+            const rx = Math.round(sx + tilt * ((d + 1) / 26) * 2);
+            const ry = ly - d;
             if (ry < 0 || solidForCave(tileAt(Math.floor(rx / T), Math.floor(ry / T)))) continue;
             x.fillStyle = 'rgba(255,246,210,' + a.toFixed(3) + ')';
             x.fillRect(rx, ry, 2, 1);
@@ -1119,16 +1119,16 @@
         // 光尘颗粒
         for (let k = 0; k < 6; k++) {
           const dx = ox + 3 + ((k * 7 + r.x0 * 5) % Math.max(1, ow - 6));
-          const dy = 3 + ((k * 11 + r.x0 * 3) % 20);
-          const ry = oy - dy;
+          const dy = ((k * 11 + r.x0 * 3) % 20) + 1;
+          const ry = ly - dy;
           if (ry >= 0 && !solidForCave(tileAt(Math.floor(dx / T), Math.floor(ry / T)))) {
             x.fillStyle = 'rgba(255,250,220,0.75)';
             x.fillRect(dx, ry, 1, 1);
           }
         }
-        // 洞口北沿的亮边（光从山洞北侧透出来）
-        x.fillStyle = '#fff6d0'; x.fillRect(ox + 1, oy, Math.max(1, ow - 2), 1);
-        x.fillStyle = '#ffe08a'; x.fillRect(ox + 1, oy + 1, Math.max(1, ow - 2), 1);
+        // 紧贴棕色线北侧的亮边（光从这里透出来）
+        x.fillStyle = '#fff6d0'; x.fillRect(ox + 1, ly, Math.max(1, ow - 2), 1);
+        x.fillStyle = '#ffe08a'; x.fillRect(ox + 1, ly - 1, Math.max(1, ow - 2), 1);
       }
     }
 
@@ -1136,7 +1136,11 @@
     for (const pt of world.portals) {
       if (!pt.cave) continue;
       const opRuns = caveOpeningRuns(pt);
-      if (opRuns) { paintCaveOpening(pt, opRuns); continue; }   // 在可走地面南侧、嵌在墙里的山洞：不画拱门/内凹通道，只在北侧画亮光
+      if (opRuns) {
+        for (const cc of pt.cells) world.caveOpenCells.add(cc.ty * MW + cc.tx);   // 这些格按洞顶渲染，邻近洞顶不再朝它们描边
+        paintCaveOpening(pt, opRuns);
+        continue;
+      }
       const byRow = new Map();
       for (const c of pt.cells) {
         // 嵌在山体里的山洞（G 画在山峰格上）画在它下面那一格（山脚崖壁 / 地面）；普通山洞就画在自己这格
@@ -1266,19 +1270,25 @@
   // 洞穴顶部（d）：一整块连通区域画成纯黑岩顶 + 洞穴岩壁色的岩边（只描在不挨着洞穴顶部的边上）；
   // 作为前景层参与 y 排序（和树一样）：北侧边缘向上多伸出一截屋檐，站在洞顶北侧的角色下半身会被它遮住。px, py 为包围框左上角屏幕坐标
   world.drawCaveCeiling = function (ctx, px, py, comp) {
+    // 洞顶格：洞穴顶部 d，以及在可走地面南侧、渲染成洞顶的山洞格（两者连成一片，中间不描边）
+    const isCeil = (tx, ty) => { const t = tileAt(tx, ty); return t === T_CAVE_CEIL || (world.caveOpenCells && world.caveOpenCells.has(ty * MW + tx)); };
     for (const c of comp.cells) {
       const ox = px + (c.tx - comp.c0) * T, oy = py + (c.ty - comp.r0) * T;
       ctx.fillStyle = '#07070b';
       ctx.fillRect(ox, oy, T, T);
-      const upC = tileAt(c.tx, c.ty - 1), dnC = tileAt(c.tx, c.ty + 1), lfC = tileAt(c.tx - 1, c.ty), rtC = tileAt(c.tx + 1, c.ty);
-      if (upC !== T_CAVE_CEIL) {
-        // 北侧：黑色主体向北多伸出 5px（像树冠一样能遮住紧贴在洞顶北侧的角色下半身），最外面只画一道棕色线
-        ctx.fillStyle = '#07070b'; ctx.fillRect(ox, oy - 5, T, 5);
-        ctx.fillStyle = '#573e2c'; ctx.fillRect(ox, oy - 7, T, 2);
+      const lip = !isCeil(c.tx, c.ty - 1);
+      if (lip) {
+        // 北侧：黑色主体向北多伸出 5px（像树冠一样能遮住紧贴在洞顶北侧的角色下半身），最外面只画一道 2px 棕色线；
+        // 左右邻格也是洞顶时，把黑体和棕色线各向外多描 3px，盖住旁边洞顶竖直边线伸到地面底线以下的尾巴（角落里不留棕色小凸起）
+        const exL = isCeil(c.tx - 1, c.ty) ? 3 : 0, exR = isCeil(c.tx + 1, c.ty) ? 3 : 0;
+        ctx.fillStyle = '#07070b'; ctx.fillRect(ox - exL, oy - 5, T + exL + exR, 5);
+        ctx.fillStyle = '#573e2c'; ctx.fillRect(ox - exL, oy - 7, T + exL + exR, 2);
       }
-      if (dnC !== T_CAVE_CEIL) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox, oy + T - 2, T, 2); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox, oy + T - 3, T, 1); }
-      if (lfC !== T_CAVE_CEIL) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox, oy, 2, T); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox + 2, oy, 1, T); }
-      if (rtC !== T_CAVE_CEIL) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox + T - 2, oy, 2, T); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox + T - 3, oy, 1, T); }
+      // 西/东两侧的边线：北侧画了黑体伸出时一起向上接到棕色线（拐角处是一整条棕色边，不留黑色小缺口）
+      const rimTop = lip ? oy - 5 : oy;
+      if (!isCeil(c.tx, c.ty + 1)) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox, oy + T - 2, T, 2); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox, oy + T - 3, T, 1); }
+      if (!isCeil(c.tx - 1, c.ty)) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox, rimTop, 2, oy + T - rimTop); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox + 2, rimTop, 1, oy + T - rimTop); }
+      if (!isCeil(c.tx + 1, c.ty)) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox + T - 2, rimTop, 2, oy + T - rimTop); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox + T - 3, rimTop, 1, oy + T - rimTop); }
     }
   };
 
