@@ -1788,8 +1788,8 @@
       sy += 16;
     }
 
-    // 右上角只显示怪物碎片
-    const xx = '怪物碎片 ' + game.xp;
+    // 右上角只显示怪物碎片数量
+    const xx = String(game.xp);
     G.text(xx, G.W - 6 - G.textWidth(xx), 6, '#8fd8ff', { shadow: PAL.k });
 
     // 横幅：纯英文用像素字体画在画布上；含中文的（章节名等）用 HTML 横幅显示在画布上方

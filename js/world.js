@@ -1700,7 +1700,7 @@
     return false;
   };
 
-  // 按实体当前高度判定碰撞：普通岩石走路/跳跃都挡，只有冲刺（dashT > 0）能越过去，且岩石顶不能站立；
+  // 按实体当前高度判定碰撞：普通岩石走路/跳跃都挡，只有空中冲刺（dashT > 0 且 air，即跳起来后再冲）能越过去，地面冲刺也挡，且岩石顶不能站立；
   // 树和巨岩任何高度都挡；高台在 z 不够高时挡；河水只挡地面单位；
   // 地图外圈始终是边界墙；高台南侧的崖壁格（北邻是高台）：脚底越过墙根（该格底边）就挡住，脚底正好到墙根即可停下
   world.collides = function (e) {
@@ -1729,7 +1729,7 @@
         const t = tileAt(tx, ty);
         if (t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK) return true;   // 树 / 巨岩 / 古树 / 洞壁 / 地牢墙 / 雪峰：任何高度都挡（跳/空中冲刺也过不去）
         if (world.chestTiles && world.chestTiles.has(ty * MW + tx)) return true;   // 宝箱：实心（主角贴着它就能打开，不会站上去把宝箱挡在身后）
-        if (t === T_ROCK && !(e.dashT > 0)) return true;    // 普通岩石：只有冲刺能越过（跳跃也过不去）
+        if (t === T_ROCK && !(e.dashT > 0 && e.air)) return true;    // 普通岩石：只有空中冲刺能越过（跳跃 / 地面冲刺都过不去）
         if (t === T_HIGH && z < CLIFF_H - 2) return true;
         if (t === T_WATER && !(e.isPlayer || (e.t && e.t.air))) return true;
         if (t !== T_HIGH && tileAt(tx, ty - 1) === T_HIGH && z < CLIFF_H - 2 && bottom < (ty + 1) * T - 0.01) return true;
