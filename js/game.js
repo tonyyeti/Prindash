@@ -1289,8 +1289,7 @@
     p.safeX = tc.x; p.safeY = tc.y; p.safeZ = sz;
     p.facing = Math.atan2(tr.fy, tr.fx);
     G.world.snapCam(p.x, p.y);
-    game.banner = 1.6;
-    game.bannerText = G.world.tag;
+    tr.bannerText = G.world.tag;   // 地图名横幅先存着，等淡入结束（黑屏完全退出）后再弹出（见 updatePortalTrans）
     G.audio.chest();
     tr.tg = tg;
     tr.x0 = p.x; tr.y0 = p.y;
@@ -1330,7 +1329,11 @@
       }
       return;
     }
-    if (tr.t >= PORTAL_IN) game.trans = null;
+    if (tr.t >= PORTAL_IN) {
+      game.trans = null;
+      // 淡入结束（黑屏完全退出）后再显示新地图的名字横幅
+      if (tr.bannerText) { game.banner = 1.6; game.bannerText = tr.bannerText; }
+    }
   }
 
   game.hitStop = (t) => {
