@@ -302,12 +302,14 @@
               if (!seen.has(nk) && isPk(world.tiles[nk])) { seen.add(nk); q.push(nk); }
             }
           }
-          // 底部有没有山地格（山地南侧烘焙了崖壁，山脚就不用再画地面阴影）；山地最下面一行的嵌山洞要在山脚崖壁上重画（盖住烘焙的那份）
+          // 底部有没有山地格（山地南侧烘焙了崖壁，山脚就不用再画地面阴影）；山体里的嵌山洞（任意行，可竖直叠放变高）要在 sprite 上重画（盖住烘焙的那份）
           let cliffBase = false;
           for (let x2 = c0; x2 <= c1; x2++) if (world.tiles[r1 * MW + x2] === T_MOUNTAIN) { cliffBase = true; break; }
           const caves = [];
           for (const ec of eCells) {
-            if (ec.embed && ec.kind === 'G' && ec.ty === r1 && ec.tx >= c0 && ec.tx <= c1) caves.push({ x: (ec.tx - c0) * T });
+            if (ec.embed && ec.kind === 'G' && ec.tx >= c0 && ec.tx <= c1 && ec.ty >= r0 && ec.ty <= r1 && isPk(world.tiles[ec.ty * MW + ec.tx])) {
+              caves.push({ x: (ec.tx - c0) * T, y: (ec.ty + 1 - r0) * T });   // 洞口拱门画在 G 格下面那一行（崖壁 / 山脚）
+            }
           }
           const comp = { c0: c0, c1: c1, r0: r0, r1: r1, cliffBase: cliffBase, caves: caves, seed: (c0 * 7 + r0 * 13 + (c1 - c0) * 5 + (r1 - r0) * 3) | 0 };
           world.peaks.push({
@@ -1033,9 +1035,12 @@
     const SKIRT = comp.cliffBase ? T : 0;
     const HH = H + SKIRT;
     const seed = ((comp.seed || 1) * 2654435761) >>> 0;
-    // 山顶高出最上行的像素：单格 18，越宽越高（上限 72）；不在北边缘时最高不超出地图上边界，在山地贴着北边缘时让山顶自然伸到地图外被裁掉（只露出山腰以下）
+    // 山顶高出最上行的像素：单格 18，越宽越高（上限 72）；不在北边缘时最高不超出地图上边界
+    // 贴着地图北边缘（第 0 行是不可编辑的边界墙，放在第 1 行就算贴北边）：不画山顶，山体（山顶→山腰整段）直接向上延伸到地图上边界外
     const Afull = Math.max(14, Math.min(72, 18 + Math.round((W - T) * 0.42)));
-    const A = comp.r0 === 0 ? Afull : Math.max(14, Math.min(Afull, comp.r0 * T - 2));
+    const NA = comp.r0 <= 1;
+    const TOPEXT = NA ? comp.r0 * T : 0;
+    const A = NA ? Afull : Math.max(14, Math.min(Afull, comp.r0 * T - 2));
     const rnd = (i) => { const v = Math.sin(seed * 0.0001 + i * 12.9898) * 43758.5453; return v - Math.floor(v); };
     // 圆顶山包形状（smoothstep：顶部斜率为 0，顶是圆的不是尖的）
     const pshape = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
@@ -1086,10 +1091,11 @@
       }
       tops[x] = -Math.round(Math.max(0, h));
     }
+    if (NA) for (let x = 0; x < W; x++) tops[x] = -TOPEXT;   // 贴北边：没有山脊轮廓，整宽岩体一直顶到地图上沿（上方越界部分被画布裁掉）
     // 东西两侧轮廓：按岩层做台阶式内收（0~4px）和岩石突起（最多外凸 3px），不是笔直竖边；山脚最后 3 行收回格内
     const inL = new Array(H).fill(0), inR = new Array(H).fill(0);
     if (W > 24) {
-      let y0 = Math.max(5, Math.round(A * 0.35)), iL = 0, iR = 0, kk = 0;
+      let y0 = NA ? 3 : Math.max(5, Math.round(A * 0.35)), iL = 0, iR = 0, kk = 0;
       while (y0 < H - 3) {
         const seg = 4 + Math.floor(rnd(kk + 100) * 8);
         iL = Math.max(-3, Math.min(4, iL + Math.round((rnd(kk + 110) - 0.5) * 4)));
@@ -1126,7 +1132,7 @@
       const ty0 = tops[xc];
       for (let y = ty0; y <= HH - 1; y++) {
         if (!inside(x, y)) continue;
-        const depth = y - ty0;
+        const depth = y - ty0 + (NA ? 14 : 0);   // 贴北边的山：地图上沿处当作已经下到山腰（离（地图外的）山脊 14px），不会出现脊顶亮棱
         const lit = litAt(x, y);
         let col;
         if (depth <= 2) col = lit ? '#c99565' : '#a0704a';                 // 脊顶受光棱
@@ -1162,7 +1168,7 @@
         for (const frac of [0.27, 0.58]) {
           const fr2 = frac + (rnd(i * 7 + (side + 1) * 3 + 5) - 0.5) * 0.1;
           const x0 = Math.max(1, Math.min(W - 2, Math.round(pk[0] + side * rr * fr2)));
-          const y0 = Math.max(0, tops[x0] + 3);
+          const y0 = NA ? -TOPEXT + 4 : Math.max(0, tops[x0] + 3);
           const yEnd = Math.min(HH - 2, y0 + Math.round((HH - y0) * 0.74));   // 岩棱只画到山腰偏下，山脚留整块岩壁
           for (let y = y0; y < yEnd; y++) {
             const t = (y - y0) / Math.max(1, HH - 2 - y0);
@@ -1193,31 +1199,48 @@
         cy2++;
       }
     }
-    // 4) 山脊轮廓（顶边 1px 深棕）+ 外侧陡坡补描
-    for (let x = 0; x < W; x++) {
-      const ty0 = tops[x];
-      ctx.fillStyle = '#3a2418';
-      ctx.fillRect(px + x, py + ty0 - 1, 1, 1);
-      const tL = x > 0 ? tops[x - 1] : 99, tR = x < W - 1 ? tops[x + 1] : 99;
-      if (tL > ty0 + 1) ctx.fillRect(px + x - 1, py + ty0, 1, 1);
-      if (tR > ty0 + 1) ctx.fillRect(px + x + 1, py + ty0, 1, 1);
+    // 4) 山脊轮廓（顶边 1px 深棕）+ 外侧陡坡补描（贴北边时没有山脊，不画）
+    if (!NA) {
+      for (let x = 0; x < W; x++) {
+        const ty0 = tops[x];
+        ctx.fillStyle = '#3a2418';
+        ctx.fillRect(px + x, py + ty0 - 1, 1, 1);
+        const tL = x > 0 ? tops[x - 1] : 99, tR = x < W - 1 ? tops[x + 1] : 99;
+        if (tL > ty0 + 1) ctx.fillRect(px + x - 1, py + ty0, 1, 1);
+        if (tR > ty0 + 1) ctx.fillRect(px + x + 1, py + ty0, 1, 1);
+      }
     }
     // 两侧轮廓：每一行贴着左右边界的像素描 1px 深棕（台阶 / 岩突的轮廓线）
     ctx.fillStyle = '#3a2418';
-    for (let y = 0; y < HH; y++) {
-      ctx.fillRect(px + rowL[y], py + y, 1, 1);
-      ctx.fillRect(px + rowR[y], py + y, 1, 1);
+    for (let y = NA ? -TOPEXT : 0; y < HH; y++) {
+      ctx.fillRect(px + (y < 0 ? 0 : rowL[y]), py + y, 1, 1);
+      ctx.fillRect(px + (y < 0 ? W - 1 : rowR[y]), py + y, 1, 1);
     }
-    // 山地山脚崖壁上嵌入的山洞拱门（和烘焙的普通洞口同款）；相邻的多个洞口格合并成一个大洞口
+    // 山地山脚崖壁上嵌入的山洞拱门（和烘焙的普通洞口同款）；横向相邻的合并成更宽的洞口，竖直叠放的拼成更高的洞口
     if (SKIRT && comp.caves && comp.caves.length) {
-      const cvx = comp.caves.map((cv) => cv.x).sort((a, b) => a - b);
-      let s = 0;
-      while (s < cvx.length) {
-        let e2 = s;
-        while (e2 + 1 < cvx.length && cvx[e2 + 1] === cvx[e2] + T) e2++;
-        paintCaveMouth(ctx, px + cvx[s], py + H, (e2 - s + 1) * T);
-        s = e2 + 1;
+      const byRow = new Map();
+      for (const cv of comp.caves) {
+        if (!byRow.has(cv.y)) byRow.set(cv.y, []);
+        byRow.get(cv.y).push(cv.x);
       }
+      const runs = [];
+      for (const [yy, xs] of byRow) {
+        xs.sort((a, b) => a - b);
+        let s = 0;
+        while (s < xs.length) {
+          let e2 = s;
+          while (e2 + 1 < xs.length && xs[e2 + 1] === xs[e2] + T) e2++;
+          runs.push({ y0: yy, y1: yy, x0: xs[s], n: e2 - s + 1 });
+          s = e2 + 1;
+        }
+      }
+      runs.sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
+      const merged = [];
+      for (const r of runs) {
+        const prev = merged.find((d) => d.x0 === r.x0 && d.n === r.n && d.y1 === r.y0 - T);
+        if (prev) prev.y1 = r.y1; else merged.push(r);
+      }
+      for (const r of merged) paintCaveMouth(ctx, px + r.x0, py + r.y0, r.n * T, r.y1 - r.y0 + T);
     }
     // 5) 底边收边（山地的崖壁已经和山体画成一体，底边就在整块最下面；雪峰山脚直接在地面上投一条阴影）
     ctx.fillStyle = '#5c3c28';
