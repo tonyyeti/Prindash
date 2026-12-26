@@ -2170,6 +2170,7 @@
     for (const cs of G.world.castles) list.push(cs);    // 城堡也按 y 排序（序章的地图）
     for (const at of G.world.ancientTrees) list.push(at);   // 密林古树：更大的树冠，按 y 排序遮挡角色
     for (const sp of G.world.snowPeaks) list.push(sp);      // 雪峰：向上高出一截，按 y 排序遮挡角色
+    for (const mt of G.world.mountains) list.push(mt);      // 山地山顶（山峰）：同样向上高出一截，按 y 排序遮挡角色
     for (const ab of G.world.abbeys) list.push(ab);         // 修道院（13×9）
     for (const fo of G.world.fortresses) list.push(fo);     // 钢铁堡垒（15×9）
     for (const dc of G.world.darkCastles) list.push(dc);    // 黑暗城堡（17×9）
