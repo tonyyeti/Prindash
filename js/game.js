@@ -16,7 +16,7 @@
     pendingSlot: -1,
     mapSel: 0, resetMap: 0,                         // DEV MODE 选角后选的地图（MAPS 下标）；resetMap = 本局起始地图（没存过档时阵亡回到这里）
     saveFx: -1, ui: null,
-    tutorial: null, tip: null,                     // 第一章开场教学（醒来 → 拾取破损的铁枪 → 学会攻击）；tip = 底部提示条
+    tutorial: null, tip: null, trans: null,         // 第一章开场教学（醒来 → 拾取破损的铁枪 → 学会攻击）；tip = 底部提示条；trans = 路口转场状态
     banner: 0, bannerText: '', stopT: 0, shakeAmt: 0
   });
 
@@ -335,6 +335,7 @@
     game.player = p;
     game.tutorial = null;
     game.tip = null;
+    game.trans = null;
     closeUI();
     game.banner = 1.6;
     game.bannerText = 'LOADED';
@@ -936,6 +937,7 @@
     game.saveFx = -1;
     game.tutorial = null;
     game.tip = null;
+    game.trans = null;
     game.state = 'title';
   }
   // 冲刺试炼石碑：对话确认后召唤 4 只幻影史莱姆
@@ -1163,6 +1165,7 @@
     game.trial = null;
     game.tutorial = null;
     game.tip = null;
+    game.trans = null;
     game.shopTab = SLOTS[0].id;
     game.shopStock = {};
     enterMap(mi);
@@ -1243,7 +1246,13 @@
 
   // 踩上地图边缘的路口：按该路口配置的连接（目标地图 + 目标路口）跳转；未配置时退回旧规则（下一张地图的同序号路口）
   // 一个路口可能由多格 E 组成：从第 N 格踩进去，就落在目标路口的第 N 格（多格路口连接的目标路口长度相同）
-  function goPortal(k, cellIdx) {
+  // 转场过渡：淡出 → 换图落地 → 淡入；淡入时主角自动朝「前进方向」（进路口时的移动方向）走一格，
+  // 走离落点格后立刻解除目标路口的冷却，所以落地后马上回头踩回路口就能返回前一张地图
+  const PORTAL_OUT = 0.16;     // 渐暗时长（秒）
+  const PORTAL_IN = 0.34;      // 渐亮时长（秒）
+  const PORTAL_STEP_T = 0.17;  // 自动往前走一格所用时间（秒，约 94px/s 的走路速度）
+  const PORTAL_STEP_PX = 16;   // 前进距离 = 一格
+  function startPortalTrans(k, cellIdx) {
     const count = G.world.mapCount();
     const src = G.world.portals[k];
     if (count < 2 && !(src && src.link)) return;
@@ -1253,24 +1262,75 @@
       targetMap = ((src.link.map % count) + count) % count;
       targetPortal = src.link.portal | 0;
     }
-    enterMap(targetMap);
+    const p = game.player;
+    // 前进方向：取当前移动速度的主轴（站着不动 / 速度太小时用面朝方向），再归到上下左右四个方向之一
+    let mvx = p.vx, mvy = p.vy;
+    if (Math.hypot(mvx, mvy) < 6) { mvx = Math.cos(p.facing); mvy = Math.sin(p.facing); }
+    let fx = 0, fy = 0;
+    if (Math.abs(mvx) >= Math.abs(mvy)) fx = mvx >= 0 ? 1 : -1; else fy = mvy >= 0 ? 1 : -1;
+    game.trans = { phase: 'out', t: 0, k: k, cellIdx: cellIdx, targetMap: targetMap, targetPortal: targetPortal, fx: fx, fy: fy, walked: false, tg: null, x0: 0, y0: 0 };
+    G.audio.dash();
+  }
+  // 转场中段：换地图、把主角放到目标路口格（落地高度按台面算）、镜头贴过去、横幅 + 音效
+  function portalLand(tr) {
+    enterMap(tr.targetMap);
     const tg = G.world.portals.length
-      ? G.world.portals[Math.min(Math.max(targetPortal, 0), G.world.portals.length - 1)]
+      ? G.world.portals[Math.min(Math.max(tr.targetPortal, 0), G.world.portals.length - 1)]
       : null;
-    const tc = tg ? (tg.cells[Math.min(Math.max(cellIdx | 0, 0), tg.cells.length - 1)] || tg.cells[0]) : G.world.start;
-    if (tg) tg.cool = true;
+    const tc = tg ? (tg.cells[Math.min(Math.max(tr.cellIdx | 0, 0), tg.cells.length - 1)] || tg.cells[0]) : G.world.start;
+    if (tg) tg.cool = true;   // 落点格先冷却，等自动走开一格后再放开（见 updatePortalTrans）
     const p = game.player;
     p.x = tc.x;
     p.y = tc.y;
-    const sz2 = G.world.surface(p);   // 路口若在高台上，落地高度按台面算
-    p.vx = 0; p.vy = 0; p.vz = 0; p.kx = 0; p.ky = 0; p.z = sz2; p.dashT = 0;
+    const sz = G.world.surface(p);   // 路口若在高台上，落地高度按台面算
+    p.vx = 0; p.vy = 0; p.vz = 0; p.kx = 0; p.ky = 0; p.z = sz; p.dashT = 0;
     p.air = false;
-    p.visSurf = sz2;
-    p.safeX = tc.x; p.safeY = tc.y; p.safeZ = sz2;
+    p.visSurf = sz;
+    p.safeX = tc.x; p.safeY = tc.y; p.safeZ = sz;
+    p.facing = Math.atan2(tr.fy, tr.fx);
     G.world.snapCam(p.x, p.y);
     game.banner = 1.6;
     game.bannerText = G.world.tag;
     G.audio.chest();
+    tr.tg = tg;
+    tr.x0 = p.x; tr.y0 = p.y;
+  }
+  // 转场每帧推进（转场期间不推进其它游戏逻辑、不响应操作）：out 渐暗 → 落地换图 → in 渐亮（前 PORTAL_STEP_T 秒自动往前走一格）
+  function updatePortalTrans(dt) {
+    const tr = game.trans;
+    if (!tr) return;
+    tr.t += dt;
+    if (tr.phase === 'out') {
+      if (tr.t >= PORTAL_OUT) {
+        portalLand(tr);
+        tr.phase = 'in';
+        tr.t = 0;
+      }
+      return;
+    }
+    const p = game.player;
+    if (!tr.walked) {
+      if (tr.t < PORTAL_STEP_T) {
+        // 朝前进方向自动走一格（走动画：带走路帧，速度与正常走路一致）
+        const sp = PORTAL_STEP_PX / PORTAL_STEP_T;
+        G.world.move(p, tr.fx * sp * dt, tr.fy * sp * dt);
+        p.vx = tr.fx * sp; p.vy = tr.fy * sp;
+        p.walkT += dt;
+        return;
+      }
+      // 走完这一步：如果已经到了正前方那格附近且目标格空着，就对齐到格心（正好前进一格）；被挡住则停在原地
+      const tx = tr.x0 + tr.fx * PORTAL_STEP_PX, ty = tr.y0 + tr.fy * PORTAL_STEP_PX;
+      if (Math.hypot(p.x - tx, p.y - ty) < 6 && !G.world.collides({ x: tx, y: ty, w: p.w, h: p.h, z: p.z, isPlayer: true })) { p.x = tx; p.y = ty; }
+      p.vx = 0; p.vy = 0; p.walkT = 0;
+      tr.walked = true;
+      // 已经不在目标路口的任何一格上 → 取消它的冷却：主角马上回头踩回路口就能返回前一张地图（多格路口仍按「离开整个路口后重置」）
+      if (tr.tg) {
+        const onPortal = tr.tg.cells.some((c) => Math.abs(p.x - c.x) < 8 && Math.abs(p.y - c.y) < 8);
+        if (!onPortal) tr.tg.cool = false;
+      }
+      return;
+    }
+    if (tr.t >= PORTAL_IN) game.trans = null;
   }
 
   game.hitStop = (t) => {
@@ -1398,6 +1458,11 @@
     if (game.state === 'dead') {
       G.particles.update(dt);
       if (inp.restart()) respawn();
+      return;
+    }
+    if (game.trans) {
+      // 路口转场过渡（淡出 → 换图落地 → 淡入 + 自动走一格）：过渡期间不推进其它游戏逻辑、不响应操作
+      updatePortalTrans(dt);
       return;
     }
 
@@ -1636,7 +1701,7 @@
       }
       if (hit >= 0 && !pt.cool) {
         pt.cool = true;
-        goPortal(k, hit);
+        startPortalTrans(k, hit);
         break;
       } else if (hit < 0 && far) {
         pt.cool = false;
@@ -2109,6 +2174,17 @@
     }
 
     if (game.state === 'dead') deadScreen();
+
+    // 路口转场：黑屏过渡（渐暗 → 渐亮），盖住包括 HUD 在内的一切
+    if (game.trans) {
+      const tr = game.trans;
+      let a = tr.phase === 'out' ? Math.min(1, tr.t / PORTAL_OUT) : 1 - Math.min(1, tr.t / PORTAL_IN);
+      a = a * a * (3 - 2 * a);
+      if (a > 0.004) {
+        ctx.fillStyle = 'rgba(6,7,14,' + a.toFixed(3) + ')';
+        ctx.fillRect(0, 0, G.W, G.H);
+      }
+    }
   }
 
   // 开场醒来动画：公主先趴在地上（整张精灵旋转 90° 躺倒、身下一道长长的影子），再随黑屏褪去慢慢转正站起；

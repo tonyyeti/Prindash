@@ -1,7 +1,7 @@
 // 主角数据（可用 heroEditor.html 可视化编辑后保存覆盖本文件）
 // window.HEROES：主角数组（顺序即选角顺序，存档里的 hero 下标对应这里）
-//   id     唯一标识；name 选角界面大标题（英文大写）；sub 副标题
-//   tmpl   行为模板：'princess' 公主（长枪、装备与冲刺试炼）/ 'ronin' 浪人（翻滚剑、自带鞋/披风/项链加成与潜行、手里剑）
+//   id     唯一标识；name 选角界面大标题（英文大写）；cname 中文名（对话 / 暂停界面显示，如 公主 / 浪人 / 护卫骑士）；sub 副标题
+//   tmpl   行为模板：'princess' 公主（长枪、装备与冲刺试炼；护卫骑士 guard 也用这个模板）/ 'ronin' 浪人（翻滚剑、自带鞋/披风/项链加成与潜行、手里剑）
 //   sw, sh 单帧精灵画布尺寸（宽 × 高，像素格）
 //   params maxHp 血量上限 / atk 攻击力 / speed 移动速度(px/s) / dashTime 冲刺时长(秒)
 //   portrait 立绘字符网格 48×60（对话框 / 暂停界面 / 序幕里的大头像；公主用 portraitPrincess、浪人用 portraitRonin）
@@ -315,12 +315,12 @@ window.HEROES.push({
     '..kyyyykoyyyyykyykllllllllllllkyykyyyyyokyyyyk..',
     '..kyyyokoyyyyykyykkllllrrllllkkyykyyyyyokoyyyk..',
     '..kyyyooyyyyyykyyykkllllllllkkyyykyyyyyyooyyyk..',
-    '..kyyyookyyyykkyyykokllllllkokyyykkyyyykooyyyk..',
+    '..kyyyookyyyykkyyyyokllllllkoyyyykkyyyykooyyyk..',
     '..kyyyookyyyykkyyyyyokkkkkkoyyyyykkyyyykooyyyk..',
-    '..kyyyookyyyykkkkkkkktlllltkkkkkkkkyyyykooyyyk..',
-    '..kyyyookyyyykklllllkllllllklllllkkyyyykooyyyk..',
-    '..kyyooylyyyylllllltkllllllktllllllyyyylyooyyk..',
-    '..kyyooolkyykllllwllkllllllkllwllllkyykloooyyk..',
+    '..kyyyookyyyykkyyyykktlllltkkyyyykkyyyykooyyyk..',
+    '..kyyyookyyyykkyykklkllllllklkkyykkyyyykooyyyk..',
+    '..kyyooylyyyylkkklltkllllllktllkkklyyyylyooyyk..',
+    '..kyyooolkyykllllwllkllllllkllwlllkkyykloooyyk..',
     '..kyyoooykkklttlllwlkllllllklwlllttlkkkyoooyyk..',
     '..kyykkkkkllllllllswllllllllwsllllllllkkkkkyyk..',
     '..kkkwwwwwkklllllllswwllllwwslllllllkkwwwwwkkk..',
@@ -573,7 +573,7 @@ window.HEROES.push({
     '................kllllllltllllrlk................',
     '................klllllltllllllrk................',
     '................kllllllllllllrlk................',
-    '.................kllltlllltlllk.................',
+    '.................kllllllllllllk.................',
     '..................klllkkkklllk..................',
     '...................klllttlllk...................',
     '....................kllllllk....................',
