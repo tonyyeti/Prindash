@@ -1066,26 +1066,8 @@
       }
       return runs;
     }
+    // 山洞在可走地面南侧（嵌在岩壁里、只朝北开口）：不画成内凹通道，也不画拱门——山洞格就是普通洞穴地面，只在北侧画亮光（洞口亮边 + 洒在北侧地面上的光斑 + 斜光柱 + 光尘）
     function paintCaveOpening(pt, runs) {
-      const set = new Set();
-      for (const cc of pt.cells) set.add(cc.ty * MW + cc.tx);
-      // 1) 山洞格画成嵌在岩壁里的内凹通道：贴墙的左右 / 下侧描暗边 + 内侧压暗
-      for (const cc of pt.cells) {
-        const px = cc.tx * T, py = cc.ty * T;
-        if (!set.has(cc.ty * MW + cc.tx - 1)) {
-          x.fillStyle = '#1d212e'; x.fillRect(px, py, 1, T);
-          x.fillStyle = 'rgba(0,0,0,0.30)'; x.fillRect(px + 1, py, 2, T);
-        }
-        if (!set.has(cc.ty * MW + cc.tx + 1)) {
-          x.fillStyle = '#1d212e'; x.fillRect(px + T - 1, py, 1, T);
-          x.fillStyle = 'rgba(0,0,0,0.30)'; x.fillRect(px + T - 3, py, 2, T);
-        }
-        if (!set.has((cc.ty + 1) * MW + cc.tx)) {
-          x.fillStyle = '#141822'; x.fillRect(px, py + T - 2, T, 2);
-          x.fillStyle = 'rgba(0,0,0,0.28)'; x.fillRect(px, py + T - 5, T, 3);
-        }
-      }
-      // 2) 北侧开口的光
       for (const r of runs) {
         const ox = r.x0 * T, oy = r.ty * T, ow = r.n * T;
         // 洒在北侧可走地面上的光斑：离门口越远越淡，并沿可走地面向两侧稍稍扩散
@@ -1127,18 +1109,9 @@
             x.fillRect(dx, ry, 1, 1);
           }
         }
-        // 门口亮边（洞口上沿）+ 通道内的暖光（从北侧开口向内渐淡、略收窄）
+        // 洞口北沿的亮边（光从山洞北侧透出来）
         x.fillStyle = '#fff6d0'; x.fillRect(ox + 1, oy, Math.max(1, ow - 2), 1);
         x.fillStyle = '#ffe08a'; x.fillRect(ox + 1, oy + 1, Math.max(1, ow - 2), 1);
-        for (let d = 0; d < 14; d++) {
-          const a = 0.42 * Math.pow(1 - d / 14, 1.5);
-          if (a <= 0.012) break;
-          const inset = Math.round(1 + d * 0.25);
-          const ww = ow - 2 - inset * 2;
-          if (ww <= 0) break;
-          x.fillStyle = 'rgba(255,236,160,' + a.toFixed(3) + ')';
-          x.fillRect(ox + 1 + inset, oy + 2 + d, ww, 1);
-        }
       }
     }
 
@@ -1146,7 +1119,7 @@
     for (const pt of world.portals) {
       if (!pt.cave) continue;
       const opRuns = caveOpeningRuns(pt);
-      if (opRuns) { paintCaveOpening(pt, opRuns); continue; }   // 嵌在墙里、只朝北开口的山洞：画成透光的通道口
+      if (opRuns) { paintCaveOpening(pt, opRuns); continue; }   // 在可走地面南侧、嵌在墙里的山洞：不画拱门/内凹通道，只在北侧画亮光
       const byRow = new Map();
       for (const c of pt.cells) {
         // 嵌在山体里的山洞（G 画在山峰格上）画在它下面那一格（山脚崖壁 / 地面）；普通山洞就画在自己这格
