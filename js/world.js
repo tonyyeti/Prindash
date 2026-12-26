@@ -304,6 +304,34 @@
         world.tiles[ty * MW + tx] = t;
       }
     }
+    // 普通山洞（G）脚下跟随相邻的新地面（苔藓 / 洞穴地面 / 地牢石砖 / 雪地），并沿相连的山洞格传递：
+    // 例：洞穴地图里嵌在岩壁南侧、北边紧挨洞穴地面的山洞，整组都算洞穴地面（不留一块草地）
+    {
+      const NF = [T_MOSS, T_CAVE_FLOOR, T_DUNGEON_FLOOR, T_SNOW];
+      const pending = [];
+      for (let ty = 1; ty < MH - 1; ty++) {
+        for (let tx = 1; tx < MW - 1; tx++) {
+          if ((grid[ty] || '')[tx] !== 'G') continue;
+          const k = ty * MW + tx;
+          if (world.tiles[k] !== T_GRASS) continue;
+          const nb = [((grid[ty - 1] || '')[tx] || ''), ((grid[ty + 1] || '')[tx] || ''), (grid[ty][tx - 1] || ''), (grid[ty][tx + 1] || '')];
+          for (const c2 of nb) if (FLOOR_FOR[c2]) { world.tiles[k] = FLOOR_FOR[c2]; break; }
+          if (world.tiles[k] === T_GRASS) pending.push(k);
+        }
+      }
+      let ch2 = true;
+      while (ch2 && pending.length) {
+        ch2 = false;
+        for (let i = pending.length - 1; i >= 0; i--) {
+          const k = pending[i], tx = k % MW, ty = (k / MW) | 0;
+          for (const [dk, dx, dy] of [[-MW, 0, -1], [MW, 0, 1], [-1, -1, 0], [1, 1, 0]]) {
+            if ((grid[ty + dy] || '')[tx + dx] !== 'G') continue;
+            const t2 = world.tiles[k + dk];
+            if (NF.indexOf(t2) >= 0) { world.tiles[k] = t2; pending.splice(i, 1); ch2 = true; break; }
+          }
+        }
+      }
+    }
     // 山峰连通块：上下左右相邻的雪峰 V / 山地 N 格都合成同一座山（前后左右都连起来，最多可到 9×9 等大块），整座山按包围框绘制
     {
       const isPk = (t) => t === T_SNOW_PEAK || t === T_MOUNTAIN;
@@ -939,9 +967,112 @@
       }
     }
 
+    // 嵌在阻挡地形（洞穴岩壁 / 岩石 / 山地等）里、只有北侧朝可走地面的普通山洞：不画整个洞口拱门，改在洞口北侧画光（像通道通向外界）
+    const solidForCave = (t) => t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN;
+    // 返回顶行（北侧没有同组山洞格的格子）的连续横段 [{ ty, x0, n }]；不符合「嵌在墙里、唯一朝北开口朝可走地面」时返回 null
+    function caveOpeningRuns(pt) {
+      const set = new Set();
+      for (const c of pt.cells) { if (c.embed) return null; set.add(c.ty * MW + c.tx); }
+      for (const c of pt.cells) {
+        if (!set.has((c.ty - 1) * MW + c.tx) && (c.ty <= 0 || solidForCave(tileAt(c.tx, c.ty - 1)))) return null;   // 顶行北侧必须是可走地面
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, 1]]) {
+          const nx = c.tx + dx, ny = c.ty + dy;
+          if (nx < 0 || ny < 0 || nx >= MW || ny >= MH || set.has(ny * MW + nx)) continue;
+          if (!solidForCave(tileAt(nx, ny))) return null;   // 左右下三侧必须挨着阻挡地形（嵌在墙里）
+        }
+      }
+      const tops = pt.cells.filter((c) => !set.has((c.ty - 1) * MW + c.tx)).sort((a, b) => a.ty - b.ty || a.tx - b.tx);
+      const runs = [];
+      let i = 0;
+      while (i < tops.length) {
+        let j = i;
+        while (j + 1 < tops.length && tops[j + 1].ty === tops[i].ty && tops[j + 1].tx === tops[j].tx + 1) j++;
+        runs.push({ ty: tops[i].ty, x0: tops[i].tx, n: j - i + 1 });
+        i = j + 1;
+      }
+      return runs;
+    }
+    function paintCaveOpening(pt, runs) {
+      const set = new Set();
+      for (const cc of pt.cells) set.add(cc.ty * MW + cc.tx);
+      // 1) 山洞格画成嵌在岩壁里的内凹通道：贴墙的左右 / 下侧描暗边 + 内侧压暗
+      for (const cc of pt.cells) {
+        const px = cc.tx * T, py = cc.ty * T;
+        if (!set.has(cc.ty * MW + cc.tx - 1)) {
+          x.fillStyle = '#1d212e'; x.fillRect(px, py, 1, T);
+          x.fillStyle = 'rgba(0,0,0,0.30)'; x.fillRect(px + 1, py, 2, T);
+        }
+        if (!set.has(cc.ty * MW + cc.tx + 1)) {
+          x.fillStyle = '#1d212e'; x.fillRect(px + T - 1, py, 1, T);
+          x.fillStyle = 'rgba(0,0,0,0.30)'; x.fillRect(px + T - 3, py, 2, T);
+        }
+        if (!set.has((cc.ty + 1) * MW + cc.tx)) {
+          x.fillStyle = '#141822'; x.fillRect(px, py + T - 2, T, 2);
+          x.fillStyle = 'rgba(0,0,0,0.28)'; x.fillRect(px, py + T - 5, T, 3);
+        }
+      }
+      // 2) 北侧开口的光
+      for (const r of runs) {
+        const ox = r.x0 * T, oy = r.ty * T, ow = r.n * T;
+        // 洒在北侧可走地面上的光斑：离门口越远越淡，并沿可走地面向两侧稍稍扩散
+        for (let d = 0; d < 30; d++) {
+          const yy = oy - 1 - d;
+          if (yy < 0) break;
+          const a = 0.5 * Math.pow(1 - d / 30, 1.7);
+          if (a <= 0.012) break;
+          const tyy = Math.floor(yy / T);
+          let xa = ox, xb = ox + ow;
+          const want = Math.round(5 * (1 - d / 30));
+          for (let e = 0; e < want && xa > 0 && !solidForCave(tileAt(Math.floor((xa - 1) / T), tyy)); e++) xa--;
+          for (let e = 0; e < want && xb < W && !solidForCave(tileAt(Math.floor(xb / T), tyy)); e++) xb++;
+          x.fillStyle = 'rgba(255,236,160,' + a.toFixed(3) + ')';
+          x.fillRect(xa, yy, xb - xa, 1);
+        }
+        // 几道向北上方散开的斜光柱
+        const nRay = Math.max(2, r.n * 2);
+        for (let k = 0; k < nRay; k++) {
+          const sx = ox + Math.round(ow * ((k + 0.5) / nRay)) + (k % 2 ? 2 : -2);
+          const tilt = (k - (nRay - 1) / 2) * 2.2;
+          for (let d = 1; d < 26; d++) {
+            const a = 0.20 * (1 - d / 26);
+            if (a <= 0.01) break;
+            const rx = Math.round(sx + tilt * (d / 26) * 2);
+            const ry = oy - 1 - d;
+            if (ry < 0 || solidForCave(tileAt(Math.floor(rx / T), Math.floor(ry / T)))) continue;
+            x.fillStyle = 'rgba(255,246,210,' + a.toFixed(3) + ')';
+            x.fillRect(rx, ry, 2, 1);
+          }
+        }
+        // 光尘颗粒
+        for (let k = 0; k < 6; k++) {
+          const dx = ox + 3 + ((k * 7 + r.x0 * 5) % Math.max(1, ow - 6));
+          const dy = 3 + ((k * 11 + r.x0 * 3) % 20);
+          const ry = oy - dy;
+          if (ry >= 0 && !solidForCave(tileAt(Math.floor(dx / T), Math.floor(ry / T)))) {
+            x.fillStyle = 'rgba(255,250,220,0.75)';
+            x.fillRect(dx, ry, 1, 1);
+          }
+        }
+        // 门口亮边（洞口上沿）+ 通道内的暖光（从北侧开口向内渐淡、略收窄）
+        x.fillStyle = '#fff6d0'; x.fillRect(ox + 1, oy, Math.max(1, ow - 2), 1);
+        x.fillStyle = '#ffe08a'; x.fillRect(ox + 1, oy + 1, Math.max(1, ow - 2), 1);
+        for (let d = 0; d < 14; d++) {
+          const a = 0.42 * Math.pow(1 - d / 14, 1.5);
+          if (a <= 0.012) break;
+          const inset = Math.round(1 + d * 0.25);
+          const ww = ow - 2 - inset * 2;
+          if (ww <= 0) break;
+          x.fillStyle = 'rgba(255,236,160,' + a.toFixed(3) + ')';
+          x.fillRect(ox + 1 + inset, oy + 2 + d, ww, 1);
+        }
+      }
+    }
+
     // 4.8) 山洞（G）：放在高台 / 山峰下缘的洞口——岩石拱框 + 深色洞内 + 门口碎石；同一行连续的多个洞口格合并成一个大洞口，竖直叠放的洞口格拼成更高的洞口
     for (const pt of world.portals) {
       if (!pt.cave) continue;
+      const opRuns = caveOpeningRuns(pt);
+      if (opRuns) { paintCaveOpening(pt, opRuns); continue; }   // 嵌在墙里、只朝北开口的山洞：画成透光的通道口
       const byRow = new Map();
       for (const c of pt.cells) {
         // 嵌在山体里的山洞（G 画在山峰格上）画在它下面那一格（山脚崖壁 / 地面）；普通山洞就画在自己这格
