@@ -1005,9 +1005,11 @@
     // 圆顶山包形状（smoothstep：顶部斜率为 0，顶是圆的不是尖的）
     const pshape = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
     // 山顶峰：窄的（单格 / 两格）是一个圆顶山包；宽的（≥3 格）是 2~3 个高低不同的圆顶连成一道山脊（鞍部相连，仍是同一座山）
+    // 每个峰 [中心 x, 高度, 左坡半径, 右坡半径]（左右坡不等长 → 山形不对称、有陡有缓，更像真山）
     const peaks = [];
     if (W <= 24) {
-      peaks.push([(W - 1) / 2, A, Math.max(1, (W - 1) / 2)]);
+      const rr = Math.max(1, (W - 1) / 2);
+      peaks.push([(W - 1) / 2, A, rr, rr]);
     } else {
       const npk = W >= 104 ? 3 : 2;
       const fr = npk === 3 ? [0.24, 0.52, 0.79] : [0.33, 0.68];
@@ -1015,21 +1017,37 @@
       for (let i = 0; i < npk; i++) {
         const pxx = W * (fr[i] + (rnd(i + 1) - 0.5) * 0.05);
         const hgt = Math.min(A, A * (hf[i] + (rnd(i + 11) - 0.5) * 0.08));
-        peaks.push([pxx, hgt, W * 0.56]);
+        peaks.push([pxx, hgt, W * 0.54 * (0.84 + rnd(i + 21) * 0.3), W * 0.54 * (0.84 + rnd(i + 31) * 0.3)]);
       }
+    }
+    // 山脊上的岩尖 / 副峰（参考图那种嶙峋的岩石轮廓）：从山坡上支起的小石刺
+    const spires = [];
+    const nsp = W <= 24 ? 1 : Math.max(2, Math.round(W / 32));
+    for (let k = 0; k < nsp; k++) {
+      const sx = W * ((k + 0.5) / nsp + (rnd(k + 41) - 0.5) * 0.2);
+      spires.push([sx, A * (0.36 + rnd(k + 51) * 0.26), 2.6 + rnd(k + 61) * 2.6]);
     }
     const tops = new Array(W), domPeak = new Array(W);
     for (let x = 0; x < W; x++) {
       let h = 0, bi = 0;
       for (let i = 0; i < peaks.length; i++) {
-        const v = 1 - Math.abs(x - peaks[i][0]) / peaks[i][2];
-        const hh = peaks[i][1] * pshape(v);
+        const pk = peaks[i];
+        const rad = x < pk[0] ? pk[2] : pk[3];
+        const v = 1 - Math.abs(x - pk[0]) / rad;
+        const hh = pk[1] * pshape(v);
         if (hh > h + 0.001) { h = hh; bi = i; }
+      }
+      for (const sp of spires) {
+        const v = 1 - Math.abs(x - sp[0]) / sp[2];
+        if (v > 0) h = Math.max(h, sp[1] * Math.pow(v, 0.85));
       }
       domPeak[x] = bi;
       if (W > 24) {
         h *= Math.min(1, x / 7, (W - 1 - x) / 7);                                   // 两端 7px 内斜落到台面角上
-        if (x > 1 && x < W - 2) h += (((x * 7 + (seed & 255)) % 5) - 2) * 0.7;     // 山脊岩石起伏
+        if (x > 1 && x < W - 2) {
+          const hsh = (((x * 73856093) ^ ((seed + 17) * 19349663)) >>> 0) % 100;
+          h += (hsh / 100 - 0.42) * 2.4;                                            // 锯齿状岩石起伏
+        }
       }
       tops[x] = -Math.round(Math.max(0, h));
     }
@@ -1101,8 +1119,29 @@
         for (let y = top; y <= bot; y++) if (inside(x, y)) ctx.fillRect(px + x, py + y, 1, 1);
       }
     }
+    // 2.5) 岩石折面棱线：每个峰从山脊向两侧斜下延伸的岩棱（受光面深一档、背光面更深），把山体分成受光 / 背光折面，更有体积感
+    for (let i = 0; i < peaks.length; i++) {
+      const pk = peaks[i];
+      for (const side of [-1, 1]) {
+        const rr = side < 0 ? pk[2] : pk[3];
+        for (const frac of [0.27, 0.58]) {
+          const fr2 = frac + (rnd(i * 7 + (side + 1) * 3 + 5) - 0.5) * 0.1;
+          const x0 = Math.max(1, Math.min(W - 2, Math.round(pk[0] + side * rr * fr2)));
+          const y0 = Math.max(0, tops[x0] + 3);
+          const yEnd = Math.min(HH - 2, y0 + Math.round((HH - y0) * 0.74));   // 岩棱只画到山腰偏下，山脚留整块岩壁
+          for (let y = y0; y < yEnd; y++) {
+            const t = (y - y0) / Math.max(1, HH - 2 - y0);
+            const xx = Math.round(x0 + side * t * rr * 0.42 + (((y * 7 + seed) % 3) - 1) * 0.6);
+            if (xx >= 0 && xx < W && inside(xx, y)) {
+              ctx.fillStyle = litAt(xx, y) ? '#6f4a2f' : '#4a3020';
+              ctx.fillRect(px + xx, py + y, 1, 1);
+            }
+          }
+        }
+      }
+    }
     // 3) 竖向裂缝
-    const nCrack = Math.max(1, Math.round(W / 36));
+    const nCrack = Math.max(1, Math.round(W / 56));
     for (let i = 0; i < nCrack; i++) {
       let cx2 = Math.floor(((i + 0.5) / nCrack) * W + (rnd(i + 60) - 0.5) * 10);
       cx2 = Math.max(2, Math.min(W - 3, cx2));
@@ -1162,6 +1201,33 @@
     } else {
       ctx.fillStyle = 'rgba(0,0,0,0.26)';
       ctx.fillRect(px + 1, py + HH, W - 2, 2);
+    }
+    // 6) 山脚草丛（参考图山脚的一带绿地）：左右两脚各一丛 + 沿底边零星几簇，避开山洞拱门
+    const nearCave = (x0, x1) => (comp.caves || []).some((cv) => x1 >= cv.x - 9 && x0 <= cv.x + T + 9);
+    const tufts = [];
+    if (W > 24) {
+      const twL = 9 + Math.floor(rnd(71) * 6), twR = 9 + Math.floor(rnd(72) * 6);
+      if (!nearCave(0, twL)) tufts.push([0, twL, 3]);
+      if (!nearCave(W - twR, W - 1)) tufts.push([W - twR, twR, 3]);
+      const nt = Math.max(1, Math.round(W / 60));
+      for (let k = 0; k < nt; k++) {
+        const tx0 = Math.round(W * (0.22 + 0.56 * rnd(k + 73)));
+        const tw = 4 + Math.floor(rnd(k + 83) * 4);
+        if (!nearCave(tx0, tx0 + tw)) tufts.push([tx0, tw, 2]);
+      }
+    } else if (!nearCave(0, W - 1)) {
+      tufts.push([0, 3, 2], [W - 3, 3, 2]);
+    }
+    for (const tf of tufts) {
+      const tx0 = Math.max(0, Math.min(W - 1, tf[0])), tw = Math.max(2, Math.min(W - tx0, tf[1])), th = tf[2];
+      for (let i = 0; i < tw; i++) {
+        const k = Math.sin((i / Math.max(1, tw - 1)) * Math.PI);
+        const hh2 = Math.max(1, Math.round(k * th));
+        for (let j = 0; j <= hh2; j++) {
+          ctx.fillStyle = j === hh2 ? '#4fa36a' : (j === 0 ? '#28603a' : '#368052');
+          ctx.fillRect(px + tx0 + i, py + HH - 1 - j, 1, 1);
+        }
+      }
     }
   };
 
