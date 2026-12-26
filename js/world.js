@@ -184,7 +184,7 @@
           world.snowPeaks.push({
             x: (tx + 0.5) * T, y: (ty + 1) * T - 3, tx: tx, ty: ty,
             shadow() {},
-            draw(cam) { world.drawSnowPeak(G.ctx, Math.round(tx * T - cam.x), Math.round(ty * T - cam.y), tx * 5 + ty * 3 + 1); }
+            draw(cam) { world.drawPeakTile(G.ctx, Math.round(tx * T - cam.x), Math.round(ty * T - cam.y), tx, ty); }
           });
         }
         else if (ch === 'N') {
@@ -193,7 +193,7 @@
           world.mountains.push({
             x: (tx + 0.5) * T, y: (ty + 1) * T - 3, tx: tx, ty: ty,
             shadow() {},
-            draw(cam) { world.drawMountain(G.ctx, Math.round(tx * T - cam.x), Math.round(ty * T - cam.y), tx * 5 + ty * 3 + 2); }
+            draw(cam) { world.drawPeakTile(G.ctx, Math.round(tx * T - cam.x), Math.round(ty * T - cam.y), tx, ty); }
           });
         }
         else if (ch === 'A') {
@@ -948,48 +948,85 @@
     }
   };
 
-  // 山峰本体（雪峰 V 与山地 N 的山顶共用）：px, py 为所在格左上角的屏幕坐标（16×34，底边与格子底边对齐，向上高出 18px；深色岩体 + 白色雪顶 + 两侧描边）
-  function drawPeak(ctx, px, py, seed) {
-    // 地面阴影
-    ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(px + 1, py + 13, 14, 3); ctx.fillRect(px + 3, py + 12, 10, 5);
-    const apexY = -18, baseY = 15;
-    for (let y = apexY; y <= baseY; y++) {
-      const k = (y - apexY) / (baseY - apexY);              // 0 峰顶 → 1 山脚
-      const hw = Math.round(Math.pow(k, 0.92) * 8);
-      const xl = 8 - hw, xr = 8 + hw;
-      const snowLine = apexY + 10 + Math.round((Math.sin(seed * 3.1 + y * 1.7) * 0.5 + 0.5) * 3);
-      for (let x = Math.max(0, xl); x <= Math.min(15, xr); x++) {
-        const drip = y <= snowLine + 3 && ((x * 7 + seed * 3) & 3) === 0;
-        const snow = y <= snowLine || drip;
-        let col = snow ? (x <= 7 ? '#f4f8fd' : '#c9d8ea') : (x <= 7 ? '#5f6987' : '#3b4259');
-        if (!snow && ((x + y * 2 + seed) & 7) === 0) col = '#77839e';      // 岩面亮纹
-        if (snow && x > 8 && ((x + y) & 3) === 0) col = '#aebfd6';         // 雪面阴影纹
+  // ---------------- 山峰（雪峰 V / 山地 N）：相邻的山峰格连成一整座山脉 ----------------
+  // 每格按「本格峰值高度 + 左右与相邻格共用的山脊分界高度」插值出 16 列剪影：相邻两格的边界用同一个 ridgeSeam 值，
+  // 所以连在一起时山脊无缝相接（一整座连绵的山，而不是一格一座独立的小三角）；单独一格时仍是普通的单个雪顶山峰。
+  function isPeakTile(tx, ty) {
+    const t = tileAt(tx, ty);
+    return t === T_SNOW_PEAK || t === T_MOUNTAIN;
+  }
+  // 某格山峰从格子底边往上量的大致高度（像素，向上高出格子 17~21px）；不是山峰返回 0；按格坐标做少量高低起伏
+  function peakHeight(tx, ty) {
+    const t = tileAt(tx, ty);
+    if (t === T_SNOW_PEAK) return 32 + ((tx * 5 + ty * 3) & 3);
+    if (t === T_MOUNTAIN) return 34 + ((tx * 5 + ty * 3) & 3);
+    return 0;
+  }
+  // 格 (tx,ty) 与 (tx+1,ty) 之间分界线上的山脊高度：两格都是山峰时取较矮者的一半多（同一分界两侧算出同一个值），否则 0（山脚落地）
+  function ridgeSeam(tx, ty) {
+    const a = peakHeight(tx, ty), b = peakHeight(tx + 1, ty);
+    if (!a || !b) return 0;
+    return Math.max(5, Math.round(Math.min(a, b) * 0.56) + (((tx * 7 + ty * 11) & 3) - 1));
+  }
+  // 画一格山峰剪影：px, py 为该格左上角屏幕坐标；左右相邻格也是山峰时中段与外格共用分界高度，山脊连成一体
+  world.drawPeakTile = function (ctx, px, py, tx, ty) {
+    const H = peakHeight(tx, ty);
+    if (!H) return;
+    const isMtn = tileAt(tx, ty) === T_MOUNTAIN;
+    const eL = ridgeSeam(tx - 1, ty), eR = ridgeSeam(tx, ty);
+    const seed = tx * 5 + ty * 3;
+    const cx = 8, baseY = 15;
+    const prof = (x) => {
+      let k, edge;
+      if (x <= cx) { k = x / cx; edge = eL; } else { k = (15 - x) / (15 - cx); edge = eR; }
+      const t = Math.pow(Math.max(0, Math.min(1, k)), 0.9);
+      return edge + (H - edge) * t;
+    };
+    const hs = [];
+    for (let x = 0; x < 16; x++) hs.push(Math.round(prof(x)));
+    for (let x = 0; x < 16; x++) {
+      const h = hs[x];
+      if (h <= 0) continue;
+      const topY = baseY - h;
+      const leftSide = x <= cx;
+      const snowD = 8 + ((x * 5 + seed) & 3);              // 雪盖厚度（沿山坡起伏）
+      const drip = (((x * 7 + seed) & 5) === 0) ? 2 : 0;   // 雪沿滴落
+      for (let y = topY; y <= baseY; y++) {
+        const depth = y - topY;
+        let col;
+        if (depth <= snowD + drip) {
+          col = leftSide ? '#f4f8fd' : '#c9d8ea';
+          if (!leftSide && ((x + y) & 3) === 0) col = '#aebfd6';
+          if (depth === 0 && ((x * 3 + seed) & 5) === 0) col = '#ffffff';
+        } else {
+          col = leftSide ? '#5f6987' : '#3b4259';
+          if (((x + y * 2 + seed) & 7) === 0) col = '#77839e';
+        }
         ctx.fillStyle = col;
         ctx.fillRect(px + x, py + y, 1, 1);
       }
+      // 山脊轮廓线：沿剪影顶边描 1px 深色；外侧陡坡（相邻列明显更矮）在空处补描侧面
       ctx.fillStyle = '#232838';
-      if (xl - 1 >= 0 && xl - 1 <= 15) ctx.fillRect(px + xl - 1, py + y, 1, 1);
-      if (xr + 1 >= 0 && xr + 1 <= 15) ctx.fillRect(px + xr + 1, py + y, 1, 1);
+      ctx.fillRect(px + x, py + topY - 1, 1, 1);
+      if (x > 0 && hs[x - 1] < h - 1) ctx.fillRect(px + x - 1, py + topY, 1, 1);
+      if (x < 15 && hs[x + 1] < h - 1) ctx.fillRect(px + x + 1, py + topY, 1, 1);
     }
-    // 山脚积雪 + 峰顶亮雪
-    ctx.fillStyle = '#e4ecf5'; ctx.fillRect(px + 2, py + 14, 12, 2);
-    ctx.fillStyle = '#c3d2e2'; ctx.fillRect(px + 3, py + 15, 9, 1);
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(px + 7, py + apexY, 2, 2);
-  }
-  world.drawSnowPeak = function (ctx, px, py, seed) { drawPeak(ctx, px, py, seed); };
-
-  // 山地山顶（N）：压在台面岩石底座上的雪顶山峰（叠在高台式的崖壁方块上方，按 y 排序绘制）
-  world.drawMountain = function (ctx, px, py, seed) {
-    // 山脚岩石底座（盖住台面顶面，让山峰像长在崖壁方块上）
-    ctx.fillStyle = '#3c4459'; ctx.fillRect(px, py + 10, 16, 6);
-    ctx.fillStyle = '#55607c'; ctx.fillRect(px, py + 10, 16, 2);
-    ctx.fillStyle = '#2b3142'; ctx.fillRect(px, py + 15, 16, 1);
-    for (let i = 0; i < 4; i++) {
-      ctx.fillStyle = '#6a7690';
-      ctx.fillRect(px + 1 + ((i * 5 + seed) % 12), py + 11 + (i & 1), 2, 1);
+    // 山顶亮雪
+    const hc = hs[cx];
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(px + cx - 1, py + baseY - hc, 2, 2);
+    // 山脚：下方不是山峰时收个底——山地是压在崖壁方块上的岩石底座，雪峰是山脚积雪条；连成山脉时左右铺满整格宽度
+    if (!isPeakTile(tx, ty + 1)) {
+      if (isMtn) {
+        ctx.fillStyle = '#55607c'; ctx.fillRect(px + 1, py + 14, 14, 1);
+        ctx.fillStyle = '#3c4459'; ctx.fillRect(px + 1, py + 15, 14, 1);
+      } else {
+        ctx.fillStyle = '#e4ecf5'; ctx.fillRect(px + 1, py + 14, 14, 2);
+        ctx.fillStyle = '#c3d2e2'; ctx.fillRect(px + 2, py + 15, 12, 1);
+      }
     }
-    drawPeak(ctx, px, py, seed);
   };
+  world.drawSnowPeak = function (ctx, px, py, tx, ty) { world.drawPeakTile(ctx, px, py, tx, ty); };
 
   // 巨岩：px, py 为所在格左上角的屏幕坐标（精灵 16x24，底边与格子底边对齐，向上高出 8px）
   world.drawBoulder = function (ctx, px, py) {
