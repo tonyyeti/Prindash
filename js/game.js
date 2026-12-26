@@ -1880,7 +1880,7 @@
     if (!s) return 'SLOT ' + (k + 1) + '  EMPTY';
     const m = (window.MAPS || [])[s.map | 0];
     const mid = m && m.id ? m.id : String((s.map | 0) + 1);
-    return 'SLOT ' + (k + 1) + '  M' + mid + '  怪物碎片' + (s.xp | 0) + '  K' + (s.kills | 0) + '  ' + fmtTime(s.played);
+    return 'SLOT ' + (k + 1) + '  M' + mid + '  ' + fmtTime(s.played);
   }
 
   function titleScreen() {
