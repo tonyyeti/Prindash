@@ -386,15 +386,11 @@
         if (seen.has(k0)) continue;
         const q = [k0];
         seen.add(k0);
-        const cells = [];
+        const rawCells = [];
         while (q.length) {
           const k = q.shift();
           const cc = cellMap.get(k);
-          // 嵌在山体里的山洞（G 画在山峰格上）：触发/落脚点在洞口脚下的崖壁格底边（山地南侧那格崖壁前），整格仍算山体
-          const emb = !!cc.embed;
-          const cellX = (cc.tx + 0.5) * T;
-          const cellY = emb ? (cc.ty + 2) * T - 3 : (cc.ty + 0.5) * T;
-          cells.push({ tx: cc.tx, ty: cc.ty, x: cellX, y: cellY, ly: cellY, kind: cc.kind, embed: emb, cool: false });
+          rawCells.push(cc);
           for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
             const nx = cc.tx + dx, ny = cc.ty + dy;
             if (nx < 0 || ny < 0 || nx >= MW || ny >= MH) continue;
@@ -403,6 +399,16 @@
             if (nc && nc.kind === cc.kind && !seen.has(nk)) { seen.add(nk); q.push(nk); }
           }
         }
+        // 嵌在山体里的山洞（G 画在山峰格上）：触发/落脚点在洞口脚下的崖壁格底边（山地南侧那格崖壁前），整格仍算山体；
+        // 一组里竖直叠放多行时按整组最下面一行算落脚点（否则踩到上排格子会落在山体里 → 看不见也走不动）
+        let maxTy = 0;
+        for (const cc of rawCells) if (cc.ty > maxTy) maxTy = cc.ty;
+        const cells = rawCells.map((cc) => {
+          const emb = !!cc.embed;
+          const cellX = (cc.tx + 0.5) * T;
+          const cellY = emb ? (maxTy + 2) * T - 3 : (cc.ty + 0.5) * T;
+          return { tx: cc.tx, ty: cc.ty, x: cellX, y: cellY, ly: cellY, kind: cc.kind, embed: emb, cool: false };
+        });
         cells.sort((a, b) => a.tx - b.tx || a.ty - b.ty);
         world.portals.push({ cells: cells, len: cells.length, tx: cells[0].tx, ty: cells[0].ty, x: cells[0].x, y: cells[0].y, cave: cells[0].kind === 'G', cool: false });
       }
