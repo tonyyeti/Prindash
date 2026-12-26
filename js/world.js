@@ -1074,7 +1074,7 @@
     function paintCaveOpening(pt, runs) {
       const set = new Set();
       for (const cc of pt.cells) set.add(cc.ty * MW + cc.tx);
-      const ceilLike = (tx, ty) => tileAt(tx, ty) === T_CAVE_CEIL || set.has(ty * MW + tx);
+      const ceilLike = (tx, ty) => (tx <= 0 || ty <= 0 || tx >= MW - 1 || ty >= MH - 1) || tileAt(tx, ty) === T_CAVE_CEIL || set.has(ty * MW + tx);
       // 1) 山洞格画成洞穴顶部（纯黑主体；北侧朝可走地面时：黑体向北伸出 5px + 最外面一道 2px 棕色线，左右各多描 3px 盖住旁边洞顶边线的尾巴）
       for (const cc of pt.cells) {
         const px = cc.tx * T, py = cc.ty * T;
@@ -1272,8 +1272,13 @@
   // 洞穴顶部（d）：一整块连通区域画成纯黑岩顶 + 洞穴岩壁色的岩边（只描在不挨着洞穴顶部的边上）；
   // 作为前景层参与 y 排序（和树一样）：北侧边缘向上多伸出一截屋檐，站在洞顶北侧的角色下半身会被它遮住。px, py 为包围框左上角屏幕坐标
   world.drawCaveCeiling = function (ctx, px, py, comp) {
-    // 洞顶格：洞穴顶部 d，以及在可走地面南侧、渲染成洞顶的山洞格（两者连成一片，中间不描边）
-    const isCeil = (tx, ty) => { const t = tileAt(tx, ty); return t === T_CAVE_CEIL || (world.caveOpenCells && world.caveOpenCells.has(ty * MW + tx)); };
+    // 洞顶格：洞穴顶部 d，以及在可走地面南侧、渲染成洞顶的山洞格（两者连成一片，中间不描边）；
+    // 地图外圈边界格（第 0 行 / 第 0 列 / 最后一行 / 最后一列）也当作洞顶：洞顶挨着地图边缘时不描边，直接和边缘的黑色连成一片
+    const isCeil = (tx, ty) => {
+      if (tx <= 0 || ty <= 0 || tx >= MW - 1 || ty >= MH - 1) return true;
+      const t = tileAt(tx, ty);
+      return t === T_CAVE_CEIL || (world.caveOpenCells && world.caveOpenCells.has(ty * MW + tx));
+    };
     const cellXY = (c) => [px + (c.tx - comp.c0) * T, py + (c.ty - comp.r0) * T];
     const lipOf = (c) => !isCeil(c.tx, c.ty - 1);
     const rimL = (c) => !isCeil(c.tx - 1, c.ty);
