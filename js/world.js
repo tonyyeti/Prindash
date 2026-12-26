@@ -105,8 +105,8 @@
     const grid = M.grid || [];
     const types = M.campTypes || [];
     const eCells = [];
-    // 路口（E）在高台顶面边缘上的判定：下方（南侧）紧挨高台（或连着已判定在高台上的路口格），
-    // 或自身周围 ≥2 格是高台 / 已判定在高台上的路口格 → 这一格仍算高台顶面（土路画在高台顶上，和平台连成一体）
+    // 路口（E）在高台顶面边缘上的判定：上下紧挨高台（或连着已判定在高台上的路口格），
+    // 或自身周围 ≥2 格是高台 / 已判定在高台上的路口格 → 这一格仍算高台顶面（土路画在高台顶上，和平台连成一体；从别的地图落到这里也直接站在高台上）
     const eHigh = new Set();
     {
       const gch = (x, y) => (x < 0 || y < 0 || x >= MW || y >= MH) ? '' : ((grid[y] || '')[x] || '');
@@ -119,12 +119,13 @@
             const k = ty * MW + tx;
             if (eHigh.has(k)) continue;
             const southHigh = gch(tx, ty + 1) === '^' || (gch(tx, ty + 1) === 'E' && eHigh.has((ty + 1) * MW + tx));
+            const northHigh = gch(tx, ty - 1) === '^' || (gch(tx, ty - 1) === 'E' && eHigh.has((ty - 1) * MW + tx));
             let n = 0;
             if (gch(tx - 1, ty) === '^' || eHigh.has(ty * MW + tx - 1)) n++;
             if (gch(tx + 1, ty) === '^' || eHigh.has(ty * MW + tx + 1)) n++;
-            if (gch(tx, ty - 1) === '^' || eHigh.has((ty - 1) * MW + tx)) n++;
+            if (northHigh) n++;
             if (southHigh) n++;
-            if (southHigh || n >= 2) { eHigh.add(k); changed = true; }
+            if (southHigh || northHigh || n >= 2) { eHigh.add(k); changed = true; }
           }
         }
       }
@@ -802,25 +803,25 @@
       }
     }
     // 高台 / 山地顶面边缘：北/西/东三侧的 3px 棕色侧壁 + 南侧台面下沿倒角（崖壁本体在下面 4) 里另画）
-    // 高台顶面上的路口格铺完土路后也会调用它重画这层边缘（土路铺在高台顶上，不盖掉高台边缘）
-    function paintHighEdges(tx, ty, myT) {
+    // bevelOnly=true：只画南侧倒角（高台顶面上的路口格用：路口格不画北/西/东侧壁，土路一直铺到高台边缘）
+    function paintHighEdges(tx, ty, myT, bevelOnly) {
       const px = tx * T, py = ty * T;
       // 北/西/东三侧：3px 棕色侧壁（像有厚度的立体块）
-      if (tileAt(tx, ty - 1) !== myT) {
+      if (!bevelOnly && tileAt(tx, ty - 1) !== myT) {
         x.fillStyle = '#b5835a'; x.fillRect(px, py, T, 1);
         x.fillStyle = '#8a5c3c'; x.fillRect(px, py + 1, T, 1);
         x.fillStyle = '#5c3c28'; x.fillRect(px, py + 2, T, 1);
         x.fillStyle = '#c99565';
         for (let i = 0; i < 3; i++) x.fillRect(px + ((Math.random() * (T - 2)) | 0), py + 1, 2, 1);
       }
-      if (tileAt(tx - 1, ty) !== myT) {
+      if (!bevelOnly && tileAt(tx - 1, ty) !== myT) {
         x.fillStyle = '#5c3c28'; x.fillRect(px, py, 1, T);
         x.fillStyle = '#8a5c3c'; x.fillRect(px + 1, py, 1, T);
         x.fillStyle = '#b5835a'; x.fillRect(px + 2, py, 1, T);
         x.fillStyle = '#c99565';
         for (let i = 0; i < 3; i++) x.fillRect(px + 1, py + ((Math.random() * T) | 0), 1, 2);
       }
-      if (tileAt(tx + 1, ty) !== myT) {
+      if (!bevelOnly && tileAt(tx + 1, ty) !== myT) {
         x.fillStyle = '#b5835a'; x.fillRect(px + T - 3, py, 1, T);
         x.fillStyle = '#8a5c3c'; x.fillRect(px + T - 2, py, 1, T);
         x.fillStyle = '#5c3c28'; x.fillRect(px + T - 1, py, 1, T);
@@ -969,7 +970,7 @@
     }
 
     // 5) 路口格：土路（游戏里不画箭头，只在编辑器里显示方向）；山洞格不铺土路
-    //    在高台顶面上的路口（所在格仍算高台顶面）：土路铺在高台顶上，再补回高台边缘的 3px 侧壁 / 倒角
+    //    在高台顶面上的路口（所在格仍算高台顶面）：土路铺在高台顶上，只补回南侧台面倒角、不画北/西/东侧壁（土路直接铺到高台边缘）
     for (const pt of world.portals) {
       if (pt.cave) continue;
       for (const c of pt.cells) {
@@ -979,7 +980,7 @@
         for (let i = 0; i < 8; i++) x.fillRect(px + ((Math.random() * 14) | 0), py + ((Math.random() * 14) | 0), 2, 1);
         x.fillStyle = '#a58d63';
         for (let i = 0; i < 4; i++) x.fillRect(px + ((Math.random() * 14) | 0), py + ((Math.random() * 14) | 0), 1, 1);
-        if (world.tiles[c.ty * MW + c.tx] === T_HIGH) paintHighEdges(c.tx, c.ty, T_HIGH);
+        if (world.tiles[c.ty * MW + c.tx] === T_HIGH) paintHighEdges(c.tx, c.ty, T_HIGH, true);
       }
     }
     // 6) 外圈边界格：不绘制任何地形，整圈涂黑
