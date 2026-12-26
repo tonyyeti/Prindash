@@ -11,6 +11,7 @@
     shopped: false,                                          // 是否在商人处买过装备（NPC 对话段的事件检测 shopped 用）
     bonfireSeen: false,                                      // 本存档是否已经看过「第一次接触篝火」的对话 + 提示（随存档保存）
     chestGot: {},                                            // 已打开的宝箱：键为 "地图下标:宝箱序号"（随存档保存，重进地图 / 读档不会重复获得）
+    npcTalked: {},                                           // 曾对话过的 NPC：键为 "地图下标:NPC序号"（随存档保存，进出地图 / 读档后对话段不重置）
     energy: 0, dashOk: false, trial: null, trialTr: null, shopStock: {},   // shopStock：商人有限量货物的剩余数量（货物 id → 剩余件数，随存档保存）
     slot: -1, selSlot: 0, slots: [null, null, null], menu: 'main', mainSel: 0, hero: 0,
     pendingSlot: -1,
@@ -258,6 +259,8 @@
       props: Object.assign({}, p.props || {}),
       bonfireSeen: !!game.bonfireSeen,
       chestGot: Object.assign({}, game.chestGot),
+      npcTalked: Object.assign({}, game.npcTalked),
+      shopped: !!game.shopped,
       shopStock: Object.assign({}, game.shopStock),
       x: Math.round(p.x),
       y: Math.round(p.y)
@@ -313,6 +316,10 @@
     game.bonfireSeen = !!s.bonfireSeen;   // 旧存档没有该字段 → 第一次碰篝火时提示一次
     game.chestGot = {};
     if (s.chestGot && typeof s.chestGot === 'object') for (const k in s.chestGot) if (s.chestGot[k]) game.chestGot[k] = 1;
+    game.npcTalked = {};
+    if (s.npcTalked && typeof s.npcTalked === 'object') for (const k in s.npcTalked) if (s.npcTalked[k]) game.npcTalked[k] = 1;
+    game.shopped = !!s.shopped;
+    syncNpcTalked();
     buildChests();   // enterMap 在恢复 chestGot 之前就调用过，这里按读档后的已开状态重建当前地图的宝箱
     game.shopStock = {};
     if (s.shopStock && typeof s.shopStock === 'object') for (const k in s.shopStock) if (ITEM_BY_ID[k] || PROP_BY_ID[k]) game.shopStock[k] = Math.max(0, s.shopStock[k] | 0);
@@ -681,7 +688,11 @@
       return;
     }
     const talk = pickNpcTalk(def, npc, p);
-    if (npc) npc.talked = true;   // 记下「和这名 NPC 对话过」，供后续对话段的事件检测使用
+    if (npc) {
+      npc.talked = true;   // 记下「和这名 NPC 对话过」，供后续对话段的事件检测使用
+      const ni = G.world.npcs.indexOf(npc);
+      if (ni >= 0) game.npcTalked[G.world.mapIndex + ':' + ni] = 1;   // 随存档保存，进出地图 / 读档后不会退回首次对话
+    }
     const pages = talkPages(talk, '……');
     const act = talk && talk.action;
     let primary = null;
@@ -1047,6 +1058,11 @@
     }
   }
 
+  // 当前地图的 NPC 恢复「曾对话过」标记（world.load 每次重建 npcs，标记记在 game.npcTalked 里，进出地图 / 读档不丢）
+  function syncNpcTalked() {
+    for (let k = 0; k < G.world.npcs.length; k++) G.world.npcs[k].talked = !!game.npcTalked[G.world.mapIndex + ':' + k];
+  }
+
   // 切换到第 i 张地图：重建营地/篝火/敌人（玩家对象保留）
   function enterMap(i) {
     G.world.load(i);
@@ -1054,6 +1070,7 @@
     game.camps = G.world.camps.map((c) => ({ x: c.x, y: c.y, types: c.types }));
     game.saves = G.world.saves.map((s) => ({ x: s.x, y: s.y, cool: false, lit: false }));
     if (game.saveMap === i && game.saveIdx >= 0 && game.saves[game.saveIdx]) game.saves[game.saveIdx].lit = true;
+    syncNpcTalked();
     buildChests();
     game.drops.length = 0;
     game.orbs.length = 0;
@@ -1172,6 +1189,7 @@
     game.shopped = false;
     game.bonfireSeen = false;
     game.chestGot = {};
+    game.npcTalked = {};
     game.trial = null;
     game.tutorial = null;
     game.tip = null;
