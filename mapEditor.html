@@ -107,6 +107,7 @@
   };
   const MONSTERS = window.MONSTERS || [];
   let cur = 0, W = 0, H = 0, grid = [], links = [];
+  let lastGroups = null;   // 上一次 syncLinks 时的路口分组（每组 = 该组所有格的 "x,y" 集合），用来在增删路口格后把原连接对应回原来的路口
   let padL = 0, padT = 0, CW = 0, CH = 0, ghosts = [];
   let tool = '.';
 
@@ -602,6 +603,40 @@
   }
   function syncLinks() {
     const groups = portalGroups(grid, W, H);
+    const keys = groups.map((grp) => { const s = new Set(); for (const c of grp.cells) s.add(c[0] + ',' + c[1]); return s; });
+    // 分组没变（只是改了下拉框 / 刚载入地图）→ 不动 links
+    let same = !lastGroups || lastGroups.length === keys.length;
+    if (same && lastGroups) {
+      for (let i = 0; i < keys.length; i++) {
+        if (keys[i].size !== lastGroups[i].size) { same = false; break; }
+        for (const k of keys[i]) if (!lastGroups[i].has(k)) { same = false; break; }
+        if (!same) break;
+      }
+    }
+    // 分组变了（画/擦路口格、改尺寸）：按「和旧分组的重叠格数」把每条旧连接还给对应的新分组（顺序按重叠多的优先，同分旧的靠前）；
+    // 新增 / 拆分出来的路口用默认连接，被删掉 / 合并掉的旧连接丢弃 → 已有路口的连接不会因为插入新路口而错位
+    if (!same) {
+      const oldLinks = links.slice();
+      const pairs = [];
+      keys.forEach((ks, ni) => {
+        lastGroups.forEach((og, oi) => {
+          let ov = 0;
+          for (const k of ks) if (og.has(k)) ov++;
+          if (ov > 0) pairs.push({ ni: ni, oi: oi, ov: ov });
+        });
+      });
+      pairs.sort((a, b) => b.ov - a.ov || a.oi - b.oi || a.ni - b.ni);
+      const next = new Array(groups.length).fill(null), used = new Array(lastGroups.length).fill(false);
+      for (const pr of pairs) {
+        if (next[pr.ni] || used[pr.oi]) continue;   // 一个旧连接只还给一个路口；一个路口也只继承一条连接
+        const ol = oldLinks[pr.oi];
+        next[pr.ni] = { map: ol ? (ol.map | 0) : ((cur + 1) % MAPS.length), portal: ol ? (ol.portal | 0) : 0 };
+        used[pr.oi] = true;
+      }
+      for (let i = 0; i < groups.length; i++) if (!next[i]) next[i] = { map: (cur + 1) % MAPS.length, portal: 0 };
+      links = next;
+    }
+    lastGroups = keys;
     while (links.length < groups.length) links.push({ map: (cur + 1) % MAPS.length, portal: 0 });
     while (links.length > groups.length) links.pop();
     groups.forEach((grp, i) => {
@@ -779,6 +814,7 @@
     if (m.template && TEMPLATES[m.template]) document.getElementById('tpl').value = m.template;   // 下拉同步成这张图用的模板
     document.getElementById('mw').value = W;
     document.getElementById('mh').value = H;
+    lastGroups = null;   // 刚载入的地图：links 来自 normalizeMapLinks，不需要按旧分组重映射
     syncLinks();
     renderLinks();
     draw();
