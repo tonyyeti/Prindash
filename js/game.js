@@ -2257,7 +2257,7 @@
     for (const ab of G.world.abbeys) list.push(ab);         // 修道院（13×9）
     for (const fo of G.world.fortresses) list.push(fo);     // 钢铁堡垒（15×9）
     for (const dc of G.world.darkCastles) list.push(dc);    // 黑暗城堡（17×9）
-    for (const cl of G.world.ceilings) list.push(cl);       // 洞穴顶部：前景层，按 y 排序——角色走到它下面时被它挡住（北侧遮住角色）
+    for (const cl of G.world.ceilings) list.push(cl);       // 洞穴顶部：按 y 排序（和树一样）——不可通过，站在它北侧时被北侧屋檐遮住下半身
     list.sort((a, b) => a.y - b.y);
     for (const e of list) e.shadow(c);
     for (const e of list) e.draw(c);
