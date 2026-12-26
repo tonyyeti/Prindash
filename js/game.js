@@ -1792,19 +1792,30 @@
 
   function hasCJK(s) { return /[^\x00-\x7f]/.test(s || ''); }
   const bannerEl = document.getElementById('banner');
+  const BANNER_IN_T = 0.45;   // 横幅（地图名等中文横幅）出现时的淡入时长（秒）
+  let bLastText = '', bLastLeft = 0, bStart = 0;   // 上一个横幅文字 / 剩余时间 / 本次横幅开始显示的时间（game.time）
   function syncBanner() {
     const on = game.state === 'play' && game.banner > 0 && hasCJK(game.bannerText);
     if (!on) {
       if (bannerEl.style.display !== 'none') { bannerEl.style.display = 'none'; bannerEl.textContent = ''; }
+      bLastText = ''; bLastLeft = 0;
       return;
     }
+    // 新的横幅（文字变了，或剩余时间被重新设大）→ 从这里开始做文字淡入
+    if (game.bannerText !== bLastText || game.banner > bLastLeft + 0.02) { bLastText = game.bannerText; bStart = game.time; }
+    bLastLeft = game.banner;
     const r = G.canvas.getBoundingClientRect();
     bannerEl.style.display = 'block';
     bannerEl.textContent = game.bannerText;
     bannerEl.style.left = (r.left + r.width / 2) + 'px';
     bannerEl.style.top = (r.top + r.height * 0.3) + 'px';
     bannerEl.style.fontSize = Math.max(15, Math.round(r.width * 0.04)) + 'px';
-    bannerEl.style.opacity = game.banner > 0.3 || ((game.time * 12) | 0) % 2 === 0 ? 1 : 0.25;
+    // 淡入：透明度 0→1 + 从下方 5px 轻轻上浮到位（smoothstep）；淡入结束后恢复原来的末段闪烁
+    const k = Math.min(1, Math.max(0, (game.time - bStart) / BANNER_IN_T));
+    const e = k * k * (3 - 2 * k);
+    const blinkA = game.banner > 0.3 || ((game.time * 12) | 0) % 2 === 0 ? 1 : 0.25;
+    bannerEl.style.opacity = (blinkA * e).toFixed(3);
+    bannerEl.style.transform = 'translate(-50%, calc(-50% + ' + ((1 - e) * 5).toFixed(2) + 'px))';
   }
 
   // 提示框（HTML）：与 NPC 对话框同款（底部 1/4 全宽深蓝半透明 + 金边），只是不显示立绘；覆盖画布，按鼠标左键结束
