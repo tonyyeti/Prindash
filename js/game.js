@@ -11,13 +11,13 @@
     shopped: false,                                          // 是否在商人处买过装备（NPC 对话段的事件检测 shopped 用）
     bonfireSeen: false,                                      // 本存档是否已经看过「第一次接触篝火」的对话 + 提示（随存档保存）
     chestGot: {},                                            // 已打开的宝箱：键为 "地图下标:宝箱序号"（随存档保存，重进地图 / 读档不会重复获得）
-    energy: 0, dashOk: false, trial: null, trialTr: null, shopTab: 'head', shopStock: {},   // shopStock：商人有限量货物的剩余数量（装备 id → 剩余件数，随存档保存）
+    energy: 0, dashOk: false, trial: null, trialTr: null, shopStock: {},   // shopStock：商人有限量货物的剩余数量（货物 id → 剩余件数，随存档保存）
     slot: -1, selSlot: 0, slots: [null, null, null], menu: 'main', mainSel: 0, hero: 0,
     pendingSlot: -1,
     mapSel: 0, resetMap: 0,                         // DEV MODE 选角后选的地图（MAPS 下标）；resetMap = 本局起始地图（没存过档时阵亡回到这里）
     saveFx: -1, ui: null,
     tutorial: null, tip: null, trans: null,         // 第一章开场教学（醒来 → 拾取破损的铁枪 → 学会攻击）；tip = 底部提示条；trans = 路口转场状态
-    banner: 0, bannerText: '', stopT: 0, shakeAmt: 0
+    banner: 0, bannerText: '', toast: null, stopT: 0, shakeAmt: 0
   });
 
   // ================= 存档：每个档位一份（localStorage + 真实文件） =================
@@ -315,7 +315,7 @@
     if (s.chestGot && typeof s.chestGot === 'object') for (const k in s.chestGot) if (s.chestGot[k]) game.chestGot[k] = 1;
     buildChests();   // enterMap 在恢复 chestGot 之前就调用过，这里按读档后的已开状态重建当前地图的宝箱
     game.shopStock = {};
-    if (s.shopStock && typeof s.shopStock === 'object') for (const k in s.shopStock) if (ITEM_BY_ID[k]) game.shopStock[k] = Math.max(0, s.shopStock[k] | 0);
+    if (s.shopStock && typeof s.shopStock === 'object') for (const k in s.shopStock) if (ITEM_BY_ID[k] || PROP_BY_ID[k]) game.shopStock[k] = Math.max(0, s.shopStock[k] | 0);
     game.trial = null;
     const q = (s.quest && typeof s.quest === 'object') ? s.quest : {};
     game.quest = { anvil: !!q.anvil, forged: !!q.forged };   // 旧档的 block 字段忽略（铁匠任务现在只需要铁砧）
@@ -706,7 +706,10 @@
     const def = npcDef('blacksmith');
     const who = { id: def.id || 'blacksmith', name: def.name || '铁匠', tmpl: 'blacksmith' };
     const talk = pickNpcTalk(def, npc || {}, p);
-    talkDialog(who, talkPages(talk, '“修好了，拿好你的铁枪！”'), null);
+    talkDialog(who, talkPages(talk, '“修好了，拿好你的铁枪！”'), null, () => {
+      game.banner = 2.0;
+      game.bannerText = '获得装备：' + (ITEM_BY_ID.w_iron ? ITEM_BY_ID.w_iron.name : '铁枪');
+    });
   }
   function openShop() {
     renderShop();
@@ -714,25 +717,29 @@
   function slotItems(slot) {
     return ITEMS.filter((it) => it.slot === slot);
   }
-  // 商人的货物：来自 js/npcs.js 里商人 NPC 的 goods: [{ id: 装备 id, count: 库存数量（0 = 不限量）, price: 售价（XP） }]（可在 npcEditor.html 的商人页面编辑）
+  // 商人的货物：来自 js/npcs.js 里商人 NPC 的 goods: [{ id: 装备 id（items.js）或道具 id（props.js）, count: 库存数量（0 = 不限量）, price: 售价（XP） }]（可在 npcEditor.html 的商人页面编辑）
   // 没写 goods 字段时退回默认：全部装备按各自 price 不限量出售（旧的商店行为）
   function merchantGoods() {
     const def = npcDef('merchant');
-    if (Array.isArray(def.goods)) return def.goods.filter((g) => g && ITEM_BY_ID[g.id]);
+    if (Array.isArray(def.goods)) return def.goods.filter((g) => g && (ITEM_BY_ID[g.id] || PROP_BY_ID[g.id]));
     return ITEMS.map((it) => ({ id: it.id, count: 0, price: it.price }));
   }
-  function goodPrice(g) {
+  // 一件货物对应的数据：装备（ITEM_BY_ID，slot 字段）或道具（PROP_BY_ID，effect 字段）
+  function goodKind(g) {
     const it = ITEM_BY_ID[g.id];
-    return g.price != null ? Math.max(0, g.price | 0) : (it ? it.price : 0);
+    if (it) return { kind: 'item', def: it };
+    const pd = PROP_BY_ID[g.id];
+    return pd ? { kind: 'prop', def: pd } : null;
+  }
+  function goodPrice(g) {
+    const k = goodKind(g);
+    return g.price != null ? Math.max(0, g.price | 0) : (k && k.def.price ? k.def.price : 0);
   }
   // 剩余可买件数：count<=0 视为不限量（Infinity）；否则取存档里扣过的剩余数，没扣过就是初始库存
   function goodLeft(g) {
     const n = Math.max(0, g.count | 0);
     if (n <= 0) return Infinity;
     return game.shopStock[g.id] !== undefined ? Math.max(0, game.shopStock[g.id] | 0) : n;
-  }
-  function shopGoodsOfSlot(slot) {
-    return merchantGoods().filter((g) => ITEM_BY_ID[g.id].slot === slot);
   }
   // 更换某部位的装备（id 为 null 表示卸下）：上限提高时补上新增的心，降低时截断当前血量；浪人不能换装备
   function equipItem(p, slot, id) {
@@ -758,51 +765,70 @@
       c.drawImage(s.img, 0, 0, s.w, s.h, 0, 0, cv.width, cv.height);
     });
   }
+  // 商店：装备和道具在同一页里（按 js/npcs.js 里商人 goods 的顺序），不按装备部位分页
   function renderShop() {
     const p = game.player;
-    let tab = game.shopTab || SLOTS[0].id;
-    if (!SLOTS.some((s) => s.id === tab)) tab = SLOTS[0].id;
-    let tabs = '';
-    for (const s of SLOTS) {
-      tabs += '<button class="tab' + (s.id === tab ? ' on' : '') + '" data-s="' + s.id + '">' + s.name + '</button>';
-    }
-    const eqIt = ITEM_BY_ID[p.eq[tab]];
     let items = '';
-    shopGoodsOfSlot(tab).forEach((g, i) => {
-      const it = ITEM_BY_ID[g.id];
-      const own = p.bag.indexOf(it.id) >= 0;
-      const on = p.eq[tab] === it.id;
+    merchantGoods().forEach((g, i) => {
+      const k = goodKind(g);
+      if (!k) return;
+      const def = k.def;
       const left = goodLeft(g);
-      const soldOut = !own && left <= 0;
       const price = goodPrice(g);
-      const poor = !own && !soldOut && game.xp < price;
-      const st = on ? '装备中' : own ? '点击穿戴' : soldOut ? '已售罄' : price + ' XP' + (left !== Infinity ? '（剩 ' + left + '）' : '');
-      items += '<button class="item' + (on ? ' owned on' : own ? ' owned' : soldOut ? ' poor' : poor ? ' poor' : '') + '" data-i="' + i + '">' +
-        '<span class="iname"><canvas class="icn" width="24" height="24" data-icon="' + it.id + '"></canvas>' +
-        '<span>' + it.name + '<span class="desc">' + it.desc + '</span></span></span>' +
+      const soldOut = left <= 0;
+      const icon = k.kind === 'item' ? def.id : 'prop:' + def.id;
+      let cls = '', st = '';
+      if (k.kind === 'item') {
+        const own = p.bag.indexOf(def.id) >= 0;
+        const on = p.eq[def.slot] === def.id;
+        const poor = !own && !soldOut && game.xp < price;
+        cls = on ? ' owned on' : own ? ' owned' : (soldOut || poor) ? ' poor' : '';
+        st = on ? '装备中' : own ? '点击穿戴' : soldOut ? '已售罄' : price + ' XP' + (left !== Infinity ? '（剩 ' + left + '）' : '');
+      } else {
+        const cnt = propCount(p, def.id);
+        const poor = !soldOut && game.xp < price;
+        cls = (soldOut || poor) ? ' poor' : '';
+        st = soldOut ? '已售罄' : price + ' XP' + (left !== Infinity ? '（剩 ' + left + '）' : '');
+        if (cnt > 0) st += ' · 已有 ' + cnt;
+      }
+      items += '<button class="item' + cls + '" data-i="' + i + '">' +
+        '<span class="iname"><canvas class="icn" width="24" height="24" data-icon="' + icon + '"></canvas>' +
+        '<span>' + def.name + '<span class="desc">' + def.desc + '</span></span></span>' +
         '<span class="price">' + st + '</span></button>';
     });
-    if (!items) items = '<div class="sub" style="padding:10px 2px">这个部位暂时没有货物。</div>';
+    if (!items) items = '<div class="sub" style="padding:10px 2px">商人暂时没有货物。</div>';
     openUI('shop',
-      '<div class="panel shop"><h2>装备商店</h2>' +
-      '<div class="xpline">当前经验：' + game.xp + ' XP　·　' + SLOTS.find((s) => s.id === tab).name + '：' + (eqIt ? eqIt.name : '（空）') + '</div>' +
-      '<div class="tabs">' + tabs + '</div>' +
+      '<div class="panel shop"><h2>商店</h2>' +
+      '<div class="xpline">当前经验：' + game.xp + ' XP</div>' +
       '<div class="items">' + items + '</div>' +
-      '<div class="sub">点击购买并自动穿戴 · 点击已拥有的装备可穿戴 · Esc 离开</div>' +
+      '<div class="sub">点击购买：装备直接穿戴（已拥有的装备点击穿戴）· 道具放入背包 · Esc 离开</div>' +
       '<div class="row-btns"><button class="btn alt" id="ui-leave">离开商店</button></div></div>');
     paintItemIcons(uiEl);
-    uiEl.querySelectorAll('.tab').forEach((b) => { b.onclick = () => { game.shopTab = b.dataset.s; renderShop(); }; });
-    uiEl.querySelectorAll('.item').forEach((b) => { b.onclick = () => buyItem(tab, +b.dataset.i); });
+    uiEl.querySelectorAll('.item').forEach((b) => { b.onclick = () => buyItem(+b.dataset.i); });
     uiEl.querySelector('#ui-leave').onclick = closeUI;
   }
-  function buyItem(slot, idx) {
+  function buyItem(idx) {
     const p = game.player;
     if (!p) return;
-    const g = shopGoodsOfSlot(slot)[idx];
-    if (!g) return;
-    const it = ITEM_BY_ID[g.id];
-    if (!it) return;
-    if (p.bag.indexOf(it.id) < 0) {
+    const g = merchantGoods()[idx];
+    const k = g ? goodKind(g) : null;
+    if (!k) return;
+    const def = k.def;
+    if (k.kind === 'prop') {
+      const left = goodLeft(g);
+      if (left <= 0) { G.audio.hit(); return; }          // 已售罄
+      const price = goodPrice(g);
+      if (game.xp < price) { G.audio.hit(); return; }
+      game.xp -= price;
+      if (left !== Infinity) game.shopStock[def.id] = left - 1;
+      addProp(p, def.id, 1);
+      game.shopped = true;
+      G.audio.chest();
+      G.particles.burst(p.x, p.y - 4, 14, { speed: 60, life: 0.4, color: ['#8fd8ff', PAL.y, PAL.w], size: 2 });
+      renderShop();
+      return;
+    }
+    if (p.bag.indexOf(def.id) < 0) {
       const left = goodLeft(g);
       if (left <= 0) {           // 已售罄
         G.audio.hit();
@@ -814,15 +840,15 @@
         return;
       }
       game.xp -= price;
-      if (left !== Infinity) game.shopStock[it.id] = left - 1;   // 有限量货物扣库存
-      p.bag.push(it.id);
+      if (left !== Infinity) game.shopStock[def.id] = left - 1;   // 有限量货物扣库存
+      p.bag.push(def.id);
       game.shopped = true;   // 记下「在商人处买过装备」，供 NPC 对话段的事件检测使用
       G.audio.heal();
       G.particles.burst(p.x, p.y - 4, 14, { speed: 60, life: 0.4, color: ['#8fd8ff', PAL.y, PAL.w], size: 2 });
-    } else if (p.eq[slot] === it.id) {
+    } else if (p.eq[def.slot] === def.id) {
       return;
     }
-    equipItem(p, slot, it.id);
+    equipItem(p, def.slot, def.id);
     renderShop();
   }
   function itemInfoHtml(id) {
@@ -932,6 +958,7 @@
     game.selSlot = 0;
     game.banner = 0;
     game.bannerText = '';
+    game.toast = null;
     game.stopT = 0;
     game.shakeAmt = 0;
     game.saveFx = -1;
@@ -980,8 +1007,7 @@
       if (inp.menuBack()) closeUI();
       else {
         const d = inp.digitPressed();
-        const tab = game.shopTab || SLOTS[0].id;
-        if (d && shopGoodsOfSlot(tab)[d - 1]) buyItem(tab, d - 1);
+        if (d && merchantGoods()[d - 1]) buyItem(d - 1);
       }
     } else if (game.ui === 'pause') {
       // 暂停菜单打开时游戏不暂停：只有 Esc / Backspace（或点「继续游戏」）才关闭，避免走跳时空格误关
@@ -1017,7 +1043,7 @@
     const mi = game.mapIdx;
     game.chests = G.world.chests.map((c, k) => ({ x: c.x, y: c.y, id: c.id, key: mi + ':' + k, opened: !!game.chestGot[mi + ':' + k] }));
   }
-  // 打开宝箱：给装备（进背包，不加自动穿戴）或道具（进道具格），并弹出横幅提示「获得装备 / 获得道具：名字」——和捡到怪物精华一样
+  // 打开宝箱：给装备（进背包，不加自动穿戴）或道具（进道具格）；装备弹居中横幅「获得装备：名字」，道具弹左下角小提示「获得名字」
   function openChest(c, p) {
     c.opened = true;
     game.chestGot[c.key] = 1;
@@ -1031,8 +1057,7 @@
       game.bannerText = '获得装备：' + it.name;
     } else if (pd) {
       addProp(p, pd.id, 1);
-      game.banner = 2.0;
-      game.bannerText = '获得道具：' + pd.name;
+      showToast('获得' + pd.name);
     } else {
       game.banner = 1.4;
       game.bannerText = '宝箱是空的……';
@@ -1127,6 +1152,8 @@
       G.particles.burst(p.x, p.y - 4, 22, { speed: 80, life: 0.55, color: [PAL.y, PAL.o, PAL.w], size: 2 });
       tut.phase = 'got';
       showTip('公主拾起了“破损的铁枪”。', 'got');
+      game.banner = 2.0;
+      game.bannerText = '获得装备：' + (ITEM_BY_ID.w_broken ? ITEM_BY_ID.w_broken.name : '破损铁枪');
     });
   }
   // 每帧（非 wake / 非对话时）推进教学：接触破船边的断枪即拾取；在「鼠标左键攻击」提示上按左键打出攻击后结束教学并显示章节横幅
@@ -1166,7 +1193,6 @@
     game.tutorial = null;
     game.tip = null;
     game.trans = null;
-    game.shopTab = SLOTS[0].id;
     game.shopStock = {};
     enterMap(mi);
     game.player = makePlayer(G.world.start.x, G.world.start.y, game.hero);
@@ -1179,6 +1205,7 @@
     game.saveFx = -1;
     game.banner = 0;
     game.bannerText = '';
+    game.toast = null;
     game.stopT = 0;
     game.shakeAmt = 0;
     G.world.snapCam(game.player.x, game.player.y);
@@ -1508,6 +1535,7 @@
     }
     p.update(dt, game);
     if (game.banner > 0) game.banner -= dt;
+    if (game.toast) { game.toast.t += dt; if (game.toast.t >= TOAST_DUR) game.toast = null; }
     if (game.tutorial) updateTutorial(dt, p, inp);
 
     // 固定点位的敌人从传送预警中出现
@@ -1642,8 +1670,7 @@
         addProp(p, pk.kind, 1);   // 铁砧 / 铁块是道具：拾取后进入暂停菜单的「道具」格
         G.audio.chest();
         G.particles.burst(pk.x, pk.y - 4, 16, { speed: 80, life: 0.5, color: [PAL.s, PAL.w, PAL.y], size: 2 });
-        game.banner = 1.6;
-        game.bannerText = '获得道具：' + (PROP_BY_ID[pk.kind] ? PROP_BY_ID[pk.kind].name : pk.kind);
+        showToast('获得' + (PROP_BY_ID[pk.kind] ? PROP_BY_ID[pk.kind].name : pk.kind));
       }
     }
 
@@ -1657,8 +1684,7 @@
         game.drops.splice(i, 1);
         G.audio.chest();
         G.particles.burst(d.x, d.y - 4, 16, { speed: 80, life: 0.5, color: [PAL.g, PAL.n, PAL.w, PAL.y], size: 2 });
-        game.banner = 1.6;
-        game.bannerText = '获得道具：' + (def ? def.name : d.id);
+        showToast('获得' + (def ? def.name : d.id));
       }
     }
 
@@ -1816,6 +1842,28 @@
     const blinkA = game.banner > 0.3 || ((game.time * 12) | 0) % 2 === 0 ? 1 : 0.25;
     bannerEl.style.opacity = (blinkA * e).toFixed(3);
     bannerEl.style.transform = 'translate(-50%, calc(-50% + ' + ((1 - e) * 5).toFixed(2) + 'px))';
+  }
+
+  // 左下角「获得XXX」小提示（获得道具时用；替代原来的居中横幅）：淡入 → 停留 → 淡出
+  const TOAST_DUR = 2.0, TOAST_IN = 0.3, TOAST_OUT = 0.55;
+  function showToast(text) { game.toast = { text: text, t: 0 }; }
+  const toastEl = document.getElementById('toast');
+  function syncToast() {
+    if (!toastEl) return;
+    const t = game.state === 'play' ? game.toast : null;
+    if (!t) {
+      if (toastEl.style.display !== 'none') { toastEl.style.display = 'none'; toastEl.textContent = ''; }
+      return;
+    }
+    const r = G.canvas.getBoundingClientRect();
+    const fs = Math.max(11, Math.round(r.width * 0.028));
+    if (toastEl.style.display !== 'block') toastEl.style.display = 'block';
+    if (toastEl.textContent !== t.text) toastEl.textContent = t.text;
+    toastEl.style.left = (r.left + r.width * 0.03) + 'px';
+    toastEl.style.top = (r.top + r.height - r.height * 0.055 - fs * 1.3) + 'px';
+    toastEl.style.fontSize = fs + 'px';
+    const a = Math.min(1, t.t / TOAST_IN) * Math.min(1, Math.max(0, (TOAST_DUR - t.t) / TOAST_OUT));
+    toastEl.style.opacity = a.toFixed(3);
   }
 
   // 提示框（HTML）：与 NPC 对话框同款（底部 1/4 全宽深蓝半透明 + 金边），只是不显示立绘；覆盖画布，按鼠标左键结束
@@ -1977,6 +2025,7 @@
       return;
     }
     syncBanner();
+    syncToast();
     const sa = game.shakeAmt;
     const ox = sa > 0.3 ? Math.round((Math.random() * 2 - 1) * sa) : 0;
     const oy = sa > 0.3 ? Math.round((Math.random() * 2 - 1) * sa) : 0;

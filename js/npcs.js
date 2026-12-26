@@ -1,10 +1,10 @@
 // NPC 数据（可用 npcEditor.html 可视化编辑后保存覆盖本文件）
 // window.NPCS：NPC 数组，每个 NPC：
 //   id     唯一标识；name 显示名
-//   tmpl   行为模板：'merchant' 商人（可打开装备商店）/ 'blacksmith' 铁匠（把「破损铁枪」修成「铁枪」：需要先找回铁砧和铁块）
+//   tmpl   行为模板：'merchant' 商人（可打开商店：装备和道具都在同一页里）/ 'blacksmith' 铁匠（把「破损铁枪」修成「铁枪」：需要先找回铁砧和铁块）
 //   sw, sh 精灵尺寸；frames 动画帧字符网格（字符对应 gfx.js 调色板，'.' 透明；多帧自动循环播放）
 //   portrait 立绘字符网格 48×60（对话框右侧的大头像）
-//   goods  商人的货物（只有 merchant 模板用）：[{ id 装备 id（js/items.js）, count 库存数量（0 = 不限量）, price 售价（XP） }]；不写 goods 字段时默认全部装备按各自 price 不限量出售
+//   goods  商人的货物（只有 merchant 模板用）：[{ id 装备 id（js/items.js）或道具 id（js/props.js）, count 库存数量（0 = 不限量）, price 售价（XP） }]；不写 goods 字段时默认全部装备按各自 price 不限量出售
 //   talks  对话段数组：先在带条件（events 或 items 非空）的段落里按从上到下顺序找第一个全部满足的；都没命中时用第一段无条件的（events 与 items 都为空）兜底；都没有时只说“……”
 //          events 事件检测：talked 曾与这名 NPC 对话过 / forged 铁枪已修好（铁匠任务完成） / dash 已通过冲刺试炼（解锁冲刺） / shopped 曾在商人处买过装备
 //          items  物品检测：w_broken 持有「破损的铁枪」 / w_iron 持有「铁枪」 / w_silver 持有「银枪」 / w_sharp 持有「锋利铁枪」 / w_trident 持有「三叉戟」 / w_glaive 持有「单刃枪」 / anvil 已找到铁砧（铁匠任务） / block 已找到铁块（铁匠任务）
@@ -18,9 +18,10 @@ window.NPCS.push({
   name: "商人",
   tmpl: "merchant",
   sw: 12, sh: 13,
-  // 货物：商店里出售的装备 [{ id 装备 id（js/items.js）, count 库存数量（0 = 不限量）, price 售价（XP） }]（可用 npcEditor.html 的商人页面编辑）
+  // 货物：商店里出售的装备（js/items.js）或道具（js/props.js）[{ id, count 库存数量（0 = 不限量）, price 售价（XP） }]（可用 npcEditor.html 的商人页面编辑）
   goods: [
-    { id: "h_tiara", count: 0, price: 250 }
+    { id: "h_tiara", count: 0, price: 250 },
+    { id: "monster_essence", count: 0, price: 120 }
   ],
   talks: [
     {
