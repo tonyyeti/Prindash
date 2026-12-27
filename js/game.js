@@ -2178,7 +2178,8 @@
         G.px(nx - 1, ny - 21 + bob, 3, 7, PAL.o);
         G.px(nx - 1, ny - 12 + bob, 3, 3, PAL.o);
         if (game.quest.anvil) G.px(nx - 1, ny - 21 + bob, 1, 3, PAL.w);
-      } else {
+      } else if (n.tmpl !== 'stele') {
+        // 普通 NPC：头顶黄色十字标记（石碑是地形，不画）
         G.px(nx - 2, ny - 18 + bob, 5, 1, PAL.y);
         G.px(nx, ny - 20 + bob, 1, 5, PAL.y);
       }
