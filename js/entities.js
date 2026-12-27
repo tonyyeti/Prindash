@@ -544,7 +544,8 @@
       this.air = this.z > surf + 0.5;
       if (Math.abs(this.z - surf) < 0.01) {
         const wf = G.world.waterRatio(this.x, this.y - 2, 10, 12);   // 身体区域落在水面上的比例
-        const pf = G.world.pitRatio(this.x, this.y - 2, 10, 12);     // 身体区域落在洞穴深坑上的比例
+        // 掉坑判定：采样区域以脚底（this.y）为中心上下对称（±5px），北 / 南 / 西 / 东四个方向都是踏进坑 5px 时就判定掉落（原来往上偏 2px、北侧要陷进 8px 才触发）
+        const pf = G.world.pitRatio(this.x, this.y, 10, 10);
         if (wf >= WATER_SINK && this.dashT <= 0 && !this.canWalkWater) {
           this.fallInWater(game);
         } else if (pf >= WATER_SINK && this.dashT <= 0) {
