@@ -470,8 +470,9 @@
       const gm = charGeom();
       if (inp.menuUp()) game.selSlot = (game.selSlot + gm.n - 1) % gm.n;
       if (inp.menuDown()) game.selSlot = (game.selSlot + 1) % gm.n;
+      // 每条占满「名字 + 副标题」（约 13px 高）在行距里居中的那一段，鼠标落在条目下半部分也算这一条
+      const top = gm.y0 - Math.max(0, Math.floor((gm.step - 13) / 2));
       if (hov && Math.abs(hov.x - G.W / 2) < 62) {
-        const top = gm.y0 - 13;
         const r = Math.floor((hov.y - top) / gm.step);
         if (r >= 0 && r < gm.n && hov.y < top + gm.n * gm.step) game.selSlot = r;
       }
@@ -480,7 +481,6 @@
       if (dg0 >= 1 && dg0 <= gm.n) pick = dg0 - 1;
       if (inp.menuConfirm()) pick = game.selSlot;
       if (clk && Math.abs(clk.x - G.W / 2) < 62) {
-        const top = gm.y0 - 13;
         const r = Math.floor((clk.y - top) / gm.step);
         if (r >= 0 && r < gm.n && clk.y < top + gm.n * gm.step) {
           game.selSlot = r;
@@ -505,8 +505,10 @@
       }
       if (inp.menuUp()) game.selSlot = (game.selSlot + mm.n - 1) % mm.n;
       if (inp.menuDown()) game.selSlot = (game.selSlot + 1) % mm.n;
+      // 每条文字约 5px 高，在行距里居中：鼠标落在条目文字附近（含下半部分）都算这一条
+      const top = mm.y0 - Math.max(0, Math.floor((mm.step - 5) / 2));
       if (hov && Math.abs(hov.x - G.W / 2) < 120) {
-        const r = Math.floor((hov.y - (mm.y0 - 5)) / mm.step);
+        const r = Math.floor((hov.y - top) / mm.step);
         if (r >= 0 && r < mm.n) game.selSlot = r;
       }
       let pick = -1;
@@ -514,7 +516,7 @@
       if (dg >= 1 && dg <= mm.n) pick = dg - 1;
       if (inp.menuConfirm()) pick = game.selSlot;
       if (clk && Math.abs(clk.x - G.W / 2) < 120) {
-        const r = Math.floor((clk.y - (mm.y0 - 5)) / mm.step);
+        const r = Math.floor((clk.y - top) / mm.step);
         if (r >= 0 && r < mm.n) {
           game.selSlot = r;
           pick = r;
