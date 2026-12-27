@@ -900,7 +900,8 @@
         if (lfN !== T_CAVE_PIT) x.fillRect(px, py, 2, T);
         if (rtN !== T_CAVE_PIT) x.fillRect(px + T - 2, py, 2, T);
         if (upN !== T_CAVE_PIT) {
-          // 最北侧的深坑格：在坑体上叠一面朝南的山崖（顶缘高光 → 崖沿暗线 → 岩体块面明暗 + 裂纹）；底边和两侧也收同款棕色，和坑沿连成统一的一圈
+          // 最北侧的深坑格：整格先铺统一的坑沿棕（山崖左右两边到深坑左右边之间也是棕色，不留深灰 / 黑缝），再在中间叠一面比整排深坑窄的朝南山崖（顶缘高光 → 崖沿暗线 → 岩体块面明暗 + 裂纹）
+          x.fillStyle = PIT_RIM; x.fillRect(px, py, T, T);
           let x0 = px + (lfN !== T_CAVE_PIT ? 6 : 0), x1 = px + T - (rtN !== T_CAVE_PIT ? 6 : 0);
           if (x1 - x0 < 8) { x0 = px + 4; x1 = px + T - 4; }
           const cw = x1 - x0;

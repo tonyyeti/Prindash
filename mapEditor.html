@@ -552,7 +552,7 @@
       // 洞穴深坑：坑体深灰 + 四周统一棕色坑沿；最北侧一格画成比深坑窄一些的朝南山崖（和游戏里一致）
       ctx.fillStyle = '#1e2028'; ctx.fillRect(px, py, S, S);
       ctx.fillStyle = '#6b4d37';
-      if (g[y - 1][x] !== 'p') ctx.fillRect(px, py, S, 2);
+      if (g[y - 1][x] !== 'p') ctx.fillRect(px, py, S, S);
       if (g[y + 1][x] !== 'p') ctx.fillRect(px, py + S - 2, S, 2);
       if (g[y][x - 1] !== 'p') ctx.fillRect(px, py, 2, S);
       if (g[y][x + 1] !== 'p') ctx.fillRect(px + S - 2, py, 2, S);
