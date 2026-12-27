@@ -2168,7 +2168,8 @@
       const nx = Math.round(n.x - c.x), ny = Math.round(n.y - c.y);
       ctx.fillStyle = 'rgba(0,0,0,0.28)';
       ctx.fillRect(nx - 5, ny + 1, 10, 3);
-      if (spr.length) G.draw(spr[spr.length > 1 ? ((game.time * 2) | 0) % spr.length : 0].img, nx - 6, ny - 10);
+      const fr = spr.length ? spr[spr.length > 1 ? ((game.time * 2) | 0) % spr.length : 0] : G.SPR.npc;
+      if (fr) G.draw(fr.img, nx - Math.round(fr.w / 2), ny + 3 - fr.h);
       else if (G.SPR.npc) G.draw(G.SPR.npc.img, nx - 6, ny - 10);
       const bob = Math.round(Math.sin(game.time * 4 + n.x * 0.1) * 1.5);
       const p0 = game.player;
