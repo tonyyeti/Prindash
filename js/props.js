@@ -61,20 +61,38 @@ window.PROPS.push({
   ]
 });
 window.PROPS.push({
-  id: "cave_key", name: "钥匙", effect: 'none',
-  desc: "一把旧钥匙，能打开上锁的山洞的木门。",
+  id: "small_key", name: "小钥匙", effect: 'none',
+  desc: "一把银色的小钥匙，能打开上锁的山洞的木门（打不开有牛角的大门）。",
   icon: [
     '............',
     '..kkkkk.....',
-    '.kyyyyyk....',
-    '.kykkkyk....',
-    '.kykkkyk....',
-    '.kyyyyyk....',
-    '..kyyyyk....',
-    '...kyykkkkk.',
-    '....kyyyykk.',
-    '....kkkkyyk.',
+    '.kSSSSSk....',
+    '.kSkkkSk....',
+    '.kSkkkSk....',
+    '.kSSSSSk....',
+    '..kSSSSk....',
+    '...kSSkkkkk.',
+    '....kSsssSk.',
+    '....kkkkkSk.',
     '.........kk.',
+    '............'
+  ]
+});
+window.PROPS.push({
+  id: "big_key", name: "大钥匙", effect: 'none',
+  desc: "一把金色的大钥匙，钥匙头上长着两只牛角，能打开有牛角的上锁山洞（BOSS 房的大门）。",
+  icon: [
+    '..k....k....',
+    '.klk..klk...',
+    '..kkkkkk....',
+    '..kYkkykkkkk',
+    '..kykkykyYyk',
+    '..kyyyykyyyk',
+    '...kkkk.kyk.',
+    '........kyk.',
+    '........kyk.',
+    '........kkk.',
+    '............',
     '............'
   ]
 });

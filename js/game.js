@@ -1772,13 +1772,16 @@
       }
     }
 
-    // 上锁的山洞（L）：背包里有对应的钥匙（道具 cave_key）时，走到木门前（贴近）即开锁并提示“门锁打开了。”，之后这个路口和山洞一样可通行；没钥匙时木门挡路
+    // 上锁的山洞（L）：背包里有对应的钥匙时，走到木门前（贴近）即开锁并提示“门锁打开了。”，之后这个路口和山洞一样可通行；没钥匙时木门挡路
+    //   普通上锁山洞（1 格宽 / 1 格高）要「小钥匙」small_key；2×2 等成片叠放（带牛角，BOSS 房）要「大钥匙」big_key，两者不能互开
     for (const pt of G.world.portals) {
       if (!pt.lock || pt.unlocked) continue;
       if (!onGround(p)) continue;
       let near = false;
       for (const c of pt.cells) if (Math.abs(p.x - c.x) < 14 && Math.abs(p.y - c.y) < 12) { near = true; break; }
-      if (!near || propCount(p, 'cave_key') <= 0) continue;
+      const lc = G.world.lockedCaves[pt.lcIdx];
+      const needKey = lc && lc.horn ? 'big_key' : 'small_key';
+      if (!near || propCount(p, needKey) <= 0) continue;
       pt.unlocked = true;
       game.unlockedCaves[G.world.mapIndex + ':L' + pt.lcIdx] = 1;
       showToast('门锁打开了。');
