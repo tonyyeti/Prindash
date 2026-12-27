@@ -237,6 +237,7 @@
   function addScenery(list) {
     for (const tr of G.world.trees) list.push(tr);
     for (const bo of G.world.boulders) list.push(bo);
+    for (const st of G.world.statues) list.push(st);
     for (const ro of G.world.rocks) list.push(ro);
   }
   // 小船（完好的小帆船 S.boatOK，24×13；以船身水线中心为原点，可旋转缩放）

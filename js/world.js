@@ -20,6 +20,8 @@
   const T_MOUNTAIN = 16;       // N 山地（高台式崖壁方块 + 山顶山峰；任何高度都阻挡：跳跃 / 冲刺都过不去）
   const T_CAVE_CEIL = 17;      // d 洞穴顶部（黑色主体 + 洞穴岩壁色边缘；任何高度都阻挡，按 y 排序前景绘制，北侧屋檐会遮住站在它北侧的角色下半身）
   const T_CAVE_PIT = 18;       // p 洞穴深坑（黑色坑 + 洞穴地面色边缘；主角走上去会掉下去扣 1 颗心，类似水面）
+  const T_STATUE = 19;         // O 鸟人石像（阻挡，动态 y 排序；鸟人族精灵的棕色石像版）
+  const T_STATUE_BROKEN = 20;  // Q 破损鸟人石像（阻挡，动态 y 排序；破了一只翅膀和头部）
   // 放在高台上的地面地标（篝火 B / 出生点 S / 商人 M / 铁匠 F / 铁砧 a / 铁块 i / 试炼碑 T / 宝箱 c / 怪物营地 0-9）：
   // 上下左右至少有 2 格是 '^' 时，地标脚下那格仍算高台顶面（不在高台中间留出一个坑）；放在平地上就保持普通地面
   const HIGH_MARKS = 'BSMFaicTnjy0123456789';
@@ -50,10 +52,10 @@
       GRASS: T_GRASS, ROCK: T_ROCK, WATER: T_WATER, HIGH: T_HIGH, SAND: T_SAND, TREE: T_TREE, BOULDER: T_BOULDER, DOCK: T_DOCK,
       ANCIENT_TREE: T_ANCIENT_TREE, MOSS: T_MOSS, CAVE_WALL: T_CAVE_WALL, CAVE_FLOOR: T_CAVE_FLOOR,
       DUNGEON_WALL: T_DUNGEON_WALL, DUNGEON_FLOOR: T_DUNGEON_FLOOR, SNOW_PEAK: T_SNOW_PEAK, SNOW: T_SNOW,
-      MOUNTAIN: T_MOUNTAIN, CAVE_CEIL: T_CAVE_CEIL, CAVE_PIT: T_CAVE_PIT
+      MOUNTAIN: T_MOUNTAIN, CAVE_CEIL: T_CAVE_CEIL, CAVE_PIT: T_CAVE_PIT, STATUE: T_STATUE, STATUE_BROKEN: T_STATUE_BROKEN
     },
     start: null, camps: [], saves: [], portals: [], npcs: [], trials: [], boats: [], trees: [], boulders: [], rocks: [], pickups: [], houses: [],
-    castles: [], ancientTrees: [], peaks: [], abbeys: [], fortresses: [], darkCastles: [], spear: null, chests: [], necklaces: [], torches: [], ceilings: [], caveOpenCells: new Set(), lockedCaves: [],
+    castles: [], ancientTrees: [], peaks: [], abbeys: [], fortresses: [], darkCastles: [], spear: null, chests: [], necklaces: [], torches: [], ceilings: [], caveOpenCells: new Set(), lockedCaves: [], statues: [],
     mapIndex: 0, name: '', tag: '', template: '',
   });
   world.mapCount = () => MAPS.length;
@@ -73,8 +75,9 @@
   //         h 火炬（固定在洞穴岩壁上的火把，照亮周围，所在格仍是洞穴岩壁）  d 洞穴顶部（黑色主体 + 洞穴岩壁色边缘，阻挡；北侧屋檐会遮住站在它北侧的角色下半身）  p 洞穴深坑（黑色坑 + 洞穴地面色边缘，走上去会掉下去扣 1 颗心）
   //         L 上锁的山洞（和山洞 G 一样的切图路口；锁着时是一扇带锁的木门、不能通过，背包里有对应的钥匙道具时靠近交互解锁——普通山洞要小钥匙 small_key、2×2 等带牛角的大门要大钥匙 big_key——之后和山洞一样可通行）
   //         j 鸟人族 NPC（只有对话）  y 人鱼族 NPC（只有对话）
+  //         O 鸟人石像（站一格的棕色石像，不可通过，按 y 排序动态绘制）  Q 破损鸟人石像（在 O 的基础上破了一只翅膀和头部）
   // 嵌在阻挡地形（洞穴岩壁 / 洞穴顶部 / 岩石 / 山地等）里、只有北侧朝可走地面的普通山洞（「山洞在可走地面南侧」）的判定
-  const solidForCave = (t) => t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN;
+  const solidForCave = (t) => t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN;
   // 返回顶行（北侧没有同组山洞格的格子）的连续横段 [{ ty, x0, n }]；不符合「嵌在墙里、唯一朝北开口朝可走地面」时返回 null
   function caveOpeningRuns(cells) {
     const set = new Set();
@@ -126,6 +129,7 @@
     world.houses = [];
     world.castles = [];
     world.ancientTrees = [];
+    world.statues = [];
     world.peaks = [];
     world.abbeys = [];
     world.fortresses = [];
@@ -261,6 +265,19 @@
             shadow() {},
             draw(cam) { world.drawAncientTree(G.ctx, Math.round(tx * T - cam.x), Math.round(ty * T - cam.y), tx * 3 + ty * 7 + 5); }
           });
+        }
+        else if (ch === 'O' || ch === 'Q') {
+          // 鸟人石像（O）/ 破损鸟人石像（Q）：鸟人族精灵的棕色石像，站一格、不可通过（跳跃 / 冲刺也过不去），
+          // 不烘焙进底图，和树 / 巨岩一样按 y 排序动态绘制（站在它北侧的角色会被石像挡住）
+          t = ch === 'Q' ? T_STATUE_BROKEN : T_STATUE;
+          if (tx > 0 && ty > 0 && tx < MW - 1 && ty < MH - 1) {
+            const broken = ch === 'Q';
+            world.statues.push({
+              x: (tx + 0.5) * T, y: (ty + 1) * T - 3, tx: tx, ty: ty,
+              shadow() {},
+              draw(cam) { world.drawStatue(G.ctx, Math.round(tx * T - cam.x), Math.round(ty * T - cam.y), broken); }
+            });
+          }
         }
         else if (ch === 'm') t = T_MOSS;
         else if (ch === 'k') t = T_CAVE_WALL;
@@ -594,7 +611,8 @@
     // （草地 / 沙滩 / 水 / 高台 / 苔藓地 / 洞穴地面 / 地牢石砖 / 雪地），这样放在沙滩上的岩石底下露出来的就是沙子颜色
     // 洞穴顶部 d / 洞穴深坑 p 也不贡献底土：按周围地面推断（坑底下 / 洞顶下的底土和周围一致，再由它们自己盖在上面）
     const isBlocker = (t) => t === T_ROCK || t === T_BOULDER || t === T_TREE || t === T_ANCIENT_TREE ||
-      t === T_CAVE_WALL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_CAVE_CEIL || t === T_CAVE_PIT;
+      t === T_CAVE_WALL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_CAVE_CEIL || t === T_CAVE_PIT ||
+      t === T_STATUE || t === T_STATUE_BROKEN;
     const borderCell = (tx, ty) => tx === 0 || ty === 0 || tx === MW - 1 || ty === MH - 1;
     const ground = new Int8Array(MW * MH).fill(-1);
     for (let ty = 0; ty < MH; ty++) {
@@ -1717,6 +1735,78 @@
     ctx.drawImage(G.SPR.boulder.img, px, py - 8);
   };
 
+  // 鸟人石像（O）/ 破损鸟人石像（Q）：取 js/npcs.js 里鸟人族（birdman）的精灵帧，换成棕色石材配色 + 石纹：
+  // 顶面受光加亮、底面压暗、石面颗粒噪点、几道裂纹；破损版把画面左侧翅膀敲掉外半截（锯齿断口）、头部右上角（右羽冠 + 右眼上方）敲掉一块，断口描深色边
+  const STONE_COL = { k: [38, 28, 21], w: [212, 200, 174], n: [188, 162, 128], g: [140, 114, 86], G: [94, 74, 54], y: [172, 142, 104], o: [120, 94, 68] };
+  const STONE_CRACK = [[16, 5], [15, 6], [14, 7], [13, 8], [9, 7], [9, 8], [8, 9], [8, 10], [7, 13], [7, 14]];
+  function stoneGrid(src, broken) {
+    const rows = src.map((r) => r.split(''));
+    if (!rows.length) return rows;
+    if (broken) {
+      const H = rows.length, W = rows[0].length, removed = [];
+      const clear = (y, x0, x1) => {
+        for (let x = x0; x <= x1; x++) if (y >= 0 && y < H && x >= 0 && x < W && rows[y][x] !== '.') { rows[y][x] = '.'; removed.push([x, y]); }
+      };
+      clear(4, 0, 2); clear(5, 0, 2); clear(6, 0, 1); clear(7, 0, 1); clear(8, 0, 2); clear(9, 0, 3);   // 左翅敲掉外半截
+      clear(0, 10, 11); clear(1, 9, 12); clear(2, 9, 12); clear(3, 10, 12); clear(4, 10, 12); clear(5, 11, 12);   // 头部右上角
+      for (const [rx, ry] of removed) {
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = rx + dx, ny = ry + dy;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          if ('wngGyo'.indexOf(rows[ny][nx]) >= 0) rows[ny][nx] = 'k';   // 断口描边
+        }
+      }
+    }
+    return rows.map((r) => r.join(''));
+  }
+  function bakeStone(rows) {
+    const H = rows.length, W = rows[0].length;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const x = c.getContext('2d');
+    const isFill = (xx, yy) => yy >= 0 && yy < H && xx >= 0 && xx < W && rows[yy][xx] !== '.' && rows[yy][xx] !== 'k';
+    for (let y = 0; y < H; y++) {
+      for (let xx = 0; xx < W; xx++) {
+        const ch = rows[y][xx], base = STONE_COL[ch];
+        if (!base) continue;
+        let r = base[0], g = base[1], b = base[2];
+        if (ch !== 'k') {
+          if (!isFill(xx, y - 1)) { r += 18; g += 16; b += 14; }
+          if (!isFill(xx, y + 1)) { r -= 16; g -= 14; b -= 12; }
+          const hs = ((xx * 37 + y * 91 + xx * y * 13) % 11) - 5;
+          r += hs; g += hs; b += hs;
+          if (STONE_CRACK.some((p) => p[0] === xx && p[1] === y)) { r -= 48; g -= 42; b -= 36; }
+        }
+        x.fillStyle = 'rgb(' + Math.max(0, Math.min(255, r)) + ',' + Math.max(0, Math.min(255, g)) + ',' + Math.max(0, Math.min(255, b)) + ')';
+        x.fillRect(xx, y, 1, 1);
+      }
+    }
+    return c;
+  }
+  const STATUE_IMG = { normal: null, broken: null };
+  {
+    const bm = (window.NPCS || []).find((n) => n.id === 'birdman');
+    const src = (bm && bm.frames && bm.frames[0]) || [];
+    if (src.length) {
+      STATUE_IMG.normal = bakeStone(stoneGrid(src, false));
+      STATUE_IMG.broken = bakeStone(stoneGrid(src, true));
+    }
+  }
+  // px, py 为所在格左上角的屏幕坐标（精灵 18x16，比格子宽 2px、水平居中；底边与格子底边对齐）
+  world.drawStatue = function (ctx, px, py, broken) {
+    ctx.fillStyle = 'rgba(0,0,0,0.26)';
+    ctx.fillRect(px + 1, py + 12, 14, 3);
+    ctx.fillRect(px + 3, py + 11, 10, 5);
+    const img = broken ? STATUE_IMG.broken : STATUE_IMG.normal;
+    if (img) ctx.drawImage(img, px - 1, py);
+    if (broken) {
+      // 脚边掉的碎石（断掉的翅膀 / 头部碎块）
+      ctx.fillStyle = '#8a6c50'; ctx.fillRect(px + 1, py + 13, 3, 2); ctx.fillRect(px + 13, py + 14, 2, 2);
+      ctx.fillStyle = '#5e4a36'; ctx.fillRect(px + 1, py + 15, 3, 1); ctx.fillRect(px + 13, py + 15, 2, 1);
+      ctx.fillStyle = '#b69876'; ctx.fillRect(px + 2, py + 13, 1, 1); ctx.fillRect(px + 13, py + 14, 1, 1);
+    }
+  };
+
   // 普通岩石：px, py 为所在格左上角的屏幕坐标（精灵 20x13，比格子宽 4px、居中，底边与格子底边对齐）
   world.drawRock = function (ctx, px, py) {
     ctx.fillStyle = 'rgba(0,0,0,0.26)';
@@ -2541,7 +2631,7 @@
     for (let ty = y0; ty <= y1; ty++) {
       for (let tx = x0; tx <= x1; tx++) {
         const t = tileAt(tx, ty);
-        if (t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN) return true;   // 树 / 巨岩 / 古树 / 洞壁 / 洞穴顶部 / 地牢墙 / 雪峰 / 山地：任何高度都挡（跳/空中冲刺也过不去）
+        if (t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN) return true;   // 树 / 巨岩 / 古树 / 洞壁 / 洞穴顶部 / 地牢墙 / 雪峰 / 山地 / 鸟人石像：任何高度都挡（跳/空中冲刺也过不去）
         if (world.chestTiles && world.chestTiles.has(ty * MW + tx)) return true;   // 宝箱：实心（主角贴着它就能打开，不会站上去把宝箱挡在身后）
         if (t === T_ROCK && !(e.dashT > 0 && e.air)) return true;    // 普通岩石：只有空中冲刺能越过（跳跃 / 地面冲刺都过不去）
         if (t === T_HIGH && z < CLIFF_H - 2) return true;
@@ -2630,7 +2720,7 @@
     for (const fo of world.fortresses) if (tx >= fo.tx0 && tx <= fo.tx1 && ty >= fo.ty0 && ty <= fo.ty1) return true;
     for (const dc of world.darkCastles) if (tx >= dc.tx0 && tx <= dc.tx1 && ty >= dc.ty0 && ty <= dc.ty1) return true;
     const t = tileAt(tx, ty);
-    if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN) return true;
+    if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN) return true;
     return t === T_HIGH && (z || 0) < CLIFF_H;
   };
 
@@ -2642,7 +2732,7 @@
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
         const t = tileAt(tx, ty);
-        if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK) rects.push([tx * T, ty * T, tx * T + T, ty * T + T]);
+        if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_STATUE || t === T_STATUE_BROKEN) rects.push([tx * T, ty * T, tx * T + T, ty * T + T]);
       }
     }
     for (const hs of world.houses) {

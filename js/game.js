@@ -2309,6 +2309,7 @@
     if (game.state !== 'dead' && !waking) list.push(game.player);
     for (const tr of G.world.trees) list.push(tr);   // 树也参与 y 排序：树冠能挡住站在它北侧的角色
     for (const bo of G.world.boulders) list.push(bo);   // 巨岩同样按 y 排序（比普通岩石高，挡在角色前面）
+    for (const st of G.world.statues) list.push(st);    // 鸟人石像 / 破损鸟人石像：站一格，按 y 排序遮挡角色
     for (const ro of G.world.rocks) list.push(ro);      // 普通岩石也动态绘制（比其他图块宽，可按 y 遮挡）
     for (const hs of G.world.houses) list.push(hs);     // 小屋也按 y 排序（站在屋子南侧时挡住屋檐，北侧时被屋子挡住）
     for (const cs of G.world.castles) list.push(cs);    // 城堡也按 y 排序（序章的地图）
