@@ -1,7 +1,7 @@
 // NPC 数据（可用 npcEditor.html 可视化编辑后保存覆盖本文件）
 // window.NPCS：NPC 数组，每个 NPC：
 //   id     唯一标识；name 显示名
-//   tmpl   行为模板：'merchant' 商人（可打开商店：装备和道具都在同一页里）/ 'blacksmith' 铁匠（把「破损铁枪」修成「铁枪」：需要先找回铁砧和铁块）
+//   tmpl   行为模板：'merchant' 商人（可打开商店：装备和道具都在同一页里）/ 'blacksmith' 铁匠（把「破损铁枪」修成「铁枪」：需要先找回铁砧和铁块） / 'birdman' 鸟人族（只有对话）/ 'merfolk' 人鱼族（只有对话）
 //   sw, sh 精灵尺寸；frames 动画帧字符网格（字符对应 gfx.js 调色板，'.' 透明；多帧自动循环播放）
 //   portrait 立绘字符网格 48×60（对话框右侧的大头像）
 //   goods  商人的货物（只有 merchant 模板用）：[{ id 装备 id（js/items.js）或道具 id（js/props.js）, count 库存数量（0 = 不限量）, price 售价（XP） }]；不写 goods 字段时默认全部装备按各自 price 不限量出售
@@ -10,7 +10,7 @@
 //          items  物品检测：w_broken 持有「破损的铁枪」 / w_iron 持有「铁枪」 / w_silver 持有「银枪」 / w_sharp 持有「锋利铁枪」 / w_trident 持有「三叉戟」 / w_glaive 持有「单刃枪」 / anvil 已找到铁砧（铁匠任务） / block 已找到铁块（铁匠任务）
 //          action 最后一句确认后触发：'none' 仅对话 / 'shop' 打开装备商店 / 'forge' 把铁砧和铁块交给他（修枪）
 //          lines  台词数组 [{ who: 'npc' | 'player', text: '台词' }]
-// 地图摆放：'M' = 商人模板（站在高台顶面），'F' = 铁匠模板；任务道具：'a' 铁砧、'i' 铁块
+// 地图摆放：'M' = 商人模板（站在高台顶面），'F' = 铁匠模板，'j' = 鸟人族，'y' = 人鱼族；任务道具：'a' 铁砧、'i' 铁块
 (window.NPCS = window.NPCS || []);
 window.NPCS.length = 0;
 window.NPCS.push({
@@ -243,6 +243,196 @@ window.NPCS.push({
       'kkkTllllTkkk',
       '..kttTTttk..',
       '..kkk..kkk..'
+    ]
+  ]
+});
+window.NPCS.push({
+  id: "birdman",
+  name: "鸟人族",
+  tmpl: "birdman",
+  sw: 12, sh: 13,
+  talks: [
+    {
+      events: [], items: [], action: "none",
+      lines: [
+        { who: 'npc', text: "“啾？外来的旅人啊，很少见呢。”" },
+        { who: 'npc', text: "“这座岛上的鸟人族，祖祖辈辈都住在山崖上。”" },
+        { who: 'player', text: "“谢谢你的提醒，我会小心的。”" }
+      ]
+    }
+  ],
+  portrait: [
+      '........................k.......................',
+      '.......................kk.......................',
+      '...............k.......knk........k.............',
+      '...............k......knnk........k.............',
+      '...............kk.....knnk.......kk.............',
+      '...............kk.....knnnk.....kgk.............',
+      '..............kggkk..knnnnk....kggk.............',
+      '..............kggggkknnnnnnkkk.kggk.............',
+      '.............kgggggnggggggggggkgggk.............',
+      '...........kkgggggggnnnnnnggggggggk.............',
+      '...........knggggggggnnnnnggggggggk.............',
+      '..........knnggggnnnnnnnnnngggggggk.............',
+      '..........kngnnnnnnnnnnnnnnggggggggk............',
+      '..........knnnnnnnnnnnnnnnngggggggggk...........',
+      '.........knnnGGGGGGGGnnnnnnGGGGGGGGgk...........',
+      '..........knnnnnnnnnnnnnnnnggggggggggk..........',
+      '..........knnnnnnwnnnnnnnnnggggwgggggk..........',
+      '..........knnnnwwwwwnnnnnnnggwwwwwgggk..........',
+      '...........knnwwwwwwwnnnnnggwwwwwwwggk..........',
+      '...........knnwwwwkwwnnnnnggwwwwkwwGgk..........',
+      '..........kggwwwwwkkwwnngggwwwwwkkwwGgk.........',
+      '...........kggwwkkkkknngggggwwkkkkkGGk..........',
+      '.........k.kggwwwkkkwgggggggwwwkkkwGGGkk........',
+      '........kk.kgggwwwkwggggggggGwwwkwGGGGGGk.......',
+      '.......kgk.kggggyyyyyyyyyyyyyyyyGGGGGGGGGk......',
+      '......kgggkkgggggyyllllllllllyyGGGGGGGGGGGk.....',
+      '.....kggggk.kgggggyyylllllllyyGGGGGGGGGGGGGk....',
+      '....kkkkkkk.kggggggyyykllklyyyGGGGGGGGGkkkkkk...',
+      '...........k.kgggggyyyylllyyyGGGGGGGGGk.........',
+      '..........k...kgggggyyyylyyyGGGGGGGGGGk.........',
+      '..........kk...kgggooooooooooGGGGGGGGGk.........',
+      '.........kGGk...kgggoooooooogGGGGGGGGGGk........',
+      '........kGGGGk...kkggoooooogggkGGGGGGGGGk.......',
+      '........kGGkkkk....kgkooookggk.kkGkkkkGGk.......',
+      '.......kkkk........kkkkoookkk....k....kkkk......',
+      '......k............kggggoGGGk.............k.....',
+      '...................kggggoGGGk...................',
+      '...................kgggggGGGk...................',
+      '...................kgggggGGGk...................',
+      '................kkkggggggGGGGkkkk...............',
+      '.....kkkkk..kkkkgggggggggGGGGggggkkkk.....kkkk..',
+      '......kgk.kkgggggggggggggGGGGggggggggkk....kgk..',
+      '......kggknnnnggggggnnnnnnnnggggngggggnkkk.kgk..',
+      '......kgggnnnngggggggnnnnnnggggnggggggnnnk.kk...',
+      '.....kgggggnnnggggggggnnnnngggnnggggggnnngkgk...',
+      '.....kgggggnnggGgGGggggnnngggnnnGGgggggnngggk...',
+      '....kggggggnnGGGgGGGggggngggGGnGGGGGGGgnngggk...',
+      '...kgggggGGGnGGGGGGTTgggnggTTTnGGGGGGGGngggggk..',
+      '...kgggGGGGGGGGGTTTTTTggggTTTTTTTGGGGGGnGGgggk..',
+      '...kgGGGGGGGGGGTTTTTTTTggTTTTTTTTTGGGGGGGGGGgk..',
+      '..kgGGGGGGGGGTTTTTTTTTTtgTTTTTTTTTTTGGGGGGGGGgk.',
+      '...kGGGGGGGGTTTTTTTTTTTtkTTTTTTTTTTTTGGGGGGGGk..',
+      '...kGGGGGGGTTTTTTTTTttytkytttTTTTTTTTTGGGGGGGk..',
+      '...kGGGGGGTTTTTTTTttttTtkTtttttTTTTTTTTGGGGGGk..',
+      '..kGGGGGGGTTTTTTttttttTtkTtttttttTTTTTTGGGGGGGk.',
+      '...kGGGGGTTTTTTtttttttTtkTttttttttTTTTTTGGGGGk..',
+      '...kGGGGGTTTTTttttttttytkytttttttttTTTTTGGGGGk..',
+      '....kGGGTTTTTTttttttttTtkTtttttttttTTTTTTGGGk...',
+      '....kGGGTTTTTtttttttttTtkTttttttttttTTTTTGGGk...',
+      '.....kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk....'
+    ],
+  frames: [
+    [
+      '.....kk.....',
+      '....kngk....',
+      '...kwggwk...',
+      '...kkggkk...',
+      '...kggggk...',
+      '...kkyykk...',
+      '.....kk.....',
+      '...kkGGkk...',
+      '..kGGGGGGk..',
+      '..kGGGGGGk..',
+      '...kykkyk...',
+      '...kk..kk...',
+      '..kkk..kkk..'
+    ]
+  ]
+});
+window.NPCS.push({
+  id: "merfolk",
+  name: "人鱼族",
+  tmpl: "merfolk",
+  sw: 12, sh: 13,
+  talks: [
+    {
+      events: [], items: [], action: "none",
+      lines: [
+        { who: 'npc', text: "“咕噜……陆地来的客人。”" },
+        { who: 'npc', text: "“我们人鱼族在浅滩和礁石间生活，用鳃呼吸，也能上岸行走。”" },
+        { who: 'player', text: "“原来如此，很高兴认识你。”" }
+      ]
+    }
+  ],
+  portrait: [
+      '......................GGGGG.....................',
+      '.....................GGGGGGG....................',
+      '....................GGgGGgGG....................',
+      '....................GggggggGG...................',
+      '...................GGgGgGgGgG...................',
+      '..................GGGgGgGgGgGG..................',
+      '..............kkkkGGgggggggggGG.................',
+      '.............keeeGGGgGggGggGgGG.................',
+      '...........kkeeeGGGggGggGggGggGG................',
+      '...........keeeGGGGGGGGGGGGGGGGGG...............',
+      '..........keeeeeeeeeeeeeeeebbbbbbk..............',
+      '..........keeeeeeeeeeeeeeeebbbbbbbk.............',
+      '..........keeeeeeeeeeeeeeeebbbbbbbbk............',
+      '.........keeeeeeeeeeeeeeeeeebbbbbbbbk...........',
+      '..........keeeeeeeeeeeeeeeebbbbbbbbbk...........',
+      '..........keeBBBBBBBBeeeeeeBBBBBBBBbbk..........',
+      '..G.......keeeeeeweeeeeeeeebbbbwbbbbbk........G.',
+      '...G.......keeewwwwweeeeeebbbwwwwwbbbk.......G..',
+      '...GG......keewwwwwwweeeeebbwwwwwwwbbk......GG..',
+      '....GG.....kbewwwwGwweeebbbbwwwwGwwBbk.....GG...',
+      '....GGG...kbbwwwwwGGwwebbbbwwwwwGGwwBbk...GGG...',
+      '.....GgG...kbbwwGGkGGbbbbbbbwwGGkGGBBk...GgG....',
+      '.....GGGGG.kbbwwwGGGwbbbbbbbwwwGGGwBBBkGGGGG....',
+      '.....GGGG..kbbbwwwGwbbbbbbbbBwwwGwBBBBk.GGGG....',
+      '.G....GGG..kbbbbbwbbbbbbbbbbBBBwBBBBBBk.GGG....G',
+      '..GGGkGGGG.kbbbbbbbbbbbbbbbbBBBBBBBBBBBGGGGkGGG.',
+      '...GGGGGG...kbbbBbbbbbbBBbbBBBBBBBBBBBBkGGGGGG..',
+      '....GGGGG...kbBbBebbbbbbBbbbBBBeBBBBBBk.GGGGG...',
+      '.....GGGGG..kbBeBbbbbbbbbbbbBBBBBeBBBBBGGGGG....',
+      '......GgG...kkkbbbbbbbbbbbbbBBBBBBBeBBk.GgG.....',
+      '.......GG...k..kbbbbbbbbbbbbBBBBBBBBBBk.GG......',
+      '......GGG.......kbbBbbbbbbbbBBBBBBBBBk..GGG.....',
+      '....GGGGG........kkbBBBBBBBBbbkBBBBBk...GGGGG...',
+      '........G..........kbeeeeeebbk.kkBkk....G.......',
+      '...................kkkkkbkkkk....k..............',
+      '...................kbbbbbBBBk...................',
+      '...................kbbbbbBBBk...................',
+      '...................kbbbbbBBBk...................',
+      '...................kbbbbbBBBk...................',
+      '...................kbbbbbBBBk...................',
+      '............k......kbbbbbBBBk...................',
+      '.........kkkekkkkkkbbbbbbBBBBkkkk...kG..........',
+      '........keeeeeeeebbbbbbbbBBBBbbbbkkGGGk.........',
+      '........keeeeeeeebbbbbbbbBBBBbbbbbGGgGbk........',
+      '.......keeeeeeeeeebbbbbbbbbbbbbbbGGGGbbbk.......',
+      '........keeeeeeeebbbbbbbbbbbbbbGGGGbbbbbk.......',
+      '.......keeeeeeeeebbbbbbbbbbbbbGGgGbbbbbbbk......',
+      '......kbbeeeeeeebbbbbbbbBbbbGGGGGbbbbbbbbbk.....',
+      '.....kbbbbbbebbbbBBBBBBBBBBGgGGBbbbbbbbbbbbk....',
+      '.....kbbbbbbbbBBBBBBBBBBBBGGGGBBBBBbbbbbbbbk....',
+      '....kbbbbbbbBBBBBBBBBByBGGGGBBBBBBBBBbbbbbbbk...',
+      '....kbbbbbBBBBBBBBBByyyyyGGBBBBBBBBBBBBbbbbbk...',
+      '....kbbbbBBBBBBBBBBByyoyyGBBBBBBBBBBBBBBbbbbk...',
+      '...kbbbbBBBBBBBBBBByyoooyyBBBBBBBBBBBBBBBbbbbk..',
+      '....kbbBBBBBBBBBBBBGyyoyyBBBBBBBBBBBBBBBBBbbk...',
+      '....kbbBBBBBBBBBBGGGyyyyyBBBBBBBBBBBBBBBBBbbk...',
+      '....kbbBBBBBBBBBGGGGBByBBBBBBBBBBBBBBBBBBBbbk...',
+      '.....kBBBBBBBBBGgGGBBBBBBBBBBBBBBBBBBBBBBBBk....',
+      '.....kbBBBBBBGGGGBBBBBBBBBBBBBBBBBBBBBBBBBbk....',
+      '......kkkkkkGGGGkkkkkkkkkkkkkkkkkkkkkkkkkkk.....'
+    ],
+  frames: [
+    [
+      '.....kk.....',
+      '....keGk....',
+      '...ksebsk...',
+      '..kbkbbkBk..',
+      '..kbbbbbBk..',
+      '..kbBbbBBk..',
+      '...kebbbk...',
+      '..kbbbbbBk..',
+      '..kbbbbbBk..',
+      '...kbbbbk...',
+      '...kGkkGk...',
+      '...kk..kk...',
+      '...kk..kk...'
     ]
   ]
 });

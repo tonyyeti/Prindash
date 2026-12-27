@@ -22,7 +22,7 @@
   const T_CAVE_PIT = 18;       // p 洞穴深坑（黑色坑 + 洞穴地面色边缘；主角走上去会掉下去扣 1 颗心，类似水面）
   // 放在高台上的地面地标（篝火 B / 出生点 S / 商人 M / 铁匠 F / 铁砧 a / 铁块 i / 试炼碑 T / 宝箱 c / 怪物营地 0-9）：
   // 上下左右至少有 2 格是 '^' 时，地标脚下那格仍算高台顶面（不在高台中间留出一个坑）；放在平地上就保持普通地面
-  const HIGH_MARKS = 'BSMFaicTn0123456789';
+  const HIGH_MARKS = 'BSMFaicTnjy0123456789';
   function onHighGrid(grid, tx, ty) {
     const r = grid[ty] || '', up = grid[ty - 1] || '', dn = grid[ty + 1] || '';
     let n = (r[tx + 1] === '^') + (r[tx - 1] === '^') + (up[tx] === '^') + (dn[tx] === '^');
@@ -31,7 +31,7 @@
   // 放在新地面（苔藓 m / 洞穴地面 o / 地牢石砖 Y / 雪地 z）上的地标与建筑标记：
   // 上下左右至少有 2 格是同一种新地面时，脚下也铺成该地面（不在石板地 / 洞穴 / 雪地里留一块草地）
   const FLOOR_FOR = { m: T_MOSS, o: T_CAVE_FLOOR, Y: T_DUNGEON_FLOOR, z: T_SNOW };
-  const FLOOR_MARKS = 'SB0123456789aiTcMFwAKXCHEGn';
+  const FLOOR_MARKS = 'SB0123456789aiTcMFwAKXCHEGnjy';
   function floorAt(grid, tx, ty) {
     const r = grid[ty] || '', up = grid[ty - 1] || '', dn = grid[ty + 1] || '';
     const nb = [r[tx + 1], r[tx - 1], up[tx], dn[tx]];
@@ -72,6 +72,7 @@
   //         N 山地（侧面同高台、顶部是山峰；任何高度都阻挡，跳跃 / 冲刺都过不去）  G 山洞（放在高台 / 山峰下缘的洞口，和 E 路口一样切换地图）
   //         h 火炬（固定在洞穴岩壁上的火把，照亮周围，所在格仍是洞穴岩壁）  d 洞穴顶部（黑色主体 + 洞穴岩壁色边缘，阻挡；北侧屋檐会遮住站在它北侧的角色下半身）  p 洞穴深坑（黑色坑 + 洞穴地面色边缘，走上去会掉下去扣 1 颗心）
   //         L 上锁的山洞（和山洞 G 一样的切图路口；锁着时是一扇带锁的木门、不能通过，背包里有对应的钥匙道具时靠近交互解锁——普通山洞要小钥匙 small_key、2×2 等带牛角的大门要大钥匙 big_key——之后和山洞一样可通行）
+  //         j 鸟人族 NPC（只有对话）  y 人鱼族 NPC（只有对话）
   // 嵌在阻挡地形（洞穴岩壁 / 洞穴顶部 / 岩石 / 山地等）里、只有北侧朝可走地面的普通山洞（「山洞在可走地面南侧」）的判定
   const solidForCave = (t) => t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN;
   // 返回顶行（北侧没有同组山洞格的格子）的连续横段 [{ ty, x0, n }]；不符合「嵌在墙里、唯一朝北开口朝可走地面」时返回 null
@@ -212,6 +213,14 @@
         else if (ch === 'F') {
           // 铁匠 NPC（blacksmith 模板）：站在普通地面上
           world.npcs.push({ tmpl: 'blacksmith', x: (tx + 0.5) * T, y: (ty + 0.5) * T, tx: tx, ty: ty, cool: false });
+        }
+        else if (ch === 'j') {
+          // 鸟人族 NPC（birdman 模板，只有对话）
+          world.npcs.push({ tmpl: 'birdman', x: (tx + 0.5) * T, y: (ty + 0.5) * T, tx: tx, ty: ty, cool: false });
+        }
+        else if (ch === 'y') {
+          // 人鱼族 NPC（merfolk 模板，只有对话）
+          world.npcs.push({ tmpl: 'merfolk', x: (tx + 0.5) * T, y: (ty + 0.5) * T, tx: tx, ty: ty, cool: false });
         }
         else if (ch === 'a') {
           // 铁匠任务道具：铁砧（走过去拾取）

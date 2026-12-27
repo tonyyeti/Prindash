@@ -698,7 +698,7 @@
     return lines.map((l) => ({ who: l.who === 'player' ? 'player' : 'npc', text: String(l.text) }));
   }
   // NPC 对话：按对话段决定开启哪一段；最后一句确认后按该段的 action 触发：none 仅对话 / shop 打开装备商店 / forge 把铁砧交给他（修枪）
-  // 浪人（主角模板 ronin）只显示固定寒暄，不走对话段
+  // 浪人（主角模板 ronin）对商人 / 铁匠只显示固定寒暄，不走对话段；鸟人族 / 人鱼族等普通对话 NPC 走正常对话段
   function openDialog(npc) {
     const tmpl = npc && npc.tmpl ? npc.tmpl : 'merchant';
     const def = npcDef(tmpl);
@@ -706,7 +706,7 @@
     const p = game.player;
     const who = { id: def.id || tmpl, name: name, tmpl: tmpl };
     G.audio.talk();
-    if (p && p.tmpl === 'ronin') {
+    if (p && p.tmpl === 'ronin' && (tmpl === 'merchant' || tmpl === 'blacksmith')) {
       talkDialog(who, [
         { who: 'npc', text: tmpl === 'blacksmith' ? '“浪人一身轻装，没什么可修的。”' : '“浪人一身轻装，用不上这些。”' },
         { who: 'player', text: '“那就不打扰了。”' }
