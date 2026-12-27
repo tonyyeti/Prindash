@@ -60,3 +60,21 @@ window.PROPS.push({
     '.....kk.....'
   ]
 });
+window.PROPS.push({
+  id: "cave_key", name: "钥匙", effect: 'none',
+  desc: "一把旧钥匙，能打开上锁的山洞的木门。",
+  icon: [
+    '............',
+    '..kkkkk.....',
+    '.kyyyyyk....',
+    '.kykkkyk....',
+    '.kykkkyk....',
+    '.kyyyyyk....',
+    '..kyyyyk....',
+    '...kyykkkkk.',
+    '....kyyyykk.',
+    '....kkkkyyk.',
+    '.........kk.',
+    '............'
+  ]
+});

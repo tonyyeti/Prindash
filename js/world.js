@@ -53,7 +53,7 @@
       MOUNTAIN: T_MOUNTAIN, CAVE_CEIL: T_CAVE_CEIL, CAVE_PIT: T_CAVE_PIT
     },
     start: null, camps: [], saves: [], portals: [], npcs: [], trials: [], boats: [], trees: [], boulders: [], rocks: [], pickups: [], houses: [],
-    castles: [], ancientTrees: [], peaks: [], abbeys: [], fortresses: [], darkCastles: [], spear: null, chests: [], necklaces: [], torches: [], ceilings: [], caveOpenCells: new Set(),
+    castles: [], ancientTrees: [], peaks: [], abbeys: [], fortresses: [], darkCastles: [], spear: null, chests: [], necklaces: [], torches: [], ceilings: [], caveOpenCells: new Set(), lockedCaves: [],
     mapIndex: 0, name: '', tag: '', template: '',
   });
   world.mapCount = () => MAPS.length;
@@ -71,6 +71,7 @@
   //         X 黑暗城堡（底边中格标记，占 17×9、整块阻挡）
   //         N 山地（侧面同高台、顶部是山峰；任何高度都阻挡，跳跃 / 冲刺都过不去）  G 山洞（放在高台 / 山峰下缘的洞口，和 E 路口一样切换地图）
   //         h 火炬（固定在洞穴岩壁上的火把，照亮周围，所在格仍是洞穴岩壁）  d 洞穴顶部（黑色主体 + 洞穴岩壁色边缘，阻挡；北侧屋檐会遮住站在它北侧的角色下半身）  p 洞穴深坑（黑色坑 + 洞穴地面色边缘，走上去会掉下去扣 1 颗心）
+  //         L 上锁的山洞（和山洞 G 一样的切图路口；锁着时是一扇带锁的木门、不能通过，背包里有钥匙道具 cave_key 时靠近交互解锁，之后和山洞一样可通行）
   // 嵌在阻挡地形（洞穴岩壁 / 洞穴顶部 / 岩石 / 山地等）里、只有北侧朝可走地面的普通山洞（「山洞在可走地面南侧」）的判定
   const solidForCave = (t) => t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN;
   // 返回顶行（北侧没有同组山洞格的格子）的连续横段 [{ ty, x0, n }]；不符合「嵌在墙里、唯一朝北开口朝可走地面」时返回 null
@@ -134,6 +135,7 @@
     world.torches = [];
     world.ceilings = [];
     world.caveOpenCells = new Set();   // 在可走地面南侧、嵌在岩壁里的山洞格（渲染成洞穴顶部，和 d 洞顶连成一片）
+    world.lockedCaves = [];            // 上锁的山洞（L）各组：{ c0, c1, r0, r1, horn, portal }，游戏里动态画木门 / 解锁后的洞口
     world.chestTiles = new Set();   // 宝箱所在的格子（挡住主角/敌人，不能站上去把宝箱挡住；走上去贴着它即打开）
     const grid = M.grid || [];
     const types = M.campTypes || [];
@@ -195,6 +197,13 @@
           } else {
             eCells.push({ tx: tx, ty: ty, kind: 'G' });
           }
+        }
+        else if (ch === 'L') {
+          // 上锁的山洞：和山洞（G）一样是按路口分组的切图入口（在 links 里连接）；锁着时所在格是洞穴岩壁（任何高度都阻挡），
+          // 游戏里在格子上动态画一扇带锁的木门（2×2 等成片叠放时锁上多两只牛角）；背包里有钥匙（道具 cave_key）时靠近交互解锁，
+          // 解锁后画成打开的山洞洞口，和山洞一样走到洞口前就切换地图（解锁状态记在 game.unlockedCaves，随存档保存）
+          eCells.push({ tx: tx, ty: ty, kind: 'L' });
+          t = T_CAVE_WALL;
         }
         else if (ch === 'M') {
           // 商人 NPC（merchant 模板）：脚下地形不在这里处理——循环末尾统一按「是否在高台上」决定（见 HIGH_MARKS）
@@ -480,16 +489,32 @@
         for (const cc of rawCells) { if (cc.ty > maxTy) maxTy = cc.ty; if (cc.ty < minTy) minTy = cc.ty; }
         // 在可走地面南侧、嵌在岩壁/洞顶里的山洞：这些格本身算洞穴顶部（阻挡，角色走不进去、不会穿进黑色洞顶里），
         // 触发/落脚点在洞口北侧（最小行那一行的上沿往上一格底边，即门前的地面上）
-        const openRuns = rawCells[0].kind === 'G' ? caveOpeningRuns(rawCells) : null;
+        const kind = rawCells[0].kind;
+        const openRuns = kind === 'G' ? caveOpeningRuns(rawCells) : null;
+        // 上锁的山洞（L）：所在格已是洞穴岩壁（阻挡）；触发/落脚点在木门南侧门前的地面上（最下面一行往下一格顶边 +3）
+        const isLock = kind === 'L';
+        let lc0 = MW, lc1 = 0, lr0 = MH, lr1 = 0;
+        if (isLock) {
+          for (const cc of rawCells) {
+            if (cc.tx < lc0) lc0 = cc.tx; if (cc.tx > lc1) lc1 = cc.tx;
+            if (cc.ty < lr0) lr0 = cc.ty; if (cc.ty > lr1) lr1 = cc.ty;
+            world.caveOpenCells.add(cc.ty * MW + cc.tx);   // 旁边的 d 洞顶不朝它描边
+          }
+        }
         const cells = rawCells.map((cc) => {
           const emb = !!cc.embed;
           const cellX = (cc.tx + 0.5) * T;
-          const cellY = emb ? (maxTy + 2) * T - 3 : (openRuns ? minTy * T - 3 : (cc.ty + 0.5) * T);
+          const cellY = emb ? (maxTy + 2) * T - 3 : isLock ? (lr1 + 1) * T + 3 : (openRuns ? minTy * T - 3 : (cc.ty + 0.5) * T);
           return { tx: cc.tx, ty: cc.ty, x: cellX, y: cellY, ly: cellY, kind: cc.kind, embed: emb, cool: false };
         });
         if (openRuns) for (const cc of rawCells) world.tiles[cc.ty * MW + cc.tx] = T_CAVE_CEIL;
         cells.sort((a, b) => a.tx - b.tx || a.ty - b.ty);
-        world.portals.push({ cells: cells, len: cells.length, tx: cells[0].tx, ty: cells[0].ty, x: cells[0].x, y: cells[0].y, cave: cells[0].kind === 'G', cool: false });
+        const pt = { cells: cells, len: cells.length, tx: cells[0].tx, ty: cells[0].ty, x: cells[0].x, y: cells[0].y, cave: kind === 'G' || isLock, lock: isLock, unlocked: false, lcIdx: -1, cool: false };
+        if (isLock) {
+          pt.lcIdx = world.lockedCaves.length;
+          world.lockedCaves.push({ c0: lc0, c1: lc1, r0: lr0, r1: lr1, horn: (lc1 - lc0 + 1) >= 2 && (lr1 - lr0 + 1) >= 2, portal: pt });
+        }
+        world.portals.push(pt);
       }
     }
     // 站在沙滩上的地标（出生点 / 石碑 / 篝火 / 路口 / NPC / 任务道具）脚下也铺成沙滩，避免沙滩中间出现一块草地
@@ -1136,7 +1161,7 @@
 
     // 4.8) 山洞（G）：放在高台 / 山峰下缘的洞口——岩石拱框 + 深色洞内 + 门口碎石；同一行连续的多个洞口格合并成一个大洞口，竖直叠放的洞口格拼成更高的洞口
     for (const pt of world.portals) {
-      if (!pt.cave) continue;
+      if (!pt.cave || pt.lock) continue;
       const opRuns = caveOpeningRuns(pt.cells);
       if (opRuns) {
         for (const cc of pt.cells) world.caveOpenCells.add(cc.ty * MW + cc.tx);   // 这些格按洞顶渲染，邻近洞顶不再朝它们描边
@@ -1308,6 +1333,115 @@
       const [ox, oy] = cellXY(c);
       if (rimL(c)) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox, oy - 5, 2, 5); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox + 2, oy - 5, 1, 5); }
       if (rimR(c)) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox + T - 2, oy - 5, 2, 5); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox + T - 3, oy - 5, 1, 5); }
+    }
+  };
+
+  // 上锁的山洞（L）：
+  //   锁着：整块画成一扇木门（深色门框 + 竖木板 + 木板缝/木纹 + 上下铁箍铆钉），门正中一把锁（锁梁 + 金色锁体 + 钥匙孔）；
+  //         宽高都 ≥2 格（2×2 叠放）时锁上多长两只牛角，暗示后面是 boss 房
+  //   解锁后：画成打开的山洞洞口（木门框 + 敞开的门板 + 纯黑洞内 + 门口南沿亮边），暖光从洞口往南洒在门前的地面上（和“山洞在可走地面南侧”的透光方向相反）
+  // px, py 为整块左上角屏幕坐标；comp: { c0, c1, r0, r1, horn }；unlocked: 是否已解锁
+  world.drawLockedCave = function (ctx, px, py, comp, unlocked) {
+    const W = (comp.c1 - comp.c0 + 1) * T, H = (comp.r1 - comp.r0 + 1) * T;
+    const P = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(px + x, py + y, w, h); };
+    if (!unlocked) {
+      // ---- 木门 ----
+      P(0, 0, W, H, '#3a2418');                       // 外框（深棕）
+      P(1, 1, W - 2, H - 2, '#5c3c28');               // 内框
+      const bx = 2, by = 2, bw = W - 4, bh = H - 4;
+      P(bx, by, bw, bh, '#8a5a3c');                   // 门板底色
+      P(bx, by, bw, 1, '#a56b45');                    // 门板上沿受光
+      for (let x = bx + 5; x < bx + bw; x += 6) P(x, by, 1, bh, '#6b4630');   // 竖向木板缝
+      for (let i = 0; i < bw; i += 9) {               // 木纹
+        const gx = bx + 2 + ((i * 7 + 3) % Math.max(1, bw - 4));
+        const gy = by + 3 + ((i * 5 + 1) % Math.max(1, Math.round(bh * 0.3)));
+        P(gx, gy, 1, Math.min(4, Math.round(bh * 0.25)), '#7a4e33');
+      }
+      // 上下两道铁箍 + 铆钉
+      const bandOff = Math.max(2, Math.round(bh * 0.16));
+      for (const byy of [by + bandOff, by + bh - 2 - bandOff]) {
+        P(bx, byy, bw, 2, '#4a556c');
+        P(bx, byy, bw, 1, '#8a97b0');
+        for (let x = bx + 2; x < bx + bw - 1; x += 6) P(x, byy + 1, 1, 1, '#c9d4e6');
+      }
+      // ---- 锁（门正中）----
+      const cx = Math.round(W / 2), cy = Math.round(H / 2);
+      const lx = cx - 5, ly = cy - 5;
+      if (comp.horn) {
+        // 牛角：从锁的左右上角向上外侧翘起（骨白色 + 深色描边）
+        const hornArt = ['kk....', 'kHk...', '.kHk..', '.kHHk.', '..kHHk', '..kkkk'];
+        for (let r = 0; r < hornArt.length; r++) {
+          for (let c = 0; c < hornArt[r].length; c++) {
+            const ch = hornArt[r][c];
+            if (ch === '.') continue;
+            const col = ch === 'k' ? '#2a1c13' : '#efe3c8';
+            P(lx - 2 + c, ly - 2 + r, 1, 1, col);
+            P(lx + 11 - c, ly - 2 + r, 1, 1, col);
+          }
+        }
+      }
+      // 锁梁（倒 U 形钢环）
+      P(lx + 3, ly, 4, 1, '#2a1c13');
+      P(lx + 2, ly + 1, 1, 3, '#2a1c13');
+      P(lx + 7, ly + 1, 1, 3, '#2a1c13');
+      P(lx + 2, ly + 1, 1, 1, '#c9d4e6');
+      P(lx + 3, ly + 1, 4, 1, '#8a97b0');
+      P(lx + 3, ly + 2, 1, 2, '#8a97b0');
+      P(lx + 6, ly + 2, 1, 2, '#8a97b0');
+      P(lx + 7, ly + 1, 1, 1, '#8a97b0');
+      // 锁体（金色：左上受光、右下压暗）+ 钥匙孔
+      P(lx + 1, ly + 3, 8, 7, '#2a1c13');
+      P(lx + 2, ly + 4, 6, 5, '#e8c24a');
+      P(lx + 2, ly + 4, 6, 1, '#ffcd75');
+      P(lx + 2, ly + 8, 6, 1, '#a87f2a');
+      P(lx + 7, ly + 5, 1, 3, '#a87f2a');
+      P(lx + 4, ly + 6, 2, 3, '#2a1c13');
+      return;
+    }
+    // ---- 打开的山洞洞口 ----
+    P(0, 0, W, H, '#07070b');                         // 洞内纯黑
+    P(0, 0, 2, H, '#5c3c28'); P(0, 0, 1, H, '#8a5a3c');           // 左门柱
+    P(W - 2, 0, 2, H, '#5c3c28'); P(W - 1, 0, 1, H, '#4a2f1f');   // 右门柱
+    P(0, 0, W, 2, '#5c3c28'); P(0, 0, W, 1, '#8a5a3c');           // 门楣
+    P(2, 2, 3, H - 2, '#7a4e33'); P(2, 2, 3, 1, '#a56b45'); P(4, 2, 1, H - 2, '#5c3c28');   // 敞开的门板（贴在左侧门柱内）
+    P(1, H - 2, W - 2, 2, '#ffe08a');                 // 门口南沿亮边（光从洞口透出来）
+    P(1, H - 2, W - 2, 1, '#fff6d0');
+    // 暖光从洞口往南洒在门前的地面上 + 斜光柱 + 光尘
+    const oy = py + H, wx0 = comp.c0 * T, wyBot = (comp.r1 + 1) * T, worldH = MH * T;
+    for (let d = 0; d < 30; d++) {
+      const wy = wyBot + d;
+      if (wy >= worldH) break;
+      const a = 0.5 * Math.pow(1 - d / 30, 1.7);
+      if (a <= 0.012) break;
+      const tyy = Math.floor(wy / T);
+      let lx0 = 0, lx1 = W;
+      const want = Math.round(5 * (1 - d / 30));
+      for (let e = 0; e < want && !solidForCave(tileAt(Math.floor((wx0 - 1 - e) / T), tyy)); e++) lx0++;
+      for (let e = 0; e < want && !solidForCave(tileAt(Math.floor((wx0 + W + e) / T), tyy)); e++) lx1++;
+      ctx.fillStyle = 'rgba(255,236,160,' + a.toFixed(3) + ')';
+      ctx.fillRect(px + lx0, oy + d, lx1 - lx0, 1);
+    }
+    const nRay = Math.max(2, Math.round(W / 8));
+    for (let k = 0; k < nRay; k++) {
+      const sx = Math.round(W * ((k + 0.5) / nRay)) + (k % 2 ? 2 : -2);
+      const tilt = (k - (nRay - 1) / 2) * 2.2;
+      for (let d = 0; d < 26; d++) {
+        const a = 0.20 * (1 - d / 26);
+        if (a <= 0.01) break;
+        const rx = Math.round(sx + tilt * ((d + 1) / 26) * 2);
+        const wy = wyBot + d;
+        if (wy >= worldH || solidForCave(tileAt(Math.floor((wx0 + rx) / T), Math.floor(wy / T)))) continue;
+        ctx.fillStyle = 'rgba(255,246,210,' + a.toFixed(3) + ')';
+        ctx.fillRect(px + rx, oy + d, 2, 1);
+      }
+    }
+    for (let k = 0; k < 6; k++) {
+      const dx = 3 + ((k * 7 + comp.c0 * 5) % Math.max(1, W - 6));
+      const dy = ((k * 11 + comp.c0 * 3) % 20) + 1;
+      const wy = wyBot + dy;
+      if (wy >= worldH || solidForCave(tileAt(Math.floor((wx0 + dx) / T), Math.floor(wy / T)))) continue;
+      ctx.fillStyle = 'rgba(255,250,220,0.75)';
+      ctx.fillRect(px + dx, oy + dy, 1, 1);
     }
   };
 

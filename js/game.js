@@ -12,6 +12,7 @@
     bonfireSeen: false,                                      // 本存档是否已经看过「第一次接触篝火」的对话 + 提示（随存档保存）
     chestGot: {},                                            // 已打开的宝箱：键为 "地图下标:宝箱序号"（随存档保存，重进地图 / 读档不会重复获得）
     npcTalked: {},                                           // 曾对话过的 NPC：键为 "地图下标:NPC序号"（随存档保存，进出地图 / 读档后对话段不重置）
+    unlockedCaves: {},                                       // 已解锁的上锁山洞（L）：键为 "地图下标:L序号"（随存档保存）
     energy: 0, dashOk: false, trial: null, trialTr: null, shopStock: {},   // shopStock：商人有限量货物的剩余数量（货物 id → 剩余件数，随存档保存）
     slot: -1, selSlot: 0, slots: [null, null, null], menu: 'main', mainSel: 0, hero: 0,
     pendingSlot: -1,
@@ -260,6 +261,7 @@
       bonfireSeen: !!game.bonfireSeen,
       chestGot: Object.assign({}, game.chestGot),
       npcTalked: Object.assign({}, game.npcTalked),
+      unlockedCaves: Object.assign({}, game.unlockedCaves),
       shopped: !!game.shopped,
       shopStock: Object.assign({}, game.shopStock),
       x: Math.round(p.x),
@@ -318,8 +320,11 @@
     if (s.chestGot && typeof s.chestGot === 'object') for (const k in s.chestGot) if (s.chestGot[k]) game.chestGot[k] = 1;
     game.npcTalked = {};
     if (s.npcTalked && typeof s.npcTalked === 'object') for (const k in s.npcTalked) if (s.npcTalked[k]) game.npcTalked[k] = 1;
+    game.unlockedCaves = {};
+    if (s.unlockedCaves && typeof s.unlockedCaves === 'object') for (const k in s.unlockedCaves) if (s.unlockedCaves[k]) game.unlockedCaves[k] = 1;
     game.shopped = !!s.shopped;
     syncNpcTalked();
+    syncLockedCaves();
     buildChests();   // enterMap 在恢复 chestGot 之前就调用过，这里按读档后的已开状态重建当前地图的宝箱
     game.shopStock = {};
     if (s.shopStock && typeof s.shopStock === 'object') for (const k in s.shopStock) if (ITEM_BY_ID[k] || PROP_BY_ID[k]) game.shopStock[k] = Math.max(0, s.shopStock[k] | 0);
@@ -1063,6 +1068,13 @@
     for (let k = 0; k < G.world.npcs.length; k++) G.world.npcs[k].talked = !!game.npcTalked[G.world.mapIndex + ':' + k];
   }
 
+  // 当前地图的上锁山洞（L）恢复解锁状态（world.load 每次重建 portals / lockedCaves，状态记在 game.unlockedCaves 里，进出地图 / 读档不丢）
+  function syncLockedCaves() {
+    for (const pt of G.world.portals) {
+      if (pt.lock) pt.unlocked = !!game.unlockedCaves[G.world.mapIndex + ':L' + pt.lcIdx];
+    }
+  }
+
   // 切换到第 i 张地图：重建营地/篝火/敌人（玩家对象保留）
   function enterMap(i) {
     G.world.load(i);
@@ -1071,6 +1083,7 @@
     game.saves = G.world.saves.map((s) => ({ x: s.x, y: s.y, cool: false, lit: false }));
     if (game.saveMap === i && game.saveIdx >= 0 && game.saves[game.saveIdx]) game.saves[game.saveIdx].lit = true;
     syncNpcTalked();
+    syncLockedCaves();
     buildChests();
     game.drops.length = 0;
     game.orbs.length = 0;
@@ -1190,6 +1203,7 @@
     game.bonfireSeen = false;
     game.chestGot = {};
     game.npcTalked = {};
+    game.unlockedCaves = {};
     game.trial = null;
     game.tutorial = null;
     game.tip = null;
@@ -1737,9 +1751,25 @@
       }
     }
 
-    // 地图路口：踩上 E 格切到另一张地图（一个路口 = 一组相连的 E 格；离开整个路口后才会再次触发）
+    // 上锁的山洞（L）：背包里有对应的钥匙（道具 cave_key）时，走到木门前（贴近）即开锁并提示“门锁打开了。”，之后这个路口和山洞一样可通行；没钥匙时木门挡路
+    for (const pt of G.world.portals) {
+      if (!pt.lock || pt.unlocked) continue;
+      if (!onGround(p)) continue;
+      let near = false;
+      for (const c of pt.cells) if (Math.abs(p.x - c.x) < 14 && Math.abs(p.y - c.y) < 12) { near = true; break; }
+      if (!near || propCount(p, 'cave_key') <= 0) continue;
+      pt.unlocked = true;
+      game.unlockedCaves[G.world.mapIndex + ':L' + pt.lcIdx] = 1;
+      showToast('门锁打开了。');
+      G.audio.chest();
+      const cc = pt.cells[0];
+      G.particles.burst(cc.x, cc.y - 6, 16, { speed: 70, life: 0.5, color: [PAL.y, PAL.o, PAL.w], size: 2 });
+    }
+
+    // 地图路口：踩上 E 格切到另一张地图（一个路口 = 一组相连的 E 格；离开整个路口后才会再次触发）；上锁山洞没解锁时不触发
     for (let k = 0; k < G.world.portals.length; k++) {
       const pt = G.world.portals[k];
+      if (pt.lock && !pt.unlocked) continue;
       let hit = -1, far = true;
       for (let ci = 0; ci < pt.cells.length; ci++) {
         const c = pt.cells[ci];
@@ -2055,6 +2085,11 @@
     if (game.state === 'title') {
       titleScreen();
       return;
+    }
+
+    // 上锁的山洞（L）：锁着画木门 + 锁（2×2 叠放时锁上长牛角）；解锁后画打开的山洞洞口 + 往南洒在地面上的光
+    for (const lc of G.world.lockedCaves) {
+      G.world.drawLockedCave(ctx, Math.round(lc.c0 * G.TILE - c.x), Math.round(lc.r0 * G.TILE - c.y), lc, !!(lc.portal && lc.portal.unlocked));
     }
 
     for (const s of game.spawns) {
