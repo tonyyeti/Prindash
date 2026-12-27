@@ -1794,7 +1794,7 @@
     }
 
     // 上锁的山洞（L）：背包里有对应的钥匙时，走到木门前（贴近）即开锁并提示“门锁打开了。”，同时开始开门动画（门扇滑开，播完才可通行）；没钥匙时木门挡路
-    //   普通上锁山洞（1 格宽 / 1 格高）要「小钥匙」small_key；2×2 等成片叠放（带牛角，BOSS 房）要「大钥匙」big_key，两者不能互开
+    //   普通上锁山洞（1 格宽 / 1 格高）要「小钥匙」small_key；2×2 等成片叠放（带牛角，BOSS 房）要「大钥匙」big_key，两者不能互开；开锁会消耗 1 把对应的钥匙
     for (const pt of G.world.portals) {
       if (pt.lock && pt.openT != null) {
         pt.openT += dt;   // 开门动画计时，播完变成打开的山洞（之后和普通山洞一样切图）
@@ -1810,6 +1810,7 @@
       const needKey = lc && lc.horn ? 'big_key' : 'small_key';
       if (!near || propCount(p, needKey) <= 0) continue;
       pt.openT = 0;   // 开始开门动画（动画播完后 pt.unlocked 才变 true）
+      removeProp(p, needKey, 1);   // 开锁消耗 1 把对应的钥匙（用完从道具栏消失；门以后一直保持打开，不用再带钥匙）
       game.unlockedCaves[G.world.mapIndex + ':L' + pt.lcIdx] = 1;
       showToast('门锁打开了。');
       G.audio.chest();
