@@ -105,6 +105,10 @@
     click() {
       return mouse.left ? { x: mouse.x, y: mouse.y } : null;
     },
+    // 鼠标当前在画布内的逻辑坐标（还没移到画布上时返回 null）；开始菜单用它做「悬停到某条目就高亮该条目」
+    pos() {
+      return mouse.active ? { x: mouse.x, y: mouse.y } : null;
+    },
     // 让下一帧算作一次左键按下（提示框上「按鼠标左键结束」时，那一下左键同时打出普通攻击）
     simulateAttack() {
       mouse.left = true;

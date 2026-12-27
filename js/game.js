@@ -420,9 +420,14 @@
   // 开始菜单：主菜单（NEW GAME / LOAD GAME / DEV MODE）→ 选角色 / 读档 / 满档删档 子菜单
   function updateTitleMenu(inp) {
     const clk = inp.click();
+    const hov = inp.pos();   // 鼠标悬停位置：移到某条目上时选中并高亮它（光标跟过去，其它条目变灰）
     if (game.menu === 'main') {
       if (inp.menuUp()) game.mainSel = (game.mainSel + 2) % 3;
       if (inp.menuDown()) game.mainSel = (game.mainSel + 1) % 3;
+      if (hov && Math.abs(hov.x - G.W / 2) < 56) {
+        const r = Math.floor((hov.y - (MAIN_Y0 - 4)) / MAIN_STEP);
+        if (r >= 0 && r <= 2) game.mainSel = r;
+      }
       let go = -1;
       if (inp.menuConfirm()) go = game.mainSel;
       if (clk && Math.abs(clk.x - G.W / 2) < 56) {
@@ -465,6 +470,11 @@
       const gm = charGeom();
       if (inp.menuUp()) game.selSlot = (game.selSlot + gm.n - 1) % gm.n;
       if (inp.menuDown()) game.selSlot = (game.selSlot + 1) % gm.n;
+      if (hov && Math.abs(hov.x - G.W / 2) < 62) {
+        const top = gm.y0 - 13;
+        const r = Math.floor((hov.y - top) / gm.step);
+        if (r >= 0 && r < gm.n && hov.y < top + gm.n * gm.step) game.selSlot = r;
+      }
       let pick = -1;
       const dg0 = inp.digitPressed();
       if (dg0 >= 1 && dg0 <= gm.n) pick = dg0 - 1;
@@ -495,6 +505,10 @@
       }
       if (inp.menuUp()) game.selSlot = (game.selSlot + mm.n - 1) % mm.n;
       if (inp.menuDown()) game.selSlot = (game.selSlot + 1) % mm.n;
+      if (hov && Math.abs(hov.x - G.W / 2) < 120) {
+        const r = Math.floor((hov.y - (mm.y0 - 5)) / mm.step);
+        if (r >= 0 && r < mm.n) game.selSlot = r;
+      }
       let pick = -1;
       const dg = inp.digitPressed9();
       if (dg >= 1 && dg <= mm.n) pick = dg - 1;
@@ -519,6 +533,11 @@
     }
     if (inp.menuUp()) game.selSlot = (game.selSlot + 2) % 3;
     if (inp.menuDown()) game.selSlot = (game.selSlot + 1) % 3;
+    if (hov && Math.abs(hov.x - G.W / 2) < 96) {
+      const top = SLOT_Y0 - 4;
+      const r = Math.floor((hov.y - top) / SLOT_STEP);
+      if (r >= 0 && r < 3 && hov.y < top + 3 * SLOT_STEP) game.selSlot = r;
+    }
     let pick = -1;
     const dg = inp.digitPressed();
     if (dg) pick = dg - 1;
@@ -1957,7 +1976,7 @@
     const blink = ((game.time * 3) | 0) % 2 === 0;
     const row = (label, y, sel, sc) => {
       const s = sc || 1;
-      G.textCenter(label, y, sel ? PAL.y : PAL.S, { scale: s, shadow: PAL.k });
+      G.textCenter(label, y, sel ? PAL.y : PAL.E, { scale: s, shadow: PAL.k });
       if (sel) {
         const w = G.textWidth(label, s);
         G.text('>', Math.round((G.W - w) / 2 - 6 - 4 * s), y, blink ? PAL.y : PAL.o, { scale: s, shadow: PAL.k });
@@ -1983,8 +2002,8 @@
           const im0 = spr.down[0].img;   // 按各自精灵的实际尺寸画（护卫骑士 12×14，浪人 / 公主 12×13）
           ctx.drawImage(im0, 0, 0, im0.width, im0.height, tx - (big ? 36 : 22), y - (big ? 13 : 6), big ? 24 : im0.width, big ? 26 : im0.height);
         }
-        G.text(h.name, tx, y, sel ? PAL.y : PAL.S, { shadow: PAL.k });
-        G.textCenter(h.sub, y + 8, sel ? PAL.l : PAL.S, { shadow: PAL.k });
+        G.text(h.name, tx, y, sel ? PAL.y : PAL.E, { shadow: PAL.k });
+        G.textCenter(h.sub, y + 8, sel ? PAL.l : PAL.E, { shadow: PAL.k });
         if (sel) G.text('>', tx - (big ? 48 : 34), y, blink ? PAL.y : PAL.o, { shadow: PAL.k });
       }
     } else if (game.menu === 'map') {
@@ -1999,7 +2018,7 @@
         const sel = k === game.selSlot;
         const label = (k + 1) + '. MAP ' + (m.id || (mi + 1)) + (m.en ? '  ' + m.en : '');
         const tx = Math.round((G.W - G.textWidth(label)) / 2);
-        G.text(label, tx, y, sel ? PAL.y : PAL.S, { shadow: PAL.k });
+        G.text(label, tx, y, sel ? PAL.y : PAL.E, { shadow: PAL.k });
         if (sel) G.text('>', tx - 8, y, blink ? PAL.y : PAL.o, { shadow: PAL.k });
       }
     } else if (game.menu === 'load') {
