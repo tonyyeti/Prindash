@@ -678,7 +678,7 @@
     for (let i = 0; i < MW * MH; i++) if (ground[i] === -1) ground[i] = T_GRASS;
     world.ground = ground;
     if (!world.start) world.start = { x: (MW / 2) * T, y: (MH / 2) * T };
-    if (!world.saves.length) world.saves.push({ x: world.start.x, y: world.start.y });
+    // 篝火 / 存档点只来自地图上的 B 标记；没有 B 的地图就没有篝火，不再把出生点（S）当成默认篝火
     world.camps.sort((a, b) => a.digit - b.digit);
     world.cam.x = 0;
     world.cam.y = 0;

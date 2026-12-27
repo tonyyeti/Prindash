@@ -1249,8 +1249,8 @@
 
   // 阵亡后：在最近用过的篝火复活（没存过档就回本局起始地图的出生点），回满血并刷新全图敌人
   function respawn() {
-    const sp = game.saveIdx >= 0 ? game.saves[game.saveIdx] : null;
-    const map = sp ? game.saveMap : (game.resetMap | 0);
+    const hasSave = game.saveIdx >= 0 && game.saveMap >= 0;
+    const map = hasSave ? game.saveMap : (game.resetMap | 0);
     if (game.mapIdx !== map) {
       enterMap(map);
     } else {
@@ -1261,6 +1261,8 @@
       G.particles.list.length = 0;
       spawnAll();
     }
+    // 篝火坐标要按复活地图（game.saveMap）里的篝火表取：当前地图可能没有篝火（没有 B 的地图不再把出生点当篝火）
+    const sp = (hasSave && game.saves[game.saveIdx]) ? game.saves[game.saveIdx] : null;
     const x = sp ? sp.x : G.world.start.x;
     const y = sp ? sp.y + 20 : G.world.start.y;
     const old = game.player;
