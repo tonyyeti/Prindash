@@ -443,7 +443,7 @@ window.NPCS.push({
   id: "stele",
   name: "石碑",
   tmpl: "stele",
-  sw: 12, sh: 14,
+  sw: 30, sh: 14,
   talks: [
     {
       events: [], items: [], action: "none",
@@ -518,20 +518,20 @@ window.NPCS.push({
   ],
   frames: [
     [
-      '.....kk.....',
-      '...kkTTkk...',
-      '..kTTttTTk..',
-      '..ktkTTkTk..',
-      '..ktTkkTTk..',
-      '..ktTTTTTk..',
-      '..ktkkkkTk..',
-      '..ktTkkTTk..',
-      '..ktTTTTTk..',
-      '..ktkTTkTk..',
-      '..ktTTTTTk..',
-      'kttttttttttk',
-      'kTTTTTTTTTTk',
-      'kkkkkkkkkkkk'
+      '..............................',
+      '.........kkkkkkkkkkkk.........',
+      '......kkkTTTTTttTTTTTkkk......',
+      '....kkTTTTTTTTTTTTTTTTTTkk....',
+      '...ktTkTkTTTTTkkTTTTTkTkTTk...',
+      '...ktTTTTTTTTkTTkTTTTTTTTTk...',
+      '...ktTTkTkTTkTTTTkTTkTkTTTk...',
+      '...ktTTTTTTTTkTTkTTTTTTTTTk...',
+      '...ktTkTkTTTTTkkTTTTTkTkTTk...',
+      '...ktTTkTkTTTTTTTTTTkTkTTTk...',
+      '...ktTTTTTTTTTTTTTTTTTTTTTk...',
+      'kttttttttttttttttttttttttttttk',
+      'kTTTTTTTTTTTTTTTTTTTTTTTTTTTTk',
+      'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk'
     ]
   ]
 });

@@ -1706,12 +1706,13 @@
 
     // NPC：接触触发对话（离开后才会再次触发）；按 NPC 模板分派（商人开商店 / 铁匠修枪任务）
     for (const n of G.world.npcs) {
-      const near = Math.abs(p.x - n.x) < 12 && Math.abs(p.y - n.y) < 11;
+      const rx = n.tmpl === 'stele' ? 18 : 12;   // 2×1 宽的石碑横向触发范围放宽到两格
+      const near = Math.abs(p.x - n.x) < rx && Math.abs(p.y - n.y) < 11;
       if (near && !n.cool) {
         n.cool = true;
         openDialog(n);
         break;
-      } else if (!near && (Math.abs(p.x - n.x) > 20 || Math.abs(p.y - n.y) > 18)) {
+      } else if (!near && (Math.abs(p.x - n.x) > rx + 8 || Math.abs(p.y - n.y) > 18)) {
         n.cool = false;
       }
     }
@@ -2166,9 +2167,10 @@
       const def = npcDef(n.tmpl);
       const spr = (G.SPR.npcs && G.SPR.npcs[def.id]) || [];
       const nx = Math.round(n.x - c.x), ny = Math.round(n.y - c.y);
-      ctx.fillStyle = 'rgba(0,0,0,0.28)';
-      ctx.fillRect(nx - 5, ny + 1, 10, 3);
       const fr = spr.length ? spr[spr.length > 1 ? ((game.time * 2) | 0) % spr.length : 0] : G.SPR.npc;
+      const shw = fr && fr.w > 16 ? fr.w - 6 : 10;   // 宽精灵（鸟人族 / 2×1 宽的石碑）脚下阴影跟着加宽
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(nx - Math.round(shw / 2), ny + 1, shw, 3);
       if (fr) G.draw(fr.img, nx - Math.round(fr.w / 2), ny + 3 - fr.h);
       else if (G.SPR.npc) G.draw(G.SPR.npc.img, nx - 6, ny - 10);
       const bob = Math.round(Math.sin(game.time * 4 + n.x * 0.1) * 1.5);

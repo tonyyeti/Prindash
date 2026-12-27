@@ -76,7 +76,7 @@
   //         L 上锁的山洞（和山洞 G 一样的切图路口；锁着时是一扇带锁的木门、不能通过，背包里有对应的钥匙道具时靠近交互解锁——普通山洞要小钥匙 small_key、2×2 等带牛角的大门要大钥匙 big_key——之后和山洞一样可通行）
   //         j 鸟人族 NPC（只有对话）  y 人鱼族 NPC（只有对话）
   //         O 鸟人石像（站一格的棕色石像，不可通过，按 y 排序动态绘制）  Q 破损鸟人石像（在 O 的基础上破了一只翅膀和头部）
-  //         P 石碑（棕色石碑地形：占一格、可走过但靠近即触发对话，当作 NPC 处理——解析成 tmpl 'stele' 的 NPC，立绘/台词在 js/npcs.js）
+  //         P 石碑（棕色石碑地形：2×1 宽——本格 + 右边一格，可走过但靠近即触发对话，当作 NPC 处理——解析成 tmpl 'stele' 的 NPC，精灵/台词在 js/npcs.js）
   // 嵌在阻挡地形（洞穴岩壁 / 洞穴顶部 / 岩石 / 山地等）里、只有北侧朝可走地面的普通山洞（「山洞在可走地面南侧」）的判定
   const solidForCave = (t) => t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN;
   // 返回顶行（北侧没有同组山洞格的格子）的连续横段 [{ ty, x0, n }]；不符合「嵌在墙里、唯一朝北开口朝可走地面」时返回 null
@@ -228,8 +228,10 @@
           world.npcs.push({ tmpl: 'merfolk', x: (tx + 0.5) * T, y: (ty + 0.5) * T, tx: tx, ty: ty, cool: false });
         }
         else if (ch === 'P') {
-          // 石碑（新地形）：棕色石碑立在一格上，照样按 NPC 处理——靠近即弹出对话框（stele 模板，精灵/立绘/台词在 js/npcs.js）
-          world.npcs.push({ tmpl: 'stele', x: (tx + 0.5) * T, y: (ty + 0.5) * T, tx: tx, ty: ty, cool: false });
+          // 石碑（新地形，2×1 宽）：棕色石碑横跨两格（本格 + 右边一格），照样按 NPC 处理——靠近即弹出对话框（stele 模板，精灵/台词在 js/npcs.js）
+          // 中心放在两格交界处；连着画了相邻的 P 时只按最左边那格算一座石碑
+          if (tx > 0 && row[tx - 1] === 'P') { /* 由左边那格的石碑覆盖 */ }
+          else world.npcs.push({ tmpl: 'stele', x: (tx + 1) * T, y: (ty + 0.5) * T, tx: tx, ty: ty, wide: 2, cool: false });
         }
         else if (ch === 'a') {
           // 铁匠任务道具：铁砧（走过去拾取）
@@ -382,6 +384,14 @@
         if (t === T_GRASS && FLOOR_MARKS.indexOf(ch) >= 0) t = floorAt(grid, tx, ty);
         if (tx === 0 || ty === 0 || tx === MW - 1 || ty === MH - 1) t = T_ROCK;   // 外圈永远是边界墙
         world.tiles[ty * MW + tx] = t;
+      }
+    }
+    // 石碑（P）横跨两格：右边那格如果画的是普通草地（.），脚下跟着石碑本格的地形（高台 / 苔藓 / 洞穴地面 / 地牢石砖 / 雪地），不在石碑底下留一块草地
+    for (let ty = 1; ty < MH - 1; ty++) {
+      const rowP = grid[ty] || '';
+      for (let tx = 1; tx < MW - 2; tx++) {
+        if (rowP[tx] !== 'P' || rowP[tx + 1] !== '.') continue;
+        world.tiles[ty * MW + tx + 1] = world.tiles[ty * MW + tx];
       }
     }
     // 普通山洞（G）脚下跟随相邻的新地面（苔藓 / 洞穴地面 / 地牢石砖 / 雪地），并沿相连的山洞格传递：
@@ -553,13 +563,18 @@
     for (const pt of world.portals) for (const c of pt.cells) sandPts.push(c);
     for (const pt of sandPts) {
       if (!pt) continue;
-      const tx = Math.floor(pt.x / T), ty = Math.floor(pt.y / T);
-      if (world.tiles[ty * MW + tx] !== T_GRASS) continue;
-      let sand = false;
-      for (let dy = -1; dy <= 1 && !sand; dy++) {
-        for (let dx = -1; dx <= 1; dx++) if (tileAt(tx + dx, ty + dy) === T_SAND) { sand = true; break; }
+      const wide = pt.wide === 2;   // 2×1 宽的石碑：两格都铺
+      const ty = wide ? pt.ty : Math.floor(pt.y / T);
+      const txs = wide ? [pt.tx, pt.tx + 1] : [Math.floor(pt.x / T)];
+      for (const tx of txs) {
+        if (tx < 1 || tx >= MW - 1 || ty < 0 || ty >= MH) continue;
+        if (world.tiles[ty * MW + tx] !== T_GRASS) continue;
+        let sand = false;
+        for (let dy = -1; dy <= 1 && !sand; dy++) {
+          for (let dx = -1; dx <= 1; dx++) if (tileAt(tx + dx, ty + dy) === T_SAND) { sand = true; break; }
+        }
+        if (sand) world.tiles[ty * MW + tx] = T_SAND;
       }
-      if (sand) world.tiles[ty * MW + tx] = T_SAND;
     }
     // 路口连接：links[i] = { map: 目标地图下标, portal: 目标地图上的第几个路口(从 0 起) }；缺省为 null（旧规则：下一张地图的同序号路口）
     // 一个路口 = 一组相连的 E 格。也兼容旧地图「每个 E 格一条 link」的写法：取每组第一格的 link，并把目标的「第几个 E 格」换算成「第几个路口」。
