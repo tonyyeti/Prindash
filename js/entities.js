@@ -66,6 +66,7 @@
   const P_HZ = 13;           // 主角身体占用的 z 区间高度
   const ULT_T = 0.28;        // 终结突刺（Q）时长
   const SLIDE_T = 0.18;      // 冲过岩石却停在岩石上时，滑回起冲一侧的时长
+  const PIT_FALL_T = 0.55;   // 掉进洞穴深坑的掉落动画时长（播完再扣 1 颗心并回到安全点）
   const PARRY_T = 0.22;      // 武士道指环：按下左键后的格挡窗口
   const PARRY_FX = 0.28;     // 十字斩特效时长
   const PRAY_T = 3;          // 祈祷蓄力时长（秒）
@@ -305,6 +306,7 @@
       this.dashT = 0; this.ddx = 0; this.ddy = 0;
       this.dashX = x; this.dashY = y;              // 本轮冲刺的起点（被岩石挡落时滑回这里）
       this.slideT = 0; this.slideX0 = 0; this.slideY0 = 0; this.slideZ0 = 0; this.slideX1 = 0; this.slideY1 = 0;
+      this.pitT = 0; this.pitX = 0; this.pitY = 0;   // 掉进洞穴深坑的掉落动画计时（>0 时正在往下掉，不接受操作）
       this.walkT = 0; this.trail = [];
     }
 
@@ -343,6 +345,15 @@
           this.z = 0; this.air = false;
           this.safeX = this.x; this.safeY = this.y; this.safeZ = 0;
         }
+        return;
+      }
+
+      // 掉进洞穴深坑：正在下落的动画（整张精灵往坑里缩下去，不接受操作）；动画播完后扣 1 颗心并回到最近的安全点
+      if (this.pitT > 0) {
+        this.pitT = Math.max(0, this.pitT - dt);
+        this.vx = 0; this.vy = 0; this.vz = 0; this.kx = 0; this.ky = 0; this.dashT = 0;
+        this.walkT = 0;
+        if (this.pitT <= 0) this.finishPitFall(game);
         return;
       }
 
@@ -700,28 +711,38 @@
       }
     }
 
-    // 掉进洞穴深坑：和落水一样回到最近的安全点、扣 1 颗心（粒子换成坑口的暗色尘土）
+    // 掉进洞穴深坑：先开始掉落动画——主角停在坑口、往坑里缩下去（见 update 里 pitT 分支和 draw）；动画播完在 finishPitFall 里扣 1 颗心并回到最近的安全点
     fallInPit(game) {
-      const wx = this.x, wy = this.y;
+      if (this.pitT > 0) return;
+      this.pitT = PIT_FALL_T;
+      this.pitX = this.x; this.pitY = this.y;
+      this.vx = 0; this.vy = 0; this.vz = 0; this.kx = 0; this.ky = 0; this.dashT = 0;
+      this.swingT = 0; this.ultiT = 0; this.stealthT = 0;
+      G.audio.splash();
+      G.particles.burst(this.x, this.y + 2, 10, { speed: 55, life: 0.35, color: ['#1a1410', '#4a3324', '#8a6440'], size: 2 });
+      game.shake(2);
+    }
+
+    // 掉落动画播完：回到最近的安全点、扣 1 颗心（粒子换成坑口的暗色尘土）
+    finishPitFall(game) {
+      const wx = this.pitX, wy = this.pitY;
+      this.pitT = 0;
       this.x = this.safeX;
       this.y = this.safeY;
       this.z = this.safeZ;
       this.vx = 0; this.vy = 0; this.vz = 0; this.kx = 0; this.ky = 0; this.dashT = 0;
-      G.audio.splash();
       G.particles.burst(wx, wy, 16, { speed: 70, life: 0.45, color: ['#1a1410', '#4a3324', '#8a6440'], size: 2 });
       game.hitStop(0.06);
       game.shake(4);
-      if (this.inv <= 0) {
-        this.hp--;
-        this.inv = 1.0;
-        G.audio.hurt();
-        if (this.hp <= 0) game.die();
-      }
+      this.hp--;
+      this.inv = Math.max(this.inv, 1.0);
+      G.audio.hurt();
+      if (this.hp <= 0) game.die();
     }
 
     hurt(game, fx, fy, dmg) {
-      // 冲刺中霸体 + 免伤：不扣血、不被击退、不打断行动（inv 覆盖整个冲刺时长）
-      if (this.inv > 0 || this.dashT > 0 || game.state !== 'play') return;
+      // 冲刺中霸体 + 免伤、掉落动画期间也不会被敌人打到
+      if (this.inv > 0 || this.dashT > 0 || this.pitT > 0 || game.state !== 'play') return;
       const F = this.f || {};
       // 武士道指环：受击瞬间处在格挡窗口内 → 免疫该次伤害，并对周围敌人释放「十字斩」（伤害 = 攻击力 + 2）
       if (F.bushi && this.parryT > 0) {
@@ -770,6 +791,22 @@
       if (!set || !set[dir] || !set[dir].length) return;
       const frames = set[dir];
       const fi2 = Math.min(fi, frames.length - 1);
+
+      // 掉进洞穴深坑的掉落动画：整张精灵往坑里缩下去（越掉越小、略微变暗），不画武器和残影
+      if (this.pitT > 0) {
+        const k = Math.min(1, Math.max(0, 1 - this.pitT / PIT_FALL_T));
+        const s = Math.max(0.18, 1 - 0.82 * k * k * (3 - 2 * k));
+        const drop = Math.round(9 * k);
+        ctx.save();
+        ctx.globalAlpha = 1 - 0.45 * k;
+        ctx.translate(ox, oy + drop);
+        ctx.scale(s, s);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(frames[fi2].img, -6, -10);
+        ctx.restore();
+        ctx.globalAlpha = 1;
+        return;
+      }
 
       for (const t of this.trail) {
         ctx.globalAlpha = (t.life / 0.2) * 0.5;
