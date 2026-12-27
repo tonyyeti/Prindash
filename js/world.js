@@ -18,7 +18,7 @@
   const T_SNOW_PEAK = 14;      // V 雪峰（阻挡，动态 y 排序）
   const T_SNOW = 15;           // z 雪地（高山地面，可走，烘焙）
   const T_MOUNTAIN = 16;       // N 山地（高台式崖壁方块 + 山顶山峰；任何高度都阻挡：跳跃 / 冲刺都过不去）
-  const T_CAVE_CEIL = 17;      // d 洞穴顶部（深灰主体 + 洞穴岩壁色边缘；任何高度都阻挡，按 y 排序前景绘制，北侧屋檐会遮住站在它北侧的角色下半身）
+  const T_CAVE_CEIL = 17;      // d 洞穴顶部（黑色主体 + 洞穴岩壁色边缘；任何高度都阻挡，按 y 排序前景绘制，北侧屋檐会遮住站在它北侧的角色下半身）
   const T_CAVE_PIT = 18;       // p 洞穴深坑（黑色坑 + 洞穴地面色边缘；主角走上去会掉下去扣 1 颗心，类似水面）
   const T_STATUE = 19;         // O 鸟人石像（阻挡，动态 y 排序；鸟人族精灵的棕色石像版）
   const T_STATUE_BROKEN = 20;  // Q 破损鸟人石像（阻挡，动态 y 排序；破了一只翅膀和头部）
@@ -72,7 +72,7 @@
   //         V 雪峰（阻挡）  z 雪地（可走）  A 修道院（底边中格标记，占 13×9、整块阻挡）  K 钢铁堡垒（底边中格标记，占 15×9、整块阻挡）
   //         X 黑暗城堡（底边中格标记，占 17×9、整块阻挡）
   //         N 山地（侧面同高台、顶部是山峰；任何高度都阻挡，跳跃 / 冲刺都过不去）  G 山洞（放在高台 / 山峰下缘的洞口，和 E 路口一样切换地图）
-  //         h 火炬（固定在洞穴岩壁上的火把，照亮周围，所在格仍是洞穴岩壁）  d 洞穴顶部（深灰主体 + 洞穴岩壁色边缘，阻挡；北侧屋檐会遮住站在它北侧的角色下半身）  p 洞穴深坑（纯黑坑 + 洞穴地面色边缘，最北侧一排整格画成朝南的棕色山崖；走上去会有掉落动画，然后扣 1 颗心）
+  //         h 火炬（固定在洞穴岩壁上的火把，照亮周围，所在格仍是洞穴岩壁）  d 洞穴顶部（黑色主体 + 洞穴岩壁色边缘，阻挡；北侧屋檐会遮住站在它北侧的角色下半身）  p 洞穴深坑（深灰坑 + 洞穴地面色边缘，最北侧一排画成朝南的棕色山崖（比深坑窄一些，仍然会掉下去）；走上去会有掉落动画，然后扣 1 颗心）
   //         L 上锁的山洞（和山洞 G 一样的切图路口；锁着时是一扇带锁的木门、不能通过，背包里有对应的钥匙道具时靠近交互解锁——普通山洞要小钥匙 small_key、2×2 等带牛角的大门要大钥匙 big_key——之后和山洞一样可通行）
   //         j 鸟人族 NPC（只有对话）  y 人鱼族 NPC（只有对话）
   //         O 鸟人石像（站一格的棕色石像，不可通过，按 y 排序动态绘制）  Q 破损鸟人石像（在 O 的基础上破了一只翅膀和头部）
@@ -882,40 +882,47 @@
       }
     }
 
-    // 2.66b) 洞穴深坑（可走上去但会掉下去）：最北侧一排整格画成一面朝南的棕色山崖（和山地 / 高台的南侧崖壁同一套画法：顶缘高光 → 崖沿暗线 → 岩体块面明暗 + 裂缝 → 底部暗线）；
-    //        其余格是纯黑坑体 + 南 / 西 / 东侧的洞穴地面色坑沿（靠外侧 2px 地面色 + 内侧 1px 暗过渡）
+    // 2.66b) 洞穴深坑（可走上去但会掉下去）：坑体是深灰（比之前洞顶的深灰更暗，和纯黑的洞穴顶部区分开）；四周坑沿统一用同一种棕色（2px）；
+    //        最北侧一排仍然算深坑（能踩、会掉下去），画面把这一格画成一面朝南的棕色山崖（和高台 / 山地的南侧崖壁同一套画法），
+    //        山崖比这一排深坑的总宽度窄一些（整段最左 / 最右两端各缩进 6px，只有一格宽时居中留 8px），两侧露出深灰坑体和同款棕色坑沿
+    const PIT_COL = '#1e2028', PIT_RIM = '#6b4d37';
     for (let ty = 0; ty < MH; ty++) {
       for (let tx = 0; tx < MW; tx++) {
         if (tileAt(tx, ty) !== T_CAVE_PIT) continue;
         const px = tx * T, py = ty * T;
         const upN = tileAt(tx, ty - 1), dnN = tileAt(tx, ty + 1), lfN = tileAt(tx - 1, ty), rtN = tileAt(tx + 1, ty);
+        x.fillStyle = PIT_COL;
+        x.fillRect(px, py, T, T);
+        // 四周坑沿：统一的棕色 2px（挨着非深坑的每一条边都画：南 / 北 / 西 / 东）
+        x.fillStyle = PIT_RIM;
+        if (upN !== T_CAVE_PIT) x.fillRect(px, py, T, 2);
+        if (dnN !== T_CAVE_PIT) x.fillRect(px, py + T - 2, T, 2);
+        if (lfN !== T_CAVE_PIT) x.fillRect(px, py, 2, T);
+        if (rtN !== T_CAVE_PIT) x.fillRect(px + T - 2, py, 2, T);
         if (upN !== T_CAVE_PIT) {
-          // 最北侧的深坑格：整格画成朝南的山崖（岩体底色 #9a6844，和高台 / 山地的崖壁同款）
-          x.fillStyle = '#e3b081'; x.fillRect(px, py, T, 1);
-          x.fillStyle = '#6b4630'; x.fillRect(px, py + 1, T, 1);
-          x.fillStyle = '#9a6844'; x.fillRect(px, py + 2, T, T - 6);
+          // 最北侧的深坑格：在坑体上叠一面朝南的山崖（顶缘高光 → 崖沿暗线 → 岩体块面明暗 + 裂纹）；底边和两侧也收同款棕色，和坑沿连成统一的一圈
+          let x0 = px + (lfN !== T_CAVE_PIT ? 6 : 0), x1 = px + T - (rtN !== T_CAVE_PIT ? 6 : 0);
+          if (x1 - x0 < 8) { x0 = px + 4; x1 = px + T - 4; }
+          const cw = x1 - x0;
+          x.fillStyle = '#9a6844'; x.fillRect(x0, py, cw, T - 2);
+          x.fillStyle = '#e3b081'; x.fillRect(x0, py, cw, 1);
+          x.fillStyle = '#6b4630'; x.fillRect(x0, py + 1, cw, 1);
           x.fillStyle = '#7a5033';
           for (let i = 0; i < 3; i++) {
             const bw2 = 3 + ((Math.random() * 4) | 0), bh2 = 3 + ((Math.random() * 4) | 0);
-            x.fillRect(px + ((Math.random() * (T - bw2 + 1)) | 0), py + 3 + ((Math.random() * (T - 10)) | 0), bw2, bh2);
+            if (cw > bw2 + 2) x.fillRect(x0 + 1 + ((Math.random() * (cw - bw2 - 1)) | 0), py + 3 + ((Math.random() * (T - 11)) | 0), bw2, bh2);
           }
           x.fillStyle = '#b5835a';
-          for (let i = 0; i < 3; i++) x.fillRect(px + ((Math.random() * (T - 2)) | 0), py + 2 + ((Math.random() * 4) | 0), 2, 1 + ((Math.random() * 2) | 0));
+          const nHi = Math.max(1, Math.round(cw / 18));
+          for (let i = 0; i < nHi; i++) x.fillRect(x0 + 1 + ((Math.random() * Math.max(1, cw - 4)) | 0), py + 2 + ((Math.random() * 4) | 0), 2, 1 + ((Math.random() * 2) | 0));
           x.fillStyle = '#553524';
-          for (let i = 0; i < 2; i++) x.fillRect(px + 1 + ((Math.random() * (T - 3)) | 0), py + 3 + ((Math.random() * 5) | 0), 1, 4 + ((Math.random() * 4) | 0));
-          x.fillStyle = '#5c3c28'; x.fillRect(px, py + T - 4, T, 2);
-          x.fillStyle = '#3a2418'; x.fillRect(px, py + T - 2, T, 2);
-          // 左右两侧不是深坑时（山崖贴着地面 / 洞壁）：两端压一道暗边，勾出崖体轮廓
-          if (lfN !== T_CAVE_PIT) { x.fillStyle = '#5c3c28'; x.fillRect(px, py, 1, T); }
-          if (rtN !== T_CAVE_PIT) { x.fillStyle = '#5c3c28'; x.fillRect(px + T - 1, py, 1, T); }
-          continue;
+          for (let i = 0; i < 2; i++) if (cw > 6) x.fillRect(x0 + 2 + ((Math.random() * Math.max(1, cw - 5)) | 0), py + 3 + ((Math.random() * 5) | 0), 1, 4 + ((Math.random() * 4) | 0));
+          // 山崖底边 2px + 最左 / 最右两端各 1px 竖边：和深坑坑沿同一种棕色（中间相邻的格子不描竖边，山崖面连成一整块）
+          x.fillStyle = PIT_RIM;
+          x.fillRect(x0, py + T - 2, cw, 2);
+          if (lfN !== T_CAVE_PIT || x0 > px) x.fillRect(x0, py, 1, T);
+          if (rtN !== T_CAVE_PIT || x1 < px + T) x.fillRect(x1 - 1, py, 1, T);
         }
-        x.fillStyle = '#08070b';
-        x.fillRect(px, py, T, T);
-        // 坑沿：外侧 2px 洞穴地面色，紧贴坑里 1px 暗棕过渡（北侧紧挨上面的山崖，不画坑沿）
-        if (dnN !== T_CAVE_PIT) { x.fillStyle = '#6b4d37'; x.fillRect(px, py + T - 2, T, 2); x.fillStyle = '#33241a'; x.fillRect(px, py + T - 3, T, 1); }
-        if (lfN !== T_CAVE_PIT) { x.fillStyle = '#6b4d37'; x.fillRect(px, py, 2, T); x.fillStyle = '#33241a'; x.fillRect(px + 2, py, 1, T); }
-        if (rtN !== T_CAVE_PIT) { x.fillStyle = '#6b4d37'; x.fillRect(px + T - 2, py, 2, T); x.fillStyle = '#33241a'; x.fillRect(px + T - 3, py, 1, T); }
       }
     }
 
@@ -1166,13 +1173,13 @@
       const set = new Set();
       for (const cc of pt.cells) set.add(cc.ty * MW + cc.tx);
       const ceilLike = (tx, ty) => (tx <= 0 || ty <= 0 || tx >= MW - 1 || ty >= MH - 1) || tileAt(tx, ty) === T_CAVE_CEIL || set.has(ty * MW + tx);
-      // 1) 山洞格画成洞穴顶部（深灰主体；北侧朝可走地面时：主体向北伸出 5px + 最外面一道 2px 棕色线，左右各多描 3px 盖住旁边洞顶边线的尾巴）
+      // 1) 山洞格画成洞穴顶部（纯黑主体；北侧朝可走地面时：主体向北伸出 5px + 最外面一道 2px 棕色线，左右各多描 3px 盖住旁边洞顶边线的尾巴）
       for (const cc of pt.cells) {
         const px = cc.tx * T, py = cc.ty * T;
-        x.fillStyle = '#242833'; x.fillRect(px, py, T, T);
+        x.fillStyle = '#07070b'; x.fillRect(px, py, T, T);
         if (!ceilLike(cc.tx, cc.ty - 1)) {
           const exL = ceilLike(cc.tx - 1, cc.ty) ? 3 : 0, exR = ceilLike(cc.tx + 1, cc.ty) ? 3 : 0;
-          x.fillStyle = '#242833'; x.fillRect(px - exL, py - 5, T + exL + exR, 5);
+          x.fillStyle = '#07070b'; x.fillRect(px - exL, py - 5, T + exL + exR, 5);
           x.fillStyle = '#573e2c'; x.fillRect(px - exL, py - 7, T + exL + exR, 2);
         }
       }
@@ -1360,7 +1367,7 @@
     }
   };
 
-  // 洞穴顶部（d）：一整块连通区域画成深灰岩顶 + 洞穴岩壁色的岩边（只描在不挨着洞穴顶部的边上）；深灰和深坑的纯黑区分开
+  // 洞穴顶部（d）：一整块连通区域画成纯黑岩顶 + 洞穴岩壁色的岩边（只描在不挨着洞穴顶部的边上）
   // 作为前景层参与 y 排序（和树一样）：北侧边缘向上多伸出一截屋檐，站在洞顶北侧的角色下半身会被它遮住。px, py 为包围框左上角屏幕坐标
   world.drawCaveCeiling = function (ctx, px, py, comp) {
     // 洞顶格：洞穴顶部 d，以及在可走地面南侧、渲染成洞顶的山洞格（两者连成一片，中间不描边）；
@@ -1375,25 +1382,25 @@
     const rimL = (c) => !isCeil(c.tx - 1, c.ty);
     const rimR = (c) => !isCeil(c.tx + 1, c.ty);
     const rimD = (c) => !isCeil(c.tx, c.ty + 1);
-    // 1) 洞顶主体（深灰）+ 南/西/东的岩边（西/东竖边从北侧伸出的洞顶顶端开始，向上接到北侧棕色线）
+    // 1) 黑体 + 南/西/东的岩边（西/东竖边从北侧伸出的黑体顶端开始，向上接到北侧棕色线）
     for (const c of comp.cells) {
       const [ox, oy] = cellXY(c);
-      ctx.fillStyle = '#242833';
+      ctx.fillStyle = '#07070b';
       ctx.fillRect(ox, oy, T, T);
       const rimTop = lipOf(c) ? oy - 5 : oy;
       if (rimD(c)) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox, oy + T - 2, T, 2); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox, oy + T - 3, T, 1); }
       if (rimL(c)) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox, rimTop, 2, oy + T - rimTop); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox + 2, rimTop, 1, oy + T - rimTop); }
       if (rimR(c)) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox + T - 2, rimTop, 2, oy + T - rimTop); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox + T - 3, rimTop, 1, oy + T - rimTop); }
     }
-    // 2) 北侧：洞顶主体向北多伸出 5px（像树冠一样能遮住紧贴在洞顶北侧的角色下半身）+ 最外面一道 2px 棕色线（在所有洞顶/边线之后统一画，保证盖住下面相邻洞顶竖边伸到底线以下的尾巴）
+    // 2) 北侧：黑色主体向北多伸出 5px（像树冠一样能遮住紧贴在洞顶北侧的角色下半身）+ 最外面一道 2px 棕色线（在所有洞顶/边线之后统一画，保证盖住下面相邻洞顶竖边伸到底线以下的尾巴）
     for (const c of comp.cells) {
       if (!lipOf(c)) continue;
       const [ox, oy] = cellXY(c);
       const exL = isCeil(c.tx - 1, c.ty) ? 3 : 0, exR = isCeil(c.tx + 1, c.ty) ? 3 : 0;
-      ctx.fillStyle = '#242833'; ctx.fillRect(ox - exL, oy - 5, T + exL + exR, 5);
+      ctx.fillStyle = '#07070b'; ctx.fillRect(ox - exL, oy - 5, T + exL + exR, 5);
       ctx.fillStyle = '#573e2c'; ctx.fillRect(ox - exL, oy - 7, T + exL + exR, 2);
     }
-    // 3) 拐角接合：北侧有伸出的格子的西/东竖边在伸出那 5px 里再补一遍棕色，和北侧棕色线接成一体（拐角不留缺口）
+    // 3) 拐角接合：北侧有伸出的格子的西/东竖边在伸出那 5px 里再补一遍棕色，和北侧棕色线接成一体（拐角不留黑色缺口）
     for (const c of comp.cells) {
       if (!lipOf(c)) continue;
       const [ox, oy] = cellXY(c);
