@@ -1328,7 +1328,7 @@
       targetPortal = src.link.portal | 0;
     }
     const p = game.player;
-    // 前进方向：取当前移动速度的主轴（站着不动 / 速度太小时用面朝方向），再归到上下左右四个方向之一
+    // 前进方向的初始值：取当前移动速度的主轴（站着不动 / 速度太小时用面朝方向）；落地时 portalLand 会按目标路口离哪条地图边最近重新定方向（统一往远离地图边界的一侧走）
     let mvx = p.vx, mvy = p.vy;
     if (Math.hypot(mvx, mvy) < 6) { mvx = Math.cos(p.facing); mvy = Math.sin(p.facing); }
     let fx = 0, fy = 0;
@@ -1353,6 +1353,24 @@
     p.air = false;
     p.visSurf = sz;
     p.safeX = tc.x; p.safeY = ly; p.safeZ = sz;
+    // 落地后自动往前走一格的方向：统一朝远离地图边界的一侧（看落点这组路口格子离目标地图哪条边最近：在上边就往下走、下边往上走、左边往右走、右边往左走），
+    // 不再沿用进入路口时的移动方向——从侧面进入山洞 / 路口时（比如沿路横着走进南侧的洞口）原来会顺着原方向走，切图后容易撞进墙或卡在洞口里
+    if (tg && tg.cells && tg.cells.length) {
+      let minx = G.MW, maxx = -1, miny = G.MH, maxy = -1;
+      for (const c of tg.cells) {
+        if (c.tx < minx) minx = c.tx;
+        if (c.tx > maxx) maxx = c.tx;
+        if (c.ty < miny) miny = c.ty;
+        if (c.ty > maxy) maxy = c.ty;
+      }
+      const cx = (minx + maxx) / 2, cy = (miny + maxy) / 2;
+      const dl = cx, dr = (G.MW - 1) - cx, dt = cy, db = (G.MH - 1) - cy;
+      const best = Math.min(dl, dr, dt, db);
+      if (best === dl) { tr.fx = 1; tr.fy = 0; }
+      else if (best === dr) { tr.fx = -1; tr.fy = 0; }
+      else if (best === dt) { tr.fx = 0; tr.fy = 1; }
+      else { tr.fx = 0; tr.fy = -1; }
+    }
     p.facing = Math.atan2(tr.fy, tr.fx);
     G.world.snapCam(p.x, p.y);
     tr.bannerText = G.world.tag;   // 地图名横幅先存着，等淡入结束（黑屏完全退出）后再弹出（见 updatePortalTrans）

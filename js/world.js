@@ -900,12 +900,12 @@
         if (lfN !== T_CAVE_PIT) x.fillRect(px, py, 2, T);
         if (rtN !== T_CAVE_PIT) x.fillRect(px + T - 2, py, 2, T);
         if (upN !== T_CAVE_PIT) {
-          // 最北侧的深坑格：画一面朝南的棕色山崖（顶缘高光 → 崖沿暗线 → 岩体块面明暗 + 裂纹 → 底边坑沿棕）；
+          // 最北侧的深坑格：画一面朝南的棕色山崖（顶缘高光 → 崖沿暗线 → 岩体块面明暗 + 裂纹，一直铺到格子底边，最下方不画棕色线）；
           // 山崖紧挨两侧坑沿（缩进 2px，正好是坑沿的厚度），所以比整排深坑窄一点、和坑沿之间不留黑缝（不是把缝填成棕色，而是山崖本身加宽到坑沿内侧）
           let x0 = px + (lfN !== T_CAVE_PIT ? 2 : 0), x1 = px + T - (rtN !== T_CAVE_PIT ? 2 : 0);
           if (x1 - x0 < 8) { x0 = px + 2; x1 = px + T - 2; }
           const cw = x1 - x0;
-          x.fillStyle = '#9a6844'; x.fillRect(x0, py, cw, T - 2);
+          x.fillStyle = '#9a6844'; x.fillRect(x0, py, cw, T);
           x.fillStyle = '#e3b081'; x.fillRect(x0, py, cw, 1);
           x.fillStyle = '#6b4630'; x.fillRect(x0, py + 1, cw, 1);
           x.fillStyle = '#7a5033';
@@ -918,7 +918,6 @@
           for (let i = 0; i < nHi; i++) x.fillRect(x0 + ((Math.random() * Math.max(1, cw - 2)) | 0), py + 2 + ((Math.random() * 4) | 0), 2, 1 + ((Math.random() * 2) | 0));
           x.fillStyle = '#553524';
           for (let i = 0; i < 2; i++) if (cw > 6) x.fillRect(x0 + 1 + ((Math.random() * Math.max(1, cw - 3)) | 0), py + 3 + ((Math.random() * 5) | 0), 1, 4 + ((Math.random() * 4) | 0));
-          x.fillStyle = PIT_RIM; x.fillRect(x0, py + T - 2, cw, 2);   // 山崖底边：和坑沿同款棕色
         }
       }
     }
