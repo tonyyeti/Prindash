@@ -1403,19 +1403,22 @@
     }
   };
 
+  // 上锁山洞开门动画时长（秒）：解锁后两扇木门向两侧滑开，播完才变成打开的山洞洞口
+  const LOCK_OPEN_T = 0.6;
+  world.LOCK_OPEN_T = LOCK_OPEN_T;
   // 上锁的山洞（L）：
   //   锁着：整块画成一扇木门（深色门框 + 竖木板 + 木板缝/木纹 + 上下铁箍铆钉），门正中一把锁（锁梁 + 金色锁体 + 钥匙孔）；
   //         宽高都 ≥2 格（2×2 叠放）时锁上多长两只牛角，暗示后面是 boss 房
-  //   解锁后：画成打开的山洞洞口（木门框 + 敞开的门板 + 纯黑洞内 + 门口南沿亮边），暖光从洞口往南洒在门前的地面上（和“山洞在可走地面南侧”的透光方向相反）
-  // px, py 为整块左上角屏幕坐标；comp: { c0, c1, r0, r1, horn }；unlocked: 是否已解锁
-  world.drawLockedCave = function (ctx, px, py, comp, unlocked) {
+  //   开门动画（animT 为已播时长 0..LOCK_OPEN_T）：门扇从中间分成左右两半，向两侧滑进门框后面（锁和牛角各随一半门扇移开），露出里面的洞口
+  //   解锁后：画成打开的山洞洞口（木门框 + 靠在左门柱里的敞开门板 + 纯黑洞内 + 深色门槛），不再往南侧投射光线
+  // px, py 为整块左上角屏幕坐标；comp: { c0, c1, r0, r1, horn }；unlocked: 是否已解锁；animT: 开门动画已播时长（秒；没在播动画时为 null/undefined）
+  world.drawLockedCave = function (ctx, px, py, comp, unlocked, animT) {
     const W = (comp.c1 - comp.c0 + 1) * T, H = (comp.r1 - comp.r0 + 1) * T;
     const P = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(px + x, py + y, w, h); };
-    if (!unlocked) {
-      // ---- 木门 ----
-      P(0, 0, W, H, '#3a2418');                       // 外框（深棕）
-      P(1, 1, W - 2, H - 2, '#5c3c28');               // 内框
-      const bx = 2, by = 2, bw = W - 4, bh = H - 4;
+    const bx = 2, by = 2, bw = W - 4, bh = H - 4;
+    const cx = Math.round(W / 2), cy = Math.round(H / 2);
+    // ---- 木门门扇（门板 + 木板缝/木纹 + 铁箍铆钉 + 正中锁 / 牛角）：关着和开门动画共用 ----
+    const drawDoorBody = () => {
       P(bx, by, bw, bh, '#8a5a3c');                   // 门板底色
       P(bx, by, bw, 1, '#a56b45');                    // 门板上沿受光
       for (let x = bx + 5; x < bx + bw; x += 6) P(x, by, 1, bh, '#6b4630');   // 竖向木板缝
@@ -1432,7 +1435,6 @@
         for (let x = bx + 2; x < bx + bw - 1; x += 6) P(x, byy + 1, 1, 1, '#c9d4e6');
       }
       // ---- 锁（门正中）----
-      const cx = Math.round(W / 2), cy = Math.round(H / 2);
       const lx = cx - 5, ly = cy - 5;
       if (comp.horn) {
         // 牛角：从锁的左右上角向上外侧翘起（骨白色 + 深色描边）
@@ -1463,53 +1465,45 @@
       P(lx + 2, ly + 8, 6, 1, '#a87f2a');
       P(lx + 7, ly + 5, 1, 3, '#a87f2a');
       P(lx + 4, ly + 6, 2, 3, '#2a1c13');
+    };
+    // ---- 打开的山洞洞口：木门框 + 靠在左侧门柱里的敞开门板 + 洞内纯黑 + 深色门槛（不再往南侧投射光线）----
+    const drawOpenCave = () => {
+      P(0, 0, W, H, '#07070b');                         // 洞内纯黑
+      P(0, 0, 2, H, '#5c3c28'); P(0, 0, 1, H, '#8a5a3c');           // 左门柱
+      P(W - 2, 0, 2, H, '#5c3c28'); P(W - 1, 0, 1, H, '#4a2f1f');   // 右门柱
+      P(0, 0, W, 2, '#5c3c28'); P(0, 0, W, 1, '#8a5a3c');           // 门楣
+      P(2, 2, 3, H - 2, '#7a4e33'); P(2, 2, 3, 1, '#a56b45'); P(4, 2, 1, H - 2, '#5c3c28');   // 敞开的门板（贴在左侧门柱内）
+      P(1, H - 2, W - 2, 2, '#3a2418');                 // 深色门槛
+    };
+    if (!unlocked) {
+      if (animT == null) {
+        // ---- 木门（锁着，静止）----
+        P(0, 0, W, H, '#3a2418');                       // 外框（深棕）
+        P(1, 1, W - 2, H - 2, '#5c3c28');               // 内框
+        drawDoorBody();
+        return;
+      }
+      // ---- 开门动画：门扇分成左右两半向两侧滑进门框后面（先快后慢），锁和牛角各随一半门扇移开 ----
+      const t = Math.max(0, Math.min(1, animT / LOCK_OPEN_T));
+      const e = 1 - (1 - t) * (1 - t);
+      const d = Math.round(e * (bw / 2 + 2));
+      drawOpenCave();
+      ctx.save();   // 左半扇：只画门板左半截的内容，向左滑出左半格（右边缘往左收，露出后面的黑洞）
+      ctx.beginPath(); ctx.rect(px + bx, py + by, cx - bx, bh); ctx.clip();
+      ctx.translate(-d, 0);
+      ctx.beginPath(); ctx.rect(px + bx, py + by, cx - bx, bh); ctx.clip();
+      drawDoorBody();
+      ctx.restore();
+      ctx.save();   // 右半扇：只画门板右半截的内容，向右滑出右半格（左边缘往右收）
+      ctx.beginPath(); ctx.rect(px + cx, py + by, bx + bw - cx, bh); ctx.clip();
+      ctx.translate(d, 0);
+      ctx.beginPath(); ctx.rect(px + cx, py + by, bx + bw - cx, bh); ctx.clip();
+      drawDoorBody();
+      ctx.restore();
       return;
     }
-    // ---- 打开的山洞洞口 ----
-    P(0, 0, W, H, '#07070b');                         // 洞内纯黑
-    P(0, 0, 2, H, '#5c3c28'); P(0, 0, 1, H, '#8a5a3c');           // 左门柱
-    P(W - 2, 0, 2, H, '#5c3c28'); P(W - 1, 0, 1, H, '#4a2f1f');   // 右门柱
-    P(0, 0, W, 2, '#5c3c28'); P(0, 0, W, 1, '#8a5a3c');           // 门楣
-    P(2, 2, 3, H - 2, '#7a4e33'); P(2, 2, 3, 1, '#a56b45'); P(4, 2, 1, H - 2, '#5c3c28');   // 敞开的门板（贴在左侧门柱内）
-    P(1, H - 2, W - 2, 2, '#ffe08a');                 // 门口南沿亮边（光从洞口透出来）
-    P(1, H - 2, W - 2, 1, '#fff6d0');
-    // 暖光从洞口往南洒在门前的地面上 + 斜光柱 + 光尘
-    const oy = py + H, wx0 = comp.c0 * T, wyBot = (comp.r1 + 1) * T, worldH = MH * T;
-    for (let d = 0; d < 30; d++) {
-      const wy = wyBot + d;
-      if (wy >= worldH) break;
-      const a = 0.5 * Math.pow(1 - d / 30, 1.7);
-      if (a <= 0.012) break;
-      const tyy = Math.floor(wy / T);
-      let lx0 = 0, lx1 = W;
-      const want = Math.round(5 * (1 - d / 30));
-      for (let e = 0; e < want && !solidForCave(tileAt(Math.floor((wx0 - 1 - e) / T), tyy)); e++) lx0++;
-      for (let e = 0; e < want && !solidForCave(tileAt(Math.floor((wx0 + W + e) / T), tyy)); e++) lx1++;
-      ctx.fillStyle = 'rgba(255,236,160,' + a.toFixed(3) + ')';
-      ctx.fillRect(px + lx0, oy + d, lx1 - lx0, 1);
-    }
-    const nRay = Math.max(2, Math.round(W / 8));
-    for (let k = 0; k < nRay; k++) {
-      const sx = Math.round(W * ((k + 0.5) / nRay)) + (k % 2 ? 2 : -2);
-      const tilt = (k - (nRay - 1) / 2) * 2.2;
-      for (let d = 0; d < 26; d++) {
-        const a = 0.20 * (1 - d / 26);
-        if (a <= 0.01) break;
-        const rx = Math.round(sx + tilt * ((d + 1) / 26) * 2);
-        const wy = wyBot + d;
-        if (wy >= worldH || solidForCave(tileAt(Math.floor((wx0 + rx) / T), Math.floor(wy / T)))) continue;
-        ctx.fillStyle = 'rgba(255,246,210,' + a.toFixed(3) + ')';
-        ctx.fillRect(px + rx, oy + d, 2, 1);
-      }
-    }
-    for (let k = 0; k < 6; k++) {
-      const dx = 3 + ((k * 7 + comp.c0 * 5) % Math.max(1, W - 6));
-      const dy = ((k * 11 + comp.c0 * 3) % 20) + 1;
-      const wy = wyBot + dy;
-      if (wy >= worldH || solidForCave(tileAt(Math.floor((wx0 + dx) / T), Math.floor(wy / T)))) continue;
-      ctx.fillStyle = 'rgba(255,250,220,0.75)';
-      ctx.fillRect(px + dx, oy + dy, 1, 1);
-    }
+    // ---- 解锁后：打开的山洞洞口（不往南侧投射光线）----
+    drawOpenCave();
   };
 
   // ---------------- 山峰（雪峰 V / 山地 N）：4 邻接相连的山峰格（前后左右都算）合成一整座山 ----------------

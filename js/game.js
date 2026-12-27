@@ -1775,17 +1775,23 @@
       }
     }
 
-    // 上锁的山洞（L）：背包里有对应的钥匙时，走到木门前（贴近）即开锁并提示“门锁打开了。”，之后这个路口和山洞一样可通行；没钥匙时木门挡路
+    // 上锁的山洞（L）：背包里有对应的钥匙时，走到木门前（贴近）即开锁并提示“门锁打开了。”，同时开始开门动画（门扇滑开，播完才可通行）；没钥匙时木门挡路
     //   普通上锁山洞（1 格宽 / 1 格高）要「小钥匙」small_key；2×2 等成片叠放（带牛角，BOSS 房）要「大钥匙」big_key，两者不能互开
     for (const pt of G.world.portals) {
-      if (!pt.lock || pt.unlocked) continue;
+      if (pt.lock && pt.openT != null) {
+        pt.openT += dt;   // 开门动画计时，播完变成打开的山洞（之后和普通山洞一样切图）
+        if (pt.openT >= G.world.LOCK_OPEN_T) { pt.openT = null; pt.unlocked = true; }
+      }
+    }
+    for (const pt of G.world.portals) {
+      if (!pt.lock || pt.unlocked || pt.openT != null) continue;
       if (!onGround(p)) continue;
       let near = false;
       for (const c of pt.cells) if (Math.abs(p.x - c.x) < 14 && Math.abs(p.y - c.y) < 12) { near = true; break; }
       const lc = G.world.lockedCaves[pt.lcIdx];
       const needKey = lc && lc.horn ? 'big_key' : 'small_key';
       if (!near || propCount(p, needKey) <= 0) continue;
-      pt.unlocked = true;
+      pt.openT = 0;   // 开始开门动画（动画播完后 pt.unlocked 才变 true）
       game.unlockedCaves[G.world.mapIndex + ':L' + pt.lcIdx] = 1;
       showToast('门锁打开了。');
       G.audio.chest();
@@ -2114,9 +2120,9 @@
       return;
     }
 
-    // 上锁的山洞（L）：锁着画木门 + 锁（2×2 叠放时锁上长牛角）；解锁后画打开的山洞洞口 + 往南洒在地面上的光
+    // 上锁的山洞（L）：锁着画木门 + 锁（2×2 叠放时锁上长牛角）；解锁后播开门动画（门扇向两侧滑开），再画成打开的山洞洞口（不往南侧投光）
     for (const lc of G.world.lockedCaves) {
-      G.world.drawLockedCave(ctx, Math.round(lc.c0 * G.TILE - c.x), Math.round(lc.r0 * G.TILE - c.y), lc, !!(lc.portal && lc.portal.unlocked));
+      G.world.drawLockedCave(ctx, Math.round(lc.c0 * G.TILE - c.x), Math.round(lc.r0 * G.TILE - c.y), lc, !!(lc.portal && lc.portal.unlocked), lc.portal ? lc.portal.openT : null);
     }
 
     for (const s of game.spawns) {
