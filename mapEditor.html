@@ -552,22 +552,21 @@
       // 洞穴深坑：坑体深灰 + 四周统一棕色坑沿；最北侧一格画成比深坑窄一些的朝南山崖（和游戏里一致）
       ctx.fillStyle = '#1e2028'; ctx.fillRect(px, py, S, S);
       ctx.fillStyle = '#6b4d37';
-      if (g[y - 1][x] !== 'p') ctx.fillRect(px, py, S, S);
+      if (g[y - 1][x] !== 'p') ctx.fillRect(px, py, S, 2);
       if (g[y + 1][x] !== 'p') ctx.fillRect(px, py + S - 2, S, 2);
       if (g[y][x - 1] !== 'p') ctx.fillRect(px, py, 2, S);
       if (g[y][x + 1] !== 'p') ctx.fillRect(px + S - 2, py, 2, S);
       if (g[y - 1][x] !== 'p') {
-        let x0 = px + (g[y][x - 1] !== 'p' ? 3 : 0), x1 = px + S - (g[y][x + 1] !== 'p' ? 3 : 0);
-        if (x1 - x0 < 5) { x0 = px + 3; x1 = px + S - 3; }
+        // 最北侧一格：朝南山崖紧挨两侧坑沿（缩进 2px = 坑沿厚度），比整排深坑窄一点、中间不留缝
+        let x0 = px + (g[y][x - 1] !== 'p' ? 2 : 0), x1 = px + S - (g[y][x + 1] !== 'p' ? 2 : 0);
+        if (x1 - x0 < 5) { x0 = px + 2; x1 = px + S - 2; }
         const cw = x1 - x0;
         ctx.fillStyle = '#9a6844'; ctx.fillRect(x0, py, cw, S - 2);
         ctx.fillStyle = '#e3b081'; ctx.fillRect(x0, py, cw, 1);
         ctx.fillStyle = '#6b4630'; ctx.fillRect(x0, py + 1, cw, 1);
-        ctx.fillStyle = '#7a5033'; ctx.fillRect(x0 + 2, py + 4, Math.max(1, cw - 5), 2);
+        ctx.fillStyle = '#7a5033'; ctx.fillRect(x0 + 2, py + 4, Math.max(1, cw - 4), 2);
         ctx.fillStyle = '#b5835a'; ctx.fillRect(x0 + Math.max(1, cw - 4), py + 3, 2, 1);
         ctx.fillStyle = '#6b4d37'; ctx.fillRect(x0, py + S - 2, cw, 2);
-        if (g[y][x - 1] !== 'p' || x0 > px) ctx.fillRect(x0, py, 1, S);
-        if (g[y][x + 1] !== 'p' || x1 < px + S) ctx.fillRect(x1 - 1, py, 1, S);
       }
     } else if (ch === 'U') {
       // 地牢石墙：深色砖墙 + 压顶石
