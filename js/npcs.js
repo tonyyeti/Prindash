@@ -250,7 +250,7 @@ window.NPCS.push({
   id: "birdman",
   name: "鸟人族",
   tmpl: "birdman",
-  sw: 28, sh: 16,
+  sw: 18, sh: 16,
   talks: [
     {
       events: [], items: [], action: "none",
@@ -325,22 +325,22 @@ window.NPCS.push({
   ],
   frames: [
     [
-        '...........kk..kk...........',
-        '..........knnkknnk..........',
-        '.kk.......knggggnk.......kk.',
-        'knnkk.....kwwggwwk.....kknnk',
-        'knnnnkk...kwkyykwk...kknnnnk',
-        'kGGnnnnkk.kgyyyygk.kknnnnGGk',
-        '.kkGGnnnnkkkgoogkkknnnnGGkk.',
-        '...kkGGnnnnkgGGgknnnnGGkk...',
-        '.....kknnGGkgGGgkGGnnkk.....',
-        '.......kkkkkGggGkkkkk.......',
-        '...........kyooyk...........',
-        '............kGGk............',
-        '...........ko..ok...........',
-        '...........ko..ok...........',
-        '...........ko..ok...........',
-        '..........kyy..yyk..........'
+        '......kk..kk......',
+        '.....knnkknnk.....',
+        '.....knggggnk.....',
+        '.....kwwggwwk.....',
+        '.kk..kwkyykwk..kk.',
+        'knnkkkgyyyygkkknnk',
+        'knnnnkkgoogkknnnnk',
+        'kGGnnnkgGGgknnnGGk',
+        '.kkGGGkgGGgkGGGkk.',
+        '...kkkkGggGkkkk...',
+        '......kyooyk......',
+        '.......kGGk.......',
+        '......ko..ok......',
+        '......ko..ok......',
+        '......ko..ok......',
+        '.....kyy..yyk.....'
       ]
   ]
 });
