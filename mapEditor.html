@@ -549,13 +549,17 @@
       if (g[y][x - 1] !== 'd') ctx.fillRect(px, py, 2, S);
       if (g[y][x + 1] !== 'd') ctx.fillRect(px + S - 2, py, 2, S);
     } else if (ch === 'p') {
-      // 洞穴深坑：黑色坑 + 洞穴地面色坑沿（不挨着深坑的边才描）
+      // 洞穴深坑：黑色坑 + 洞穴地面色坑沿（不挨着深坑的边才描）；最北侧一格上半截画成洞穴岩壁（和游戏里一致）
       ctx.fillStyle = '#08070b'; ctx.fillRect(px, py, S, S);
       ctx.fillStyle = '#6b4d37';
-      if (g[y - 1][x] !== 'p') ctx.fillRect(px, py, S, 2);
       if (g[y + 1][x] !== 'p') ctx.fillRect(px, py + S - 2, S, 2);
       if (g[y][x - 1] !== 'p') ctx.fillRect(px, py, 2, S);
       if (g[y][x + 1] !== 'p') ctx.fillRect(px + S - 2, py, 2, S);
+      if (g[y - 1][x] !== 'p') {
+        ctx.fillStyle = '#573e2c'; ctx.fillRect(px, py, S, 2);
+        ctx.fillStyle = '#4a3324'; ctx.fillRect(px, py + 2, S, 3);
+        ctx.fillStyle = '#1e140d'; ctx.fillRect(px, py + 5, S, 1);
+      }
     } else if (ch === 'U') {
       // 地牢石墙：深色砖墙 + 压顶石
       ctx.fillStyle = '#343950'; ctx.fillRect(px, py, S, S);

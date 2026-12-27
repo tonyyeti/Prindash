@@ -72,7 +72,7 @@
   //         V 雪峰（阻挡）  z 雪地（可走）  A 修道院（底边中格标记，占 13×9、整块阻挡）  K 钢铁堡垒（底边中格标记，占 15×9、整块阻挡）
   //         X 黑暗城堡（底边中格标记，占 17×9、整块阻挡）
   //         N 山地（侧面同高台、顶部是山峰；任何高度都阻挡，跳跃 / 冲刺都过不去）  G 山洞（放在高台 / 山峰下缘的洞口，和 E 路口一样切换地图）
-  //         h 火炬（固定在洞穴岩壁上的火把，照亮周围，所在格仍是洞穴岩壁）  d 洞穴顶部（黑色主体 + 洞穴岩壁色边缘，阻挡；北侧屋檐会遮住站在它北侧的角色下半身）  p 洞穴深坑（黑色坑 + 洞穴地面色边缘，走上去会掉下去扣 1 颗心）
+  //         h 火炬（固定在洞穴岩壁上的火把，照亮周围，所在格仍是洞穴岩壁）  d 洞穴顶部（黑色主体 + 洞穴岩壁色边缘，阻挡；北侧屋檐会遮住站在它北侧的角色下半身）  p 洞穴深坑（黑色坑 + 洞穴地面色边缘，最北侧一排画成洞穴岩壁；走上去会掉下去扣 1 颗心）
   //         L 上锁的山洞（和山洞 G 一样的切图路口；锁着时是一扇带锁的木门、不能通过，背包里有对应的钥匙道具时靠近交互解锁——普通山洞要小钥匙 small_key、2×2 等带牛角的大门要大钥匙 big_key——之后和山洞一样可通行）
   //         j 鸟人族 NPC（只有对话）  y 人鱼族 NPC（只有对话）
   //         O 鸟人石像（站一格的棕色石像，不可通过，按 y 排序动态绘制）  Q 破损鸟人石像（在 O 的基础上破了一只翅膀和头部）
@@ -882,7 +882,7 @@
       }
     }
 
-    // 2.66b) 洞穴深坑（可走上去但会掉下去）：主体纯黑，边缘一圈和洞穴地面同色的坑沿（靠外侧 2px 地面色 + 内侧 1px 暗过渡，像地面裂开的深坑）
+    // 2.66b) 洞穴深坑（可走上去但会掉下去）：主体纯黑，南 / 西 / 东侧是和洞穴地面同色的坑沿（靠外侧 2px 地面色 + 内侧 1px 暗过渡）；最北侧那排深坑格上半截画成洞穴岩壁，像坑的北面立着一面岩壁，更有立体感
     for (let ty = 0; ty < MH; ty++) {
       for (let tx = 0; tx < MW; tx++) {
         if (tileAt(tx, ty) !== T_CAVE_PIT) continue;
@@ -890,13 +890,33 @@
         x.fillStyle = '#08070b';
         x.fillRect(px, py, T, T);
         const upN = tileAt(tx, ty - 1), dnN = tileAt(tx, ty + 1), lfN = tileAt(tx - 1, ty), rtN = tileAt(tx + 1, ty);
-        // 坑沿：外侧 2px 洞穴地面色，紧贴坑里 1px 暗棕过渡
-        if (upN !== T_CAVE_PIT) { x.fillStyle = '#6b4d37'; x.fillRect(px, py, T, 2); x.fillStyle = '#33241a'; x.fillRect(px, py + 2, T, 1); x.fillStyle = '#7d5c42'; for (let i = 2; i < T - 2; i += 5) x.fillRect(px + i, py, 2, 1); }
+        // 坑沿：外侧 2px 洞穴地面色，紧贴坑里 1px 暗棕过渡（北侧由下面的岩壁代替坑沿）
         if (dnN !== T_CAVE_PIT) { x.fillStyle = '#6b4d37'; x.fillRect(px, py + T - 2, T, 2); x.fillStyle = '#33241a'; x.fillRect(px, py + T - 3, T, 1); }
         if (lfN !== T_CAVE_PIT) { x.fillStyle = '#6b4d37'; x.fillRect(px, py, 2, T); x.fillStyle = '#33241a'; x.fillRect(px + 2, py, 1, T); }
         if (rtN !== T_CAVE_PIT) { x.fillStyle = '#6b4d37'; x.fillRect(px + T - 2, py, 2, T); x.fillStyle = '#33241a'; x.fillRect(px + T - 3, py, 1, T); }
-        // 坑口上沿的暗色压边，让坑看起来是往下陷的
-        if (upN !== T_CAVE_PIT) { x.fillStyle = 'rgba(0,0,0,0.45)'; x.fillRect(px + 2, py + 3, T - 4, 2); }
+        // 最北侧的深坑格（北边不是深坑）：上半截画成洞穴岩壁（受光岩顶 + 棕色岩体 + 斑块 / 裂缝 + 底部暗线），像坑的北面立着一面岩壁，坑看起来更有立体感
+        if (upN !== T_CAVE_PIT) {
+          const WH = 7;   // 岩壁高度：岩顶 3px + 岩体 4px，下面再接 2px 暗边
+          x.fillStyle = '#573e2c'; x.fillRect(px, py, T, 2);
+          x.fillStyle = '#2c1f16'; x.fillRect(px, py + 2, T, 1);
+          x.fillStyle = '#4a3324'; x.fillRect(px, py + 3, T, WH - 3);
+          x.fillStyle = '#573e2c';
+          for (let i = 0; i < 3; i++) x.fillRect(px + ((Math.random() * 10) | 0), py + 3 + ((Math.random() * 3) | 0), 3 + ((Math.random() * 4) | 0), 2);
+          x.fillStyle = '#3a291c';
+          for (let i = 0; i < 2; i++) x.fillRect(px + ((Math.random() * 11) | 0), py + 4 + ((Math.random() * 2) | 0), 2 + ((Math.random() * 3) | 0), 1);
+          let cx3 = px + 3 + ((Math.random() * 9) | 0), cy3 = py + 3;
+          x.fillStyle = '#22170f';
+          for (let k = 0; k < 3; k++) {
+            x.fillRect(cx3, cy3, 1, 1);
+            cy3 += 1;
+            cx3 += Math.random() < 0.5 ? 1 : -1;
+            if (cx3 < px + 1 || cx3 > px + T - 2) cx3 = px + 8;
+          }
+          x.fillStyle = '#1e140d'; x.fillRect(px, py + WH, T, 2);
+          x.fillStyle = 'rgba(0,0,0,0.35)'; x.fillRect(px + 1, py + WH + 2, T - 2, 1);
+          if (lfN !== T_CAVE_PIT) { x.fillStyle = '#2a1c13'; x.fillRect(px, py, 1, WH + 2); }
+          if (rtN !== T_CAVE_PIT) { x.fillStyle = '#2a1c13'; x.fillRect(px + T - 1, py, 1, WH + 2); }
+        }
       }
     }
 
