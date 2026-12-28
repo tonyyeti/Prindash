@@ -1588,7 +1588,7 @@
   }
 
   // ================= Boss：「盘踞在试炼洞穴的巨型洞穴蛛」 =================
-  // 放大 3 倍的洞穴蛛（42×30，两帧走路）；全身都能被打，从任何方向命中都造成同样的伤害。
+  // 放大 5 倍的洞穴蛛（70×50，两帧走路）；全身都能被打，从任何方向命中都造成同样的伤害。
   // 两种攻击：① 瞄准线蓄力后高速直线冲刺（撞到墙壁 / 不可通行地形会晕倒 5 秒、头上冒星星，伤害 1）；
   //          ② 抬起一只前脚扫荡正前方大扇形区域（伤害 1，跳起来可以躲）。
   const BOSS_CHASE_SPD = 40, BOSS_LUNGE_WIND = 0.75, BOSS_LUNGE_SPD = 230, BOSS_LUNGE_MAX_T = 1.15, BOSS_LUNGE_REST = 0.85;
@@ -1602,7 +1602,7 @@
   function bossSprites() {
     if (BOSS_SPR) return BOSS_SPR;
     const src = MON_SPR.spider || [];
-    const sc = 3;
+    const sc = 5;
     BOSS_SPR = src.map((fr) => {
       const w = fr.w * sc, h = fr.h * sc;
       const scale = (img) => {
@@ -1622,7 +1622,7 @@
       const d = def || {};
       this.isBoss = true; this.type = 'boss';
       this.name = d.name || '盘踞在试炼洞穴的巨型洞穴蛛';
-      this.x = x; this.y = y; this.w = 36; this.h = 22;
+      this.x = x; this.y = y; this.w = 60; this.h = 36;
       this.z = 0; this.floor = 0; this.hz = 24;
       this.t = { xp: 50, undead: false, air: false, dmg: 1, colors: [PAL.P, PAL.d, PAL.r, PAL.w] };   // 兼容主角攻击 / 掉落结算用的敌人字段；被击败后爆炸完喷 50 个怪物碎片
       this.maxHp = d.hp || 20; this.hp = this.maxHp;
@@ -1762,7 +1762,7 @@
     shadow(cam) {
       const ox = Math.round(this.x - cam.x), oy = Math.round(this.y - cam.y);
       ctx.fillStyle = 'rgba(0,0,0,0.28)';
-      ctx.beginPath(); ctx.ellipse(ox, oy + 7, 22, 8, 0, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(ox, oy + 12, 34, 12, 0, 0, TAU); ctx.fill();
     }
 
     draw(cam) {
@@ -1778,7 +1778,7 @@
       const jx = windup ? (((t * 30) | 0) % 2 ? 1 : -1) : (this.state === 'stun' ? (((t * 16) | 0) % 2 ? 1 : 0) : 0);
       // 扫荡蓄力 / 扫荡时身体抬起一点（像用脚撑起来）
       const lift = (this.state === 'sweepWind' || this.state === 'sweep') ? 2 : 0;
-      G.draw(this.flash > 0 ? s.white : s.img, ox - s.w / 2 + jx, oy + 11 - s.h - lift);
+      G.draw(this.flash > 0 ? s.white : s.img, ox - s.w / 2 + jx, oy + this.h / 2 - s.h - lift);
 
       if (this.state === 'lungeWind') {
         // 冲刺瞄准线（闪烁的虚线，从正面延伸出去）
@@ -1802,9 +1802,9 @@
         ctx.stroke();
         ctx.restore();
         // 高高抬起的一只前脚：从身体侧面伸出、膝部前伸、脚尖向上翘起（深色描边 + 紫色脚 + 亮色爪尖）
-        const lx0 = ox + Math.cos(fa + 0.7) * 14, ly0 = oy + Math.sin(fa + 0.7) * 9 + 2 - lift;
-        const kx2 = ox + Math.cos(fa - 0.2) * 26, ky2 = oy + Math.sin(fa - 0.2) * 16 + 4 - lift;
-        const fx2 = ox + Math.cos(fa - 0.05) * 40, fy2 = oy + Math.sin(fa - 0.05) * 22 - 16 - lift;
+        const lx0 = ox + Math.cos(fa + 0.7) * 22, ly0 = oy + Math.sin(fa + 0.7) * 14 + 3 - lift;
+        const kx2 = ox + Math.cos(fa - 0.2) * 40, ky2 = oy + Math.sin(fa - 0.2) * 24 + 6 - lift;
+        const fx2 = ox + Math.cos(fa - 0.05) * 58, fy2 = oy + Math.sin(fa - 0.05) * 32 - 20 - lift;
         for (const [ox2, oy2] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
           pxLine(lx0 + ox2, ly0 + oy2, kx2 + ox2, ky2 + oy2, PAL.k);
           pxLine(kx2 + ox2, ky2 + oy2, fx2 + ox2, fy2 + oy2, PAL.k);
@@ -1827,15 +1827,15 @@
         ctx.strokeStyle = PAL.y; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(ox, oy, BOSS_SWEEP_R * 0.92, cur - 0.4, cur); ctx.stroke();
         ctx.restore();
-        const lx0 = ox + Math.cos(cur - 0.5) * 12, ly0 = oy + Math.sin(cur - 0.5) * 7;
-        pxLine(lx0, ly0, ox + Math.cos(cur) * 28, oy + Math.sin(cur) * 17, PAL.k);
-        pxLine(lx0, ly0 - 1, ox + Math.cos(cur) * 28, oy + Math.sin(cur) * 17 - 1, PAL.P);
-        G.px(Math.round(ox + Math.cos(cur) * 28) - 1, Math.round(oy + Math.sin(cur) * 17) - 1, 3, 3, PAL.w);
+        const lx0 = ox + Math.cos(cur - 0.5) * 20, ly0 = oy + Math.sin(cur - 0.5) * 12;
+        pxLine(lx0, ly0, ox + Math.cos(cur) * 44, oy + Math.sin(cur) * 26, PAL.k);
+        pxLine(lx0, ly0 - 1, ox + Math.cos(cur) * 44, oy + Math.sin(cur) * 26 - 1, PAL.P);
+        G.px(Math.round(ox + Math.cos(cur) * 44) - 1, Math.round(oy + Math.sin(cur) * 26) - 1, 3, 3, PAL.w);
       } else if (this.state === 'stun') {
         // 晕倒：头顶绕圈的小星星
         for (let i = 0; i < 3; i++) {
           const a = t * 4.5 + i * (TAU / 3);
-          const sx = Math.round(ox + Math.cos(a) * 13), sy = Math.round(oy - 28 + Math.sin(a) * 4);
+          const sx = Math.round(ox + Math.cos(a) * 18), sy = Math.round(oy - 42 + Math.sin(a) * 4);
           const c1 = i % 2 ? PAL.y : PAL.w;
           G.px(sx - 2, sy, 5, 1, c1); G.px(sx, sy - 2, 1, 5, c1);
           G.px(sx - 1, sy - 1, 3, 3, PAL.y);
