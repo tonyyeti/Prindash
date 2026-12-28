@@ -19,7 +19,7 @@
     mapSel: 0, resetMap: 0,                         // DEV MODE 选角后选的地图（MAPS 下标）；resetMap = 本局起始地图（没存过档时阵亡回到这里）
     saveFx: -1, ui: null,
     tutorial: null, tip: null, trans: null,         // 第一章开场教学（醒来 → 拾取破损的铁枪 → 学会攻击）；tip = 底部提示条；trans = 路口转场状态
-    bossKilled: {}, boss: null, ladderReveal: null, playerLocked: false, // Boss 击败记录（地图 id → 1，随存档保存）；当前 Boss 战状态；击败后梯子逐格出现的进度；过场期间锁定主角输入
+    bossKilled: {}, boss: null, ladderReveal: null, playerLocked: false, bossFx: null, // Boss 击败记录（地图 id → 1，随存档保存）；当前 Boss 战状态；击败后梯子逐格出现的进度；过场期间锁定主角输入；Boss 死亡爆炸特效
     banner: 0, bannerText: '', toast: null, stopT: 0, shakeAmt: 0
   });
 
@@ -1127,6 +1127,7 @@
     game.boss = null;
     game.ladderReveal = null;
     game.playerLocked = false;
+    game.bossFx = null;
     if (!def || killed) return;
     const T = G.TILE;
     const sp = G.world.bossSpawn;   // 地图上的 Z 标记（Boss 出生点）；没放 Z 的旧 Boss 图退回地图中间
@@ -1215,21 +1216,67 @@
       B.barT = Math.min(1, B.barT + dt * 2.4);
       const b = B.boss;
       if (b.dead) {
-        B.phase = 'defeated'; B.t = 0;
+        // Boss 死亡：先爆炸（镜头看爆炸）→ 再喷出 50 个怪物碎片被主角吸收（镜头回主角）→ 然后切镜头去梯子逐格出现 → 回主角前全程锁定主角
+        B.phase = 'explode'; B.t = 0; B.expBoom = false;
         game.bossKilled[B.key] = 1;
         const ei = game.enemies.indexOf(b);
         if (ei >= 0) game.enemies.splice(ei, 1);
-        game.shake(6); G.audio.roar();
-        // 背后隐藏的梯子：从下往上（离 Boss 战场近的一格先出现）一格一格出现；镜头移到梯子那一侧，全部出现并移回主角前主角不能移动
+        game.bossFx = { x: b.x, y: b.y, t: 0 };
+        game.playerLocked = true;
+        game.shake(8); game.hitStop(0.07);
+        G.audio.roar();
+        G.particles.burst(b.x, b.y - 4, 30, { speed: 130, life: 0.5, color: [PAL.w, PAL.y, PAL.o, PAL.r], size: 2 });
+        // 背后隐藏的梯子先记下来（等碎片全被吸收后再切镜头过去）：从下往上（离 Boss 战场近的一格先出现）
         const cells = [];
         if (G.world.hiddenStairs) for (const kk of G.world.hiddenStairs) cells.push({ tx: kk % G.MW, ty: Math.floor(kk / G.MW) });
         cells.sort((a, b2) => b2.ty - a.ty || a.tx - b2.tx);
+        let lx = 0, ly = 0;
         if (cells.length) {
           let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
           for (const c of cells) { if (c.tx < x0) x0 = c.tx; if (c.tx > x1) x1 = c.tx; if (c.ty < y0) y0 = c.ty; if (c.ty > y1) y1 = c.ty; }
           const T2 = G.TILE;
-          game.ladderReveal = { cells: cells, idx: 0, t: 0.8, hold: 0, returning: false, cx: ((x0 + x1 + 1) / 2) * T2, cy: ((y0 + y1 + 1) / 2) * T2 };
-          game.playerLocked = true;
+          lx = ((x0 + x1 + 1) / 2) * T2; ly = ((y0 + y1 + 1) / 2) * T2;
+        }
+        B.pendingLadder = { cells: cells, cx: lx, cy: ly };
+      }
+    } else if (B.phase === 'explode') {
+      // 爆炸特效（0.9 秒，中途一次二次爆闪），结束时喷出 Boss 的怪物碎片（t.xp = 50，之后会被主角吸过去）
+      B.t += dt;
+      const b = B.boss, fx = game.bossFx;
+      if (fx) fx.t = B.t;
+      if (B.t < 0.55 && Math.random() < 0.9) {
+        const a = Math.random() * Math.PI * 2, r = Math.random() * 26;
+        G.particles.burst(b.x + Math.cos(a) * r, b.y - 4 + Math.sin(a) * r * 0.7, 1, { speed: 50 + Math.random() * 70, life: 0.35 + Math.random() * 0.25, color: [PAL.w, PAL.y, PAL.o, PAL.r], size: 2 });
+      }
+      if (B.t >= 0.22 && !B.expBoom) {
+        B.expBoom = true;
+        game.shake(10); game.hitStop(0.06);
+        G.audio.kill(); G.audio.roar();
+        G.particles.burst(b.x, b.y - 4, 26, { speed: 160, life: 0.55, color: [PAL.w, PAL.y, PAL.o, PAL.r, PAL.P], size: 2 });
+      }
+      if (B.t >= 0.9) {
+        game.bossFx = null;
+        const n = b.t.xp || 50;
+        for (let i = 0; i < n; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = 50 + Math.random() * 95;
+          game.orbs.push({ x: b.x + Math.cos(a) * 6, y: b.y - 4 + Math.sin(a) * 4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: 0, seed: Math.random() * 6 });
+        }
+        G.audio.chest();
+        B.phase = 'shards'; B.t = 0;
+      }
+    } else if (B.phase === 'shards') {
+      // 等所有怪物碎片都被主角吸收（orbs 清空）→ 再切镜头给背后梯子（有隐藏梯子时）；没有梯子就直接解锁主角
+      B.t += dt;
+      if (B.t > 4 && game.orbs.length) { game.xp += game.orbs.length; game.orbs.length = 0; }   // 保险：4 秒还没吸完的碎片直接计入
+      if (game.orbs.length === 0) {
+        const L = B.pendingLadder;
+        B.pendingLadder = null;
+        B.phase = 'defeated'; B.t = 0;
+        if (L && L.cells.length) {
+          game.ladderReveal = { cells: L.cells, idx: 0, t: 0.8, hold: 0, returning: false, cx: L.cx, cy: L.cy };
+        } else {
+          game.playerLocked = false;
         }
       }
     }
@@ -1585,6 +1632,7 @@
     // 珍珠头冠的泡泡在出招时已经由主角冒过（每次攻击固定 2 个，空挥 / 命中都一样，见 entities.js 的 BUBBLE_N），命中处不再额外冒泡
     if (e.dead) {
       game.kills++;
+      if (e.isBoss) { game.shake(3); return; }   // Boss 的死亡演出（爆炸 → 50 碎片被主角吸收 → 镜头切到梯子）由 updateBossScript 处理
       G.audio.kill();
       game.shake(3);
       // 冲刺击杀敌人 → 获得冲刺能量（结晶项链额外 +1）
@@ -2024,9 +2072,46 @@
     let camX = p.x, camY = p.y - 6;
     const Bc = game.boss;
     if (Bc && (Bc.phase === 'drop' || Bc.phase === 'banner')) { camX = Bc.boss.x; camY = Bc.boss.y + 10; }
+    if (Bc && Bc.phase === 'explode' && game.bossFx) { camX = game.bossFx.x; camY = game.bossFx.y; }
     if (game.ladderReveal && !game.ladderReveal.returning) { camX = game.ladderReveal.cx; camY = game.ladderReveal.cy; }
     G.world.updateCam(camX, camY, dt);
     game.shakeAmt = Math.max(0, game.shakeAmt - dt * 18);
+  }
+
+  // Boss 死亡爆炸特效（fx = { x, y, t }，持续 0.9 秒）：白热核心 → 橙红火球 + 放射火舌 + 冲击波环，随时间扩大变淡
+  function drawBossExplosion(c, fx) {
+    const ox = Math.round(fx.x - c.x), oy = Math.round(fx.y - c.y) - 4;
+    const t = fx.t, D = 0.9;
+    if (t < 0 || t > D) return;
+    const k = Math.min(1, t / D);
+    const grow = Math.sqrt(Math.min(1, t / 0.5));
+    const R = 8 + 46 * grow;
+    ctx.save();
+    const ring = (r, col) => { if (r <= 0.5) return; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(ox, oy, r, 0, Math.PI * 2); ctx.fill(); };
+    ring(R + 8, 'rgba(181,50,80,' + (0.45 * (1 - k)).toFixed(3) + ')');
+    ring(R, 'rgba(239,125,87,' + (0.85 * (1 - k * 0.75)).toFixed(3) + ')');
+    ring(R * 0.72, 'rgba(255,154,77,' + (0.9 * (1 - k * 0.65)).toFixed(3) + ')');
+    ring(R * 0.45, t < 0.38 ? '#fff6d0' : 'rgba(255,246,208,' + (0.75 * (1 - k)).toFixed(3) + ')');
+    // 放射状火舌
+    const n = 14;
+    const reach = (0.35 + 0.9 * Math.sin(Math.min(1, t / 0.55) * Math.PI)) * (1 - k * 0.3);
+    ctx.strokeStyle = t < 0.25 ? '#fff6d0' : '#ffcd75';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + 0.35;
+      const l = (i % 2 ? 26 : 46) * reach;
+      const r0 = R * 0.35, r1 = R * 0.7 + l;
+      ctx.moveTo(ox + Math.cos(a) * r0, oy + Math.sin(a) * r0 * 0.85);
+      ctx.lineTo(ox + Math.cos(a) * r1, oy + Math.sin(a) * r1 * 0.85);
+    }
+    ctx.stroke();
+    // 冲击波环
+    const rw = 12 + 78 * k;
+    ctx.strokeStyle = 'rgba(255,246,208,' + (0.85 * (1 - k)).toFixed(3) + ')';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(ox, oy, rw, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
   }
 
   // Boss 血条（画布底部居中；Boss 战开始后从下方滑入）
@@ -2577,6 +2662,7 @@
       G.px(ox3 - 1, oy3 - 1, 3, 3, '#3d9bff');
       G.px(ox3, oy3, 1, 1, '#ffffff');
     }
+    if (game.bossFx) drawBossExplosion(c, game.bossFx);
     G.particles.draw(c);
 
     // 火炬照亮周围环境：加色混合的暖色径向光晕（随火焰轻微明暗闪烁）

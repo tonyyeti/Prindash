@@ -1624,7 +1624,7 @@
       this.name = d.name || '盘踞在试炼洞穴的巨型洞穴蛛';
       this.x = x; this.y = y; this.w = 36; this.h = 22;
       this.z = 0; this.floor = 0; this.hz = 24;
-      this.t = { xp: 12, undead: false, air: false, dmg: 1, colors: [PAL.P, PAL.d, PAL.r, PAL.w] };   // 兼容主角攻击 / 掉落结算用的敌人字段
+      this.t = { xp: 50, undead: false, air: false, dmg: 1, colors: [PAL.P, PAL.d, PAL.r, PAL.w] };   // 兼容主角攻击 / 掉落结算用的敌人字段；被击败后爆炸完喷 50 个怪物碎片
       this.maxHp = d.hp || 20; this.hp = this.maxHp;
       this.flash = 0; this.dead = false; this.time = Math.random() * 4;
       this.state = 'chase'; this.st = 0; this.cd = 1.1; this.attackI = 0; this.hitDone = false;
