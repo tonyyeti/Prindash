@@ -19,7 +19,7 @@
     mapSel: 0, resetMap: 0,                         // DEV MODE 选角后选的地图（MAPS 下标）；resetMap = 本局起始地图（没存过档时阵亡回到这里）
     saveFx: -1, ui: null,
     tutorial: null, tip: null, trans: null,         // 第一章开场教学（醒来 → 拾取破损的铁枪 → 学会攻击）；tip = 底部提示条；trans = 路口转场状态
-    bossKilled: {}, boss: null, ladderReveal: null, // Boss 击败记录（地图 id → 1，随存档保存）；当前 Boss 战状态；击败后梯子逐格出现的进度
+    bossKilled: {}, boss: null, ladderReveal: null, playerLocked: false, // Boss 击败记录（地图 id → 1，随存档保存）；当前 Boss 战状态；击败后梯子逐格出现的进度；过场期间锁定主角输入
     banner: 0, bannerText: '', toast: null, stopT: 0, shakeAmt: 0
   });
 
@@ -401,12 +401,14 @@
     const p = game.player;
     if (p.tmpl === 'princess') {
       for (const it of ITEMS) if (p.bag.indexOf(it.id) < 0) p.bag.push(it.id);
-      if (!p.eq.weapon) p.eq.weapon = 'w_broken';
+      const bossMap = !!bossDefForIndex(game.mapSel);   // DEV 模式进 Boss 战地图（如 1.10）：不能冲刺、武器换成铁枪
+      if (bossMap) p.eq.weapon = 'w_iron';
+      else if (!p.eq.weapon) p.eq.weapon = 'w_broken';
       const hp0 = p.hp;
       recalc(p);
       p.hp = Math.max(1, Math.min(p.maxHp, hp0));
-      game.dashOk = true;
-      p.canDash = true;
+      game.dashOk = !bossMap;
+      p.canDash = !bossMap;
     }
     game.banner = 1.8;
     game.bannerText = 'DEV MODE';
@@ -1124,6 +1126,7 @@
   function setupBossMap(i, def, killed) {
     game.boss = null;
     game.ladderReveal = null;
+    game.playerLocked = false;
     if (!def || killed) return;
     const T = G.TILE;
     const sp = G.world.bossSpawn;   // 地图上的 Z 标记（Boss 出生点）；没放 Z 的旧 Boss 图退回地图中间
@@ -1141,18 +1144,31 @@
   // wait（等转场结束）→ say（主角独白，对话暂停游戏）→ mark（主角头顶感叹号）→ drop（Boss 从上方掉到地图中间，镜头跟过去）→
   // banner（横幅显示 Boss 名字）→ fight（Boss 加入敌人列表 + 下方血条出现）→ defeated（记录击败、背后隐藏的梯子一格一格出现）
   function updateBossScript(dt, p) {
-    // 击败 Boss 后：隐藏的梯子逐格出现
+    // 击败 Boss 后：隐藏的梯子逐格出现；期间镜头移到梯子那边、主角不能移动；全部出现并停留一下后镜头移回主角，到位才解锁
     if (game.ladderReveal) {
       const lr = game.ladderReveal;
-      lr.t -= dt;
-      while (lr.t <= 0 && lr.idx < lr.cells.length) {
-        const c = lr.cells[lr.idx++];
-        G.world.revealStair(c.tx, c.ty);
-        G.particles.burst((c.tx + 0.5) * G.TILE, (c.ty + 0.5) * G.TILE, 10, { speed: 46, life: 0.4, color: ['#b5835a', '#e3b081', PAL.w], size: 2 });
-        G.audio.land();
-        lr.t = 0.42;
+      if (!lr.returning) {
+        lr.t -= dt;
+        while (lr.t <= 0 && lr.idx < lr.cells.length) {
+          const c = lr.cells[lr.idx++];
+          G.world.revealStair(c.tx, c.ty);
+          G.particles.burst((c.tx + 0.5) * G.TILE, (c.ty + 0.5) * G.TILE, 10, { speed: 46, life: 0.4, color: ['#b5835a', '#e3b081', PAL.w], size: 2 });
+          G.audio.land();
+          lr.t = 0.42;
+        }
+        if (lr.idx >= lr.cells.length) {
+          lr.hold += dt;
+          if (lr.hold >= 0.5) lr.returning = true;
+        }
+      } else {
+        const p2 = game.player;
+        const cw = G.world.canvas ? G.world.canvas.width : 0, chh = G.world.canvas ? G.world.canvas.height : 0;
+        const txc = Math.max(0, Math.min(cw - G.W, p2.x - G.W / 2)), tyc = Math.max(0, Math.min(chh - G.H, p2.y - 6 - G.H / 2));
+        if (Math.abs(G.world.cam.x - txc) < 2.5 && Math.abs(G.world.cam.y - tyc) < 2.5) {
+          game.ladderReveal = null;
+          game.playerLocked = false;
+        }
       }
-      if (lr.idx >= lr.cells.length) game.ladderReveal = null;
     }
     const B = game.boss;
     if (!B) return;
@@ -1204,11 +1220,17 @@
         const ei = game.enemies.indexOf(b);
         if (ei >= 0) game.enemies.splice(ei, 1);
         game.shake(6); G.audio.roar();
-        // 背后隐藏的梯子：从下往上（离 Boss 战场近的一格先出现）一格一格出现
+        // 背后隐藏的梯子：从下往上（离 Boss 战场近的一格先出现）一格一格出现；镜头移到梯子那一侧，全部出现并移回主角前主角不能移动
         const cells = [];
         if (G.world.hiddenStairs) for (const kk of G.world.hiddenStairs) cells.push({ tx: kk % G.MW, ty: Math.floor(kk / G.MW) });
         cells.sort((a, b2) => b2.ty - a.ty || a.tx - b2.tx);
-        if (cells.length) game.ladderReveal = { cells: cells, idx: 0, t: 0.8 };
+        if (cells.length) {
+          let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
+          for (const c of cells) { if (c.tx < x0) x0 = c.tx; if (c.tx > x1) x1 = c.tx; if (c.ty < y0) y0 = c.ty; if (c.ty > y1) y1 = c.ty; }
+          const T2 = G.TILE;
+          game.ladderReveal = { cells: cells, idx: 0, t: 0.8, hold: 0, returning: false, cx: ((x0 + x1 + 1) / 2) * T2, cy: ((y0 + y1 + 1) / 2) * T2 };
+          game.playerLocked = true;
+        }
       }
     }
   }
@@ -1997,10 +2019,12 @@
     }
 
     G.particles.update(dt);
-    // 镜头：「头顶感叹号」阶段镜头仍看着主角（要看到公主头上的感叹号）；Boss 掉落 / 横幅阶段镜头跟到 Boss 身上，开打后回到主角
+    // 镜头：「头顶感叹号」阶段镜头仍看着主角（要看到公主头上的感叹号）；Boss 掉落 / 横幅阶段镜头跟到 Boss 身上；
+    // Boss 击败后梯子出现期间镜头移到梯子那边；开打 / 结束后回到主角
     let camX = p.x, camY = p.y - 6;
     const Bc = game.boss;
     if (Bc && (Bc.phase === 'drop' || Bc.phase === 'banner')) { camX = Bc.boss.x; camY = Bc.boss.y + 10; }
+    if (game.ladderReveal && !game.ladderReveal.returning) { camX = game.ladderReveal.cx; camY = game.ladderReveal.cy; }
     G.world.updateCam(camX, camY, dt);
     game.shakeAmt = Math.max(0, game.shakeAmt - dt * 18);
   }

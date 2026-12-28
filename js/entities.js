@@ -322,7 +322,7 @@
     }
 
     update(dt, game) {
-      const inp = G.input;
+      const inp = game.playerLocked ? LOCKED_INP : G.input;
       const F = this.f || {};
       this.inv = Math.max(0, this.inv - dt);
       // 冲刺没有冷却：上一轮冲刺一结束，再按一次就能再冲（右键一次只冲一轮，要继续需重新按下）
@@ -1592,7 +1592,12 @@
   // 两种攻击：① 瞄准线蓄力后高速直线冲刺（撞到墙壁 / 不可通行地形会晕倒 5 秒、头上冒星星，伤害 1）；
   //          ② 抬起一只前脚扫荡正前方大扇形区域（伤害 1，跳起来可以躲）。
   const BOSS_CHASE_SPD = 40, BOSS_LUNGE_WIND = 0.75, BOSS_LUNGE_SPD = 230, BOSS_LUNGE_MAX_T = 1.15, BOSS_LUNGE_REST = 0.85;
-  const BOSS_STUN_T = 5.0, BOSS_SWEEP_WIND = 0.75, BOSS_SWEEP_T = 0.3, BOSS_SWEEP_R = 86, BOSS_SWEEP_HALF = 1.05, BOSS_EYE_HALF = 1.05;
+  const BOSS_STUN_T = 2.5, BOSS_SWEEP_WIND = 0.5, BOSS_SWEEP_T = 0.3, BOSS_SWEEP_R = 112, BOSS_SWEEP_HALF = 1.2, BOSS_EYE_HALF = 1.05;
+  // 过场期间锁定主角输入（Boss 击败后镜头去看梯子逐格出现、再移回来时用）
+  const LOCKED_INP = {
+    axisX: () => 0, axisY: () => 0, jumpPressed: () => false, attackPressed: () => false, prayHeld: () => false,
+    skillEPressed: () => false, ultimatePressed: () => false, keyDash: () => false, mouseDash: () => false, aimAngle: () => null
+  };
   let BOSS_SPR = null;
   function bossSprites() {
     if (BOSS_SPR) return BOSS_SPR;
