@@ -1754,9 +1754,9 @@
     }
   };
 
-  // ================= 楼梯（s）：攀爬 =================
-  // 楼梯格本身阻挡（和其他墙一样），但主角可以从南侧朝北走（爬上去）或从北侧朝南走（爬下去）进入攀爬：
-  // 沿同一列连续楼梯格竖直移动（背对镜头，不能攻击 / 冲刺 / 跳跃），走到尽头的地面 / 高台才结束
+  // ================= 楼梯（s）：上下爬 =================
+  // 楼梯格本身阻挡（和其他墙一样），但主角可以从南侧朝北走（爬上去）或从北侧朝南走（爬下去）进入楼梯状态：
+  // 之后由玩家按 W/S 手动上下爬（背对镜头，不能攻击 / 冲刺 / 跳跃），走到楼梯尽头的地面 / 高台就落位结束
   const STAIRS_PAL = {
     cliff: { base: '#9a6844', blob: '#7a5033', rail: '#3a2418', light: '#f0c28e', mid: '#c99565', dark: '#553524' },
     cave: { base: '#4a3324', blob: '#573e2c', rail: '#22170f', light: '#d0a070', mid: '#8a6440', dark: '#3a2418' },
@@ -1777,32 +1777,33 @@
     for (const dc of world.darkCastles) if (tx >= dc.tx0 && tx <= dc.tx1 && ty >= dc.ty0 && ty <= dc.ty1) return false;
     return true;
   };
-  // 从楼梯格 (tx,ty) 沿 dir（-1 北 / +1 南）穿过连成一列的楼梯格，返回出口格 { tx, ty, z }；出口不能站人就返回 null
-  world.stairsRun = function (tx, ty, dir) {
-    let cy = ty + dir;
-    for (let i = 0; i < 32; i++) {
-      if (cy < 1 || cy >= MH - 1) return null;
-      const t = tileAt(tx, cy);
-      if (t === T_STAIRS) { cy += dir; continue; }
-      if (!world.stairsExitOK(tx, cy)) return null;
-      return { tx: tx, ty: cy, z: t === T_HIGH ? CLIFF_H : 0 };
-    }
-    return null;
+  // 楼梯列的范围：从楼梯格 (tx,ty) 沿这一列上下找出连续的整段楼梯（top..bot），以及上下两端的出口（可站立地面 / 高台，没有就是 null）
+  // 出口 { ty, y(出口格中心), z(落脚台面高度：高台 CLIFF_H / 地面 0) }
+  world.stairsBounds = function (tx, ty) {
+    let top = ty, bot = ty;
+    while (top - 1 >= 1 && tileAt(tx, top - 1) === T_STAIRS) top--;
+    while (bot + 1 <= MH - 2 && tileAt(tx, bot + 1) === T_STAIRS) bot++;
+    const mkExit = (ety) => {
+      if (ety < 1 || ety >= MH - 1 || !world.stairsExitOK(tx, ety)) return null;
+      const t = tileAt(tx, ety);
+      return { ty: ety, y: (ety + 0.5) * T, z: t === T_HIGH ? CLIFF_H : 0 };
+    };
+    return { top: top, bot: bot, topExit: mkExit(top - 1), botExit: mkExit(bot + 1) };
   };
-  // 主角贴着楼梯准备攀爬：只查主角中心所在的这一列，朝 dir 方向紧挨着的那一行（主角所在格的上一行 / 下一行）是楼梯格，
-  // 主角前缘已经贴到楼梯格边上（碰撞是按整步移动判定的，停住时离边最多差 1.6px），且整列楼梯能通到可站立的出口
+  // 主角贴着楼梯准备进入楼梯状态：只查主角中心所在的这一列，朝 dir 方向紧挨着的那一行（主角所在格的上一行 / 下一行）是楼梯格，
+  // 主角前缘已经贴到楼梯格边上（碰撞是按整步移动判定的，停住时离边最多差 1.6px）；主角站的那格本身要能站人（保证能原路走回去）
   world.findClimb = function (p, dir) {
     const tx = Math.floor(p.x / T);
     if (tx < 1 || tx >= MW - 1) return null;
-    const ty = Math.floor(p.y / T) + dir;
+    const cy = Math.floor(p.y / T);
+    if (!world.stairsExitOK(tx, cy)) return null;
+    const ty = cy + dir;
     if (ty < 1 || ty >= MH - 1 || tileAt(tx, ty) !== T_STAIRS) return null;
     const edge = dir < 0 ? (ty + 1) * T : ty * T;   // 楼梯格朝向主角的那条边
     const front = dir < 0 ? (p.y - p.h / 2) : (p.y + p.h / 2);
     const gap = dir < 0 ? front - edge : edge - front;
     if (gap < -0.6 || gap > 4.5) return null;
-    const exit = world.stairsRun(tx, ty, dir);
-    if (!exit) return null;
-    return { tx: tx, ty: ty, exit: exit };
+    return { tx: tx, ty: ty };
   };
 
   // 洞穴顶部（d）：一整块连通区域画成纯黑岩顶 + 洞穴岩壁色的岩边（只描在不挨着洞穴顶部的边上）
