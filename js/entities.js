@@ -1588,7 +1588,7 @@
   }
 
   // ================= Boss：「盘踞在试炼洞穴的巨型洞穴蛛」 =================
-  // 放大 5 倍的洞穴蛛（70×50，两帧走路）；全身都能被打，从任何方向命中都造成同样的伤害。
+  // 5 倍普通洞穴蛛大小（70×50，两帧走路，独立绘制细节版精灵）；全身都能被打，从任何方向命中都造成同样的伤害。
   // 两种攻击：① 瞄准线蓄力后高速直线冲刺（撞到墙壁 / 不可通行地形会晕倒 5 秒、头上冒星星，伤害 1）；
   //          ② 抬起一只前脚扫荡正前方大扇形区域（伤害 1，跳起来可以躲）。
   const BOSS_CHASE_SPD = 40, BOSS_LUNGE_WIND = 0.75, BOSS_LUNGE_SPD = 230, BOSS_LUNGE_MAX_T = 1.15, BOSS_LUNGE_REST = 0.85;
@@ -1598,23 +1598,117 @@
     axisX: () => 0, axisY: () => 0, jumpPressed: () => false, attackPressed: () => false, prayHeld: () => false,
     skillEPressed: () => false, ultimatePressed: () => false, keyDash: () => false, mouseDash: () => false, aimAngle: () => null
   };
+  // 巨型洞穴蛛的精灵（70×50，两帧走路；独立绘制的 1px 细节版，不是单纯放大：腹部红色沙漏纹+洋红高光+尾棘、头胸甲眼点/放射沟纹/毒牙、8 条分节腿带膝节与亮色爪尖）
+  const BOSS_FRAMES = [
+    [
+      '......................................................................',
+      '.....kkk..............................................................',
+      '.....kPPk.............................................................',
+      '.....kmmmPk...........................................................',
+      '.....kkmmmPk..............kk...............kk..............kPkk.......',
+      '.......kmPPPkkk..........kkpkk...........kkppk...........kPmmPk.......',
+      '........kPPPPpPk..........kppkk.........kkppk..........kkPmmmkk.......',
+      '..........kPpppPkk.........kppkkkkkrkkkkkppk.........kPPPPPmk.........',
+      '...........Pppppkkk........kkkkkppprpPPkkkkk........kPppPPPk..........',
+      '...........kPppksmkkk.....kkkppppprRrpppPPkkk.....kkkppppPk...........',
+      '............kkPksmmppk...kkpppRpprRRRrppRpPPkk...kksmkppPk............',
+      '..............kkmmkpppk.kkpppppprRRmRRrppppPPkk.kpksmmpPk............k',
+      '...............kpkpppppkkpppmssrRRmymRRrppppPPkkppkmmkkk............kP',
+      '................kkpppppkppppmmsmrRRmRRrppppppPPkpppkkk.............kmm',
+      '..kkk.............kpppkPpppRmmmmmrRRRrpppppRpPPPkpppk............kkmmm',
+      '..kPmmk............kppkppppppppppprRrpppppppppPPkppk...........kkPPPmk',
+      '..kPmmmk............kkkpppppppppppprppppppppppPPkkk...........kPpPPPk.',
+      '...kPmPPkk..........kkPpppppppppppprppppppppppPPPk...........kPpppPk..',
+      '....kPPPpPk..........kPpppppppppppprppppppppppPPPk..........kPppppP...',
+      '.....kPpppPk.........kPPppRppppppprRrpppppppRPPPPk.......kkkkmkppPk...',
+      '......Pppkkkkkk......kkPppppppppprRRRrpppppppPPPkk...kkkkpppmsmkPk....',
+      '......kPpmsmkppkkkkk..kPPppppppprRRRRRrpppppPPPPkkkkkpppppppmmmkk.....',
+      '.......kPmmmkppppppkkkkPPpppppprRRRkRRRrppppPPPPkkppppppppppkkkk......',
+      '........kkmkpppppppppppkPPPRpppkkkkkkkkkppPRPPPkpppppppppppkkk........',
+      '.........kkkkppppppppppkkPPPpkkPppppppPPkkPPPPkkppppppppkkk...........',
+      '.............kkkkpppppppkkPkkPppppppppppPPkkPkkppppppkkk..............',
+      '................kkkkkppppkkkppppPppppppppPPkkkpppkkkkk................',
+      '....................kkkpppkPppmmmPmmppPPppPPkpppkk....................',
+      '.......................kkkkppmPPsPPmmPPpppPPkkkk......................',
+      '....................kkpppkPppmmPPmPmPPpppppPPkppkkk...................',
+      '..................kkkppppkPppmmmmPmmpPPPPppPPkppppkkkk................',
+      '...............kkkkppppppkPkwkpmmmpppppppkwkPkpppppppkkk..............',
+      '..............kkpppppppppkPkekpkpppppppkpkekPkppppppppppkk............',
+      '...........kkkpppppppppppkPpkpwekpppppkwkpkPPkppppppppppppkkk.........',
+      '.........kkppppppppppkkkkkPPpkeekpppppkeekPPPkkkkkppppppppkkkk........',
+      '.......kkkkpppppppkkkkkkpkkPPpkkkpppppkkkPPPkkpkkkkkkpppppmsmkkk......',
+      '.....kkPmsmkppppkk...kkpppkPPPPkpkpppkpkPPPPkpppkkk..kkkppmmmkpPk.....',
+      '....kPppmmmkpkkk....kkpppppkPPkpppkPkpppkPPkppppppkk....kkkkkpppPk....',
+      '....Ppppkkkkk......kkppppppkkkkpppPPPpppkkkkpppppppk.......kPppPPmk...',
+      '..kPPpppPPk.......kppppppkkk.kpkpkPPPkpkpk..kkppppppk.......kkPPmmmkk.',
+      '.kmPPPpPkk.......kppppppkk....kskkkkkkksk....kkppppppk........kkPmmPk.',
+      'PmmmPkkk........kkkkpppkk.....ksk.....ksk.....kkppppppk..........kPkk.',
+      'mmmPk.........kkkssmppk.......ksk.....ksk.......kppppkkkk.............',
+      'PPk..........kPpkmmmpk........kkk.....kkk........kkpkssmPk............',
+      'kk...........kpppkkkk..........k.......k...........kkmmmpPk...........',
+      '...........kPmPppPk.................................kkkkppPk..........',
+      '..........kPmmmPkk...................................kPppppPk.........',
+      '..........kPmmPk......................................kPPpPPPk........',
+      '..........kkPk.........................................kkkPPPmPk......',
+      '..........................................................kPmmmP......',
+    ],
+    [
+      '......................................................................',
+      '...............................................................kkk....',
+      '..............................................................kPPk....',
+      '............................................................kPmmmk....',
+      '........kkPk..............kk...............kk..............kPmmmkk....',
+      '........kPmmPk...........kkpkk...........kkppk..........kkkPPPmk......',
+      '........kkmmmPkk..........kppkk.........kkppk..........kPpPPPPk.......',
+      '..........kmPPPPPk.........kppkkkkkrkkkkkppk.........kkPpppPk.........',
+      '...........kPPPppPk........kkkkkppprpPPkkkkk........kkkppppP..........',
+      '............kPppppkkk.....kkkppppprRrpppPPkkk.....kkksmkppPk..........',
+      '.............kPppksmkk...kkpppRpprRRRrppRpPPkk...kppmsmkPkk...........',
+      'kk............kPpmsmkpk.kkpppppprRRmRRrppppPPkk.kpppkmmkk.............',
+      'mPk............kkkmmkppkkpppmssrRRmymRRrppppPPkkpppppkpk..............',
+      'Pmmk.............kkkpppkppppmmsmrRRmRRrppppppPPkpppppkk...............',
+      'kmmmkk............kpppkPpppRmmmmmrRRRrpppppRpPPPkpppk.............kkk.',
+      '.kmPPPkk...........kppkppppppppppprRrpppppppppPPkppk............kmmPk.',
+      '..kPPPpPk...........kkkpppppppppppprppppppppppPPkkk............kmmmPk.',
+      '...kPpppPk...........kPpppppppppppprppppppppppPPPkk..........kkPPmPk..',
+      '....PppppPk..........kPpppppppppppprppppppppppPPPk..........kPpPPPk...',
+      '....kPppkmkkkk.......kPPppRppppppprRrpppppppRPPPPk.........kPpppPk....',
+      '.....kPkssmpppkkkk...kkPppppppppprRRRrpppppppPPPkk......kkkkkkppP.....',
+      '......kkmmmpppppppkkkkkPPppppppprRRRRRrpppppPPPPk..kkkkkppkssmpPk.....',
+      '.......kkkkppppppppppkkPPpppppprRRRkRRRrppppPPPPkkkkppppppkmmmPk......',
+      '.........kkkpppppppppppkPPPRpppkkkkkkkkkppPRPPPkpppppppppppkmkk.......',
+      '............kkkppppppppkkPPPpkkPppppppPPkkPPPPkkppppppppppkkkk........',
+      '...............kkkppppppkkPkkPppppppppppPPkkPkkpppppppkkkk............',
+      '.................kkkkkpppkkkppppPppppppppPPkkkppppkkkkk...............',
+      '.....................kkpppkPppmmmPmmppPPppPPkpppkkk...................',
+      '.......................kkkkppmPPsPPmmPPpppPPkkkk......................',
+      '....................kkkppkPppmmPPmPmPPpppppPPkpppkk...................',
+      '.................kkkkppppkPppmmmmPmmpPPPPppPPkppppkkk.................',
+      '...............kkkpppppppkPkwkpmmmpppppppkwkPkppppppkkkk..............',
+      '.............kkppppppppppkPkekpkpppppppkpkekPkpppppppppkk.............',
+      '..........kkkppppppppppppkPpkpwekpppppkwkpkPPkpppppppppppkkk..........',
+      '.........kkkkppppppppkkkkkPPpkeekpppppkeekPPPkkkkkppppppppppkk........',
+      '.......kkkssmpppppkkkkkkpkkPPpkkkpppppkkkPPPkkpkkkkkkpppppppkkkk......',
+      '......kPpkmmmppkkk..kkkpppkPPPPkpkpppkpkPPPPkpppkk...kkppppkssmPkk....',
+      '.....kPpppkkkkk....kkppppppkPPkpppkPkpppkPPkpppppkk....kkkpkmmmppPk...',
+      '....kmPPppPk.......kpppppppkkkkpppPPPpppkkkkppppppkk......kkkkkpppP...',
+      '..kkmmmPPkk.......kppppppkk..kpkpkPPPkpkpk.kkkppppppk.......kPPpppPPk.',
+      '..kPmmPkk........kppppppkk....kskkkkkkksk....kkppppppk.......kkPpPPPmk',
+      '..kkPk..........kppppppkk.....ksk.....ksk.....kkpppkkkk........kkkPmmm',
+      '..............kkkkppppk.......ksk.....ksk.......kppmsmkkk.........kPmm',
+      '.............kPmsmkpkk........kkk.....kkk........kpmmmkpPk..........kP',
+      '............kPpmmmkk...........k.......k..........kkkkpppk...........k',
+      '...........kPppkkkk.................................kPppPmPk..........',
+      '..........kPppppPk...................................kkPmmmPk.........',
+      '.........kPPPpPPk......................................kPmmPk.........',
+      '.......kPmPPPkkk.........................................kPkk.........',
+      '.......PmmmPk.........................................................',
+    ]
+  ];
   let BOSS_SPR = null;
   function bossSprites() {
     if (BOSS_SPR) return BOSS_SPR;
-    const src = MON_SPR.spider || [];
-    const sc = 5;
-    BOSS_SPR = src.map((fr) => {
-      const w = fr.w * sc, h = fr.h * sc;
-      const scale = (img) => {
-        const c = document.createElement('canvas');
-        c.width = w; c.height = h;
-        const g = c.getContext('2d');
-        g.imageSmoothingEnabled = false;
-        g.drawImage(img, 0, 0, w, h);
-        return c;
-      };
-      return { img: scale(fr.img), white: scale(fr.white), w: w, h: h };
-    });
+    BOSS_SPR = BOSS_FRAMES.map((rows) => ({ img: G.bake(rows, false), white: G.bake(rows, true), w: rows[0].length, h: rows.length }));
     return BOSS_SPR;
   }
   class Boss {
