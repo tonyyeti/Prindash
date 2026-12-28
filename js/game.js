@@ -1224,7 +1224,7 @@
         // 4 个冒白烟的位置（围绕 Boss 身体错开，位置 / 起烟延迟 / 大小带点随机）
         const base = [[-16, -8], [14, -4], [-6, 8], [12, 8]];
         const spots = [];
-        for (let i = 0; i < 4; i++) spots.push({ x: b.x + base[i][0] + (Math.random() * 6 - 3), y: b.y + base[i][1] + (Math.random() * 4 - 2), d: i * 0.06 + Math.random() * 0.05, r: 6 + Math.random() * 3 });
+        for (let i = 0; i < 4; i++) spots.push({ x: b.x + base[i][0] + (Math.random() * 6 - 3), y: b.y + base[i][1] + (Math.random() * 4 - 2), d: i * 0.05 + Math.random() * 0.04, r: 8 + Math.random() * 3 });
         game.bossFx = { x: b.x, y: b.y, t: 0, spots: spots };
         game.playerLocked = true;
         game.shake(3);
@@ -2072,27 +2072,49 @@
     game.shakeAmt = Math.max(0, game.shakeAmt - dt * 18);
   }
 
-  // Boss 死亡白烟（fx = { x, y, t, spots }，持续 0.8 秒）：3~4 个位置各冒一小团白烟，边上升边扩散变淡
+  // Boss 死亡白烟（卡通风格爆炸烟雾）：3~4 个位置各炸开一团带深色描边的白色云朵烟，迅速鼓起后向上飘散淡出
   function drawBossSmoke(c, fx) {
     const t = fx.t;
     if (t < 0 || t > 0.8) return;
     ctx.save();
-    for (const sp of fx.spots) {
-      const p = (t - sp.d) / 0.62;   // 每团烟自己的进度（各自延迟一点点起烟）
+    for (let si = 0; si < fx.spots.length; si++) {
+      const sp = fx.spots[si];
+      const p = (t - sp.d) / 0.58;
       if (p <= 0 || p >= 1) continue;
-      const ox = Math.round(sp.x - c.x), oy = Math.round(sp.y - c.y);
-      const rise = p * 12;
-      const r = sp.r * (0.45 + p * 0.75);
-      const a = Math.sin(Math.min(1, p) * Math.PI) * (1 - p * 0.25);
-      const blobs = [[0, 0, 1], [-r * 0.55, r * 0.15, 0.72], [r * 0.55, r * 0.1, 0.68], [r * 0.1, -r * 0.5, 0.6]];
-      for (const [bx, by, bs] of blobs) {
-        ctx.fillStyle = 'rgba(235,238,242,' + (0.55 * a * bs).toFixed(3) + ')';
-        ctx.beginPath(); ctx.arc(ox + bx, oy + by - rise, Math.max(1, r * bs), 0, Math.PI * 2); ctx.fill();
+      const ox = Math.round(sp.x - c.x), oy = Math.round(sp.y - c.y) - p * 8;
+      const pop = Math.min(1, p / 0.22);   // 先快速鼓起（带回弹感）
+      const scale = (0.45 + 0.75 * (pop * pop * (3 - 2 * pop))) * (1 - Math.max(0, p - 0.65) * 0.9);
+      const R = sp.r * scale;
+      const fade = p > 0.62 ? Math.max(0, 1 - (p - 0.62) / 0.38) : 1;
+      // 云朵轮廓：中心大圆 + 周围 5 个圆鼓包
+      const lobes = [[0, 0, 0.82]];
+      const rot = si * 1.37 + 0.4;
+      for (let i = 0; i < 5; i++) {
+        const a = rot + i * (Math.PI * 2 / 5);
+        lobes.push([Math.cos(a) * R * 0.72, Math.sin(a) * R * 0.62, i % 2 ? 0.56 : 0.62]);
       }
-      ctx.fillStyle = 'rgba(255,255,255,' + (0.35 * a).toFixed(3) + ')';
-      ctx.beginPath(); ctx.arc(ox - r * 0.2, oy - rise - r * 0.2, Math.max(0.8, r * 0.4), 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = fade;
+      // 深色描边：整朵云的并集外扩 2px
+      ctx.fillStyle = '#181425';
+      ctx.beginPath();
+      for (const [lx, ly, lr] of lobes) { ctx.moveTo(ox + lx + lr * R + 2, oy + ly); ctx.arc(ox + lx, oy + ly, lr * R + 2, 0, Math.PI * 2); }
+      ctx.fill();
+      // 白色云体（同一个并集路径，盖住描边内侧只留 2px 黑边）
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      for (const [lx, ly, lr] of lobes) { ctx.moveTo(ox + lx + lr * R, oy + ly); ctx.arc(ox + lx, oy + ly, lr * R, 0, Math.PI * 2); }
+      ctx.fill();
+      // 云体底部浅灰蓝阴影（裁进云体里）
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = 'rgba(148,176,194,0.55)';
+      ctx.beginPath(); ctx.arc(ox, oy + R * 0.85, R * 0.9, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(ox - R * 0.6, oy + R * 0.6, R * 0.55, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(ox + R * 0.65, oy + R * 0.55, R * 0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     }
     ctx.restore();
+    ctx.globalAlpha = 1;
   }
 
   // Boss 血条（画布底部居中；Boss 战开始后从下方滑入）
