@@ -1100,14 +1100,20 @@
     }
   }
 
-  // 切换地图的 Boss 配置（按地图 id 查；也可以在地图数据里写 M.boss = { name, hp }）
+  // 切换地图的 Boss 配置：地图里放了 Boss 出生点（编辑器里的 Z 标记）就是 Boss 战地图；也支持 M.boss = { name, hp } 自定义，
+  // 旧的 map1.10（还没放 Z 时）仍按地图中间作为出生点
+  const BOSS_DEFAULT = { name: '盘踞在试炼洞穴的巨型洞穴蛛', hp: 20 };
   const BOSS_MAPS = {
-    '1.10': { name: '盘踞在试炼洞穴的巨型洞穴蛛', hp: 20 }
+    '1.10': BOSS_DEFAULT
   };
   function bossDefForIndex(i) {
     const M = (window.MAPS || [])[i];
     if (!M) return null;
-    return BOSS_MAPS[String(M.id)] || M.boss || null;
+    if (M.boss) return M.boss;
+    if (BOSS_MAPS[String(M.id)]) return BOSS_MAPS[String(M.id)];
+    const g = M.grid || [];
+    for (let k = 0; k < g.length; k++) if (String(g[k]).indexOf('Z') >= 0) return BOSS_DEFAULT;
+    return null;
   }
   function bossKeyForIndex(i) {
     const M = (window.MAPS || [])[i];
@@ -1120,7 +1126,8 @@
     game.ladderReveal = null;
     if (!def || killed) return;
     const T = G.TILE;
-    const landX = (G.MW * T) / 2, landY = (G.MH * T) / 2;   // 地图中间
+    const sp = G.world.bossSpawn;   // 地图上的 Z 标记（Boss 出生点）；没放 Z 的旧 Boss 图退回地图中间
+    const landX = sp ? sp.x : (G.MW * T) / 2, landY = sp ? sp.y : (G.MH * T) / 2;
     const b = new G.Boss(landX, landY, def);
     b.dropY0 = landY - 230;   // 从地图上方掉下来
     b.y = b.dropY0;

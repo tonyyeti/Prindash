@@ -27,7 +27,7 @@
   const T_STAIRS = 23;         // s 楼梯（画在洞穴岩壁 / 山地 / 高台等上的台阶：阻挡，主角从南侧朝北走就爬上去、从北侧朝南走就爬下去，攀爬时背对镜头、不能攻击/冲刺/跳跃）
   // 放在高台上的地面地标（篝火 B / 出生点 S / 商人 M / 铁匠 F / 铁砧 a / 铁块 i / 试炼碑 T / 宝箱 c / 怪物营地 0-9）：
   // 上下左右至少有 2 格是 '^' 时，地标脚下那格仍算高台顶面（不在高台中间留出一个坑）；放在平地上就保持普通地面
-  const HIGH_MARKS = 'BSMFaicTnjyP0123456789';
+  const HIGH_MARKS = 'BSMFaicTnjyPZ0123456789';
   function onHighGrid(grid, tx, ty) {
     const r = grid[ty] || '', up = grid[ty - 1] || '', dn = grid[ty + 1] || '';
     let n = (r[tx + 1] === '^') + (r[tx - 1] === '^') + (up[tx] === '^') + (dn[tx] === '^');
@@ -36,7 +36,7 @@
   // 放在新地面（苔藓 m / 洞穴地面 o / 地牢石砖 Y / 雪地 z）上的地标与建筑标记：
   // 上下左右至少有 2 格是同一种新地面时，脚下也铺成该地面（不在石板地 / 洞穴 / 雪地里留一块草地）
   const FLOOR_FOR = { m: T_MOSS, o: T_CAVE_FLOOR, Y: T_DUNGEON_FLOOR, z: T_SNOW };
-  const FLOOR_MARKS = 'SB0123456789aiTcMFwAKXCHEGnjyP';
+  const FLOOR_MARKS = 'SBZ0123456789aiTcMFwAKXCHEGnjyP';
   function floorAt(grid, tx, ty) {
     const r = grid[ty] || '', up = grid[ty - 1] || '', dn = grid[ty + 1] || '';
     const nb = [r[tx + 1], r[tx - 1], up[tx], dn[tx]];
@@ -123,6 +123,7 @@
     H = MH * T;
     world.tiles = new Uint8Array(MW * MH);
     world.start = null;
+    world.bossSpawn = null;   // Boss 出生点（地图上的 Z 标记）：进图后 Boss 从这里上方掉落到这一格
     world.camps = [];
     world.saves = [];
     world.portals = [];
@@ -366,6 +367,7 @@
         }
         else if (ch === 'S') world.start = { x: (tx + 0.5) * T, y: (ty + 0.5) * T };
         else if (ch === 'B') world.saves.push({ x: (tx + 0.5) * T, y: (ty + 0.5) * T });
+        else if (ch === 'Z') world.bossSpawn = { tx: tx, ty: ty, x: (tx + 0.5) * T, y: (ty + 0.5) * T };   // Boss 出生点（Boss 战标记）
         else if (ch === 'D') t = T_DOCK;
         else if (ch === 'C') {
           // 城堡：标记格是城门（底边中间那格），实际占地 19×9（左右各 9 格、向上 8 格），整块阻挡并参与 y 排序
@@ -592,6 +594,7 @@
     }
     // 站在沙滩上的地标（出生点 / 石碑 / 篝火 / 路口 / NPC / 任务道具）脚下也铺成沙滩，避免沙滩中间出现一块草地
     const sandPts = [world.start, world.spear].concat(world.trials, world.saves, world.npcs, world.pickups, world.necklaces);
+    if (world.bossSpawn) sandPts.push(world.bossSpawn);
     for (const pt of world.portals) for (const c of pt.cells) sandPts.push(c);
     for (const pt of sandPts) {
       if (!pt) continue;
