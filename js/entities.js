@@ -1588,7 +1588,7 @@
   }
 
   // ================= Boss：「盘踞在试炼洞穴的巨型洞穴蛛」 =================
-  // 放大 3 倍的洞穴蛛（42×30，两帧走路），正面（眼睛一侧）才是受击点：只有从正面扇形内攻击才掉血，打到脚 / 背 / 侧面只有火花不掉血。
+  // 放大 3 倍的洞穴蛛（42×30，两帧走路）；全身都能被打，打在正面的眼睛（攻击来自朝向 ±60° 内）额外 +1 伤害并出暴击特效。
   // 两种攻击：① 瞄准线蓄力后高速直线冲刺（撞到墙壁 / 不可通行地形会晕倒 5 秒、头上冒星星，伤害 1）；
   //          ② 抬起一只前脚扫荡正前方大扇形区域（伤害 1，跳起来可以躲）。
   const BOSS_CHASE_SPD = 40, BOSS_LUNGE_WIND = 0.75, BOSS_LUNGE_SPD = 230, BOSS_LUNGE_MAX_T = 1.15, BOSS_LUNGE_REST = 0.85;
@@ -1627,7 +1627,7 @@
       this.t = { xp: 50, undead: false, air: false, dmg: 1, colors: [PAL.P, PAL.d, PAL.r, PAL.w] };   // 兼容主角攻击 / 掉落结算用的敌人字段；被击败后爆炸完喷 50 个怪物碎片
       this.maxHp = d.hp || 20; this.hp = this.maxHp;
       this.flash = 0; this.dead = false; this.time = Math.random() * 4;
-      this.state = 'chase'; this.st = 0; this.cd = 1.1; this.attackI = 0; this.hitDone = false;
+      this.state = 'chase'; this.st = 0; this.cd = 1.1; this.hitDone = false; this.critT = 0;
       this.facing = Math.PI / 2;
       this.vx = 0; this.vy = 0; this.kx = 0; this.ky = 0;
       this.cdx = 0; this.cdy = 1;
@@ -1639,18 +1639,19 @@
       const p = game.player;
       this.time += dt;
       this.flash = Math.max(0, this.flash - dt);
+      this.critT = Math.max(0, this.critT - dt);
       this.floor = G.world.surface(this);
       const dx = p.x - this.x, dy = p.y - this.y, d = Math.hypot(dx, dy) || 1;
       const ux = dx / d, uy = dy / d;
       let tvx = 0, tvy = 0, k = 8;
       if (this.state === 'chase') {
-        // 缓慢爬向主角；冷却好了轮流用两种攻击（单数冲刺、双数抬脚扫荡）
+        // 缓慢爬向主角；冷却好了按与主角的距离挑攻击（近身多抬脚扫荡、远了多冲刺），带随机性
         this.facing = Math.atan2(dy, dx);
         tvx = ux * BOSS_CHASE_SPD; tvy = uy * BOSS_CHASE_SPD;
         this.cd -= dt;
         if (this.cd <= 0 && game.boss && game.boss.phase === 'fight') {
-          const useSweep = (this.attackI % 2) === 1;
-          this.attackI++;
+          const pSweep = d < 70 ? 0.75 : d < 130 ? 0.45 : 0.15;
+          const useSweep = Math.random() < pSweep;
           G.audio.charge();
           if (useSweep) {
             this.state = 'sweepWind'; this.st = BOSS_SWEEP_WIND;
@@ -1739,16 +1740,21 @@
 
     hurt(dmg, fx, fy, kb) {
       if (this.dead) return;
-      // 只有正面的眼睛有受击判定：攻击来自正面扇形（±60°）以内才掉血；打到脚 / 背 / 侧面只冒火花不掉血
+      // 全身都能打：普通命中造成 dmg；打在正面的眼睛（攻击来自朝向 ±60° 内）额外 +1 伤害并触发暴击特效
       const ang = Math.atan2(fy - this.y, fx - this.x);
-      if (Math.abs(angDiff(ang, this.facing)) > BOSS_EYE_HALF) {
-        G.particles.burst(this.x + Math.cos(ang) * 18, this.y + Math.sin(ang) * 11 - 4, 5, { speed: 55, life: 0.22, color: [PAL.s, PAL.w, PAL.e] });
-        return;
-      }
+      const eyeHit = Math.abs(angDiff(ang, this.facing)) <= BOSS_EYE_HALF;
       const eyeX = this.x + Math.cos(this.facing) * 11, eyeY = this.y + Math.sin(this.facing) * 8;
-      this.hp -= dmg;
-      this.flash = 0.1;
-      G.particles.burst(eyeX, eyeY - 4, 8, { speed: 80, life: 0.3, color: [PAL.r, PAL.w, PAL.o], size: 2 });
+      let d = dmg;
+      if (eyeHit) {
+        d += 1;
+        this.critT = 0.22;
+        this.flash = 0.14;
+        G.particles.burst(eyeX, eyeY - 4, 14, { speed: 120, life: 0.4, color: [PAL.w, PAL.y, PAL.r, PAL.o], size: 2 });
+      } else {
+        this.flash = 0.1;
+        G.particles.burst(this.x + Math.cos(ang) * 16, this.y + Math.sin(ang) * 10 - 4, 6, { speed: 60, life: 0.25, color: [PAL.r, PAL.w, PAL.d], size: 2 });
+      }
+      this.hp -= d;
       if (this.hp <= 0) {
         this.hp = 0; this.dead = true;
         G.particles.burst(this.x, this.y - 4, 36, { speed: 140, life: 0.7, color: [PAL.P, PAL.d, PAL.r, PAL.w], size: 2 });
@@ -1775,6 +1781,29 @@
       // 扫荡蓄力 / 扫荡时身体抬起一点（像用脚撑起来）
       const lift = (this.state === 'sweepWind' || this.state === 'sweep') ? 2 : 0;
       G.draw(this.flash > 0 ? s.white : s.img, ox - s.w / 2 + jx, oy + 11 - s.h - lift);
+
+      // 暴击特效（命中眼睛）：白黄星芒 + 扩散光环 + 中心亮点
+      if (this.critT > 0) {
+        const q = 1 - this.critT / 0.22;
+        const cx = ox + Math.cos(fa) * 6, cy = oy - 4 + Math.sin(fa) * 5;
+        const rr = 8 + 28 * q;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - q * q);
+        ctx.strokeStyle = PAL.w; ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const a = i * Math.PI / 4 + q * 0.6;
+          const r0 = rr * 0.35, r1 = rr * (i % 2 ? 1.3 : 0.85);
+          ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+          ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+        }
+        ctx.stroke();
+        ctx.strokeStyle = PAL.y; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(cx, cy, rr * 0.9, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = PAL.w;
+        ctx.beginPath(); ctx.arc(cx, cy, Math.max(1, 5 * (1 - q)), 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
 
       if (this.state === 'lungeWind') {
         // 冲刺瞄准线（闪烁的虚线，从正面延伸出去）
