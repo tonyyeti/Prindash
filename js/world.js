@@ -1292,7 +1292,8 @@
       for (const r of merged) paintCaveMouth(x, r.x0 * T, r.r0 * T, r.n * T, (r.r1 - r.r0 + 1) * T);
     }
 
-    // 4.9) 楼梯（s）：画在洞穴岩壁 / 山地 / 高台 / 地牢墙等上的台阶。底色按四周宿主地形取（北侧紧挨高台 / 山地时按崖壁色），中间 4 级自下而上的石阶 + 两侧立边
+    // 4.9) 楼梯（s）：画在洞穴岩壁 / 山地 / 高台 / 地牢墙等上的木梯（手脚并用那种）。底色按四周宿主地形取（北侧紧挨高台 / 山地时按崖壁色），
+    //      中间是一架木梯：两侧 2px 立柱（带深色描边与受光面）+ 4 根横档（上亮下暗，下面压一条阴影）
     for (let ty = 1; ty < MH - 1; ty++) {
       for (let tx = 1; tx < MW - 1; tx++) {
         if (tileAt(tx, ty) !== T_STAIRS) continue;
@@ -1309,14 +1310,17 @@
         x.fillStyle = P.base; x.fillRect(px, py, T, T);
         x.fillStyle = P.blob;
         for (let i = 0; i < 3; i++) x.fillRect(px + ((Math.random() * 12) | 0), py + 2 + ((Math.random() * 12) | 0), 3 + ((Math.random() * 3) | 0), 2);
-        // 两侧立边（深色木/石边框）
-        x.fillStyle = P.rail; x.fillRect(px + 1, py, 2, T); x.fillRect(px + T - 3, py, 2, T);
-        // 4 级台阶：每级 4px 高，顶面受光棱 / 踏面 / 前沿阴影（自下而上）
+        // 两侧立柱：外侧 1px 深描边 + 2px 木柱（左列受光、右列背光）
+        x.fillStyle = '#22170f'; x.fillRect(px + 2, py, 1, T); x.fillRect(px + T - 3, py, 1, T);
+        x.fillStyle = '#8a5c3c'; x.fillRect(px + 3, py, 2, T); x.fillRect(px + T - 5, py, 2, T);
+        x.fillStyle = '#c99565'; x.fillRect(px + 3, py, 1, T); x.fillRect(px + T - 5, py, 1, T);
+        // 4 根横档：每 4px 一根，顶面受光 / 档身 / 下方阴影；两端压在立柱上
         for (let i = 0; i < 4; i++) {
-          const sy = py + i * 4;
-          x.fillStyle = P.light; x.fillRect(px + 3, sy, T - 6, 1);
-          x.fillStyle = P.mid; x.fillRect(px + 3, sy + 1, T - 6, 2);
-          x.fillStyle = P.dark; x.fillRect(px + 3, sy + 3, T - 6, 1);
+          const ry = py + 1 + i * 4;
+          x.fillStyle = '#e3b081'; x.fillRect(px + 2, ry, T - 4, 1);
+          x.fillStyle = '#b5835a'; x.fillRect(px + 2, ry + 1, T - 4, 1);
+          x.fillStyle = '#3a2418'; x.fillRect(px + 2, ry + 2, T - 4, 1);
+          x.fillStyle = '#553524'; x.fillRect(px + 4, ry + 1, 1, 1); x.fillRect(px + T - 5, ry + 1, 1, 1);   // 铆钉
         }
       }
     }
