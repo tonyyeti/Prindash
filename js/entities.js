@@ -1721,13 +1721,22 @@
       const kd = Math.pow(0.0008, dt);
       this.kx *= kd; this.ky *= kd;
       if (this.state === 'lunge' && this.bump) {
-        // 撞到墙壁 / 其他不可通行地形：体重太大把自己撞晕 5 秒
-        this.state = 'stun'; this.st = BOSS_STUN_T;
-        this.vx = 0; this.vy = 0;
-        this.kx = -this.cdx * 130; this.ky = -this.cdy * 130;
-        game.shake(6); game.hitStop(0.05);
-        G.audio.hit(); G.audio.roar();
-        G.particles.burst(this.x + this.cdx * 20, this.y + this.cdy * 12, 16, { speed: 90, life: 0.45, color: ['#8a6440', '#b5835a', PAL.w, PAL.e], size: 2 });
+        if (G.world.bossHitsPillar && G.world.bossHitsPillar(this, this.cdx, this.cdy)) {
+          // 撞到柱子：体重太大把自己撞晕 2.5 秒（头上冒星星）
+          this.state = 'stun'; this.st = BOSS_STUN_T;
+          this.vx = 0; this.vy = 0;
+          this.kx = -this.cdx * 130; this.ky = -this.cdy * 130;
+          game.shake(6); game.hitStop(0.05);
+          G.audio.hit(); G.audio.roar();
+          G.particles.burst(this.x + this.cdx * 20, this.y + this.cdy * 12, 16, { speed: 90, life: 0.45, color: ['#8a6440', '#b5835a', PAL.w, PAL.e], size: 2 });
+        } else {
+          // 撞到普通墙壁 / 其他不可通行地形：只是被挡停（不晕），短暂硬直后继续
+          this.state = 'recover'; this.st = 0.55;
+          this.vx = 0; this.vy = 0;
+          this.kx = -this.cdx * 90; this.ky = -this.cdy * 90;
+          game.shake(3); G.audio.hit();
+          G.particles.burst(this.x + this.cdx * 18, this.y + this.cdy * 10, 8, { speed: 60, life: 0.3, color: ['#8a6440', '#b5835a', PAL.w], size: 2 });
+        }
       } else if (this.state === 'lunge' && this.st <= 0) {
         this.state = 'recover'; this.st = BOSS_LUNGE_REST;
       }

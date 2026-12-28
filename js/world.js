@@ -59,7 +59,7 @@
     },
     start: null, camps: [], saves: [], portals: [], npcs: [], trials: [], boats: [], trees: [], boulders: [], rocks: [], pickups: [], houses: [],
     castles: [], ancientTrees: [], peaks: [], abbeys: [], fortresses: [], darkCastles: [], spear: null, chests: [], necklaces: [], torches: [], ceilings: [], caveOpenCells: new Set(), lockedCaves: [], statues: [], pushStones: [], platforms: [],
-    hiddenStairs: new Set(), stairCells: [],   // 楼梯格列表；hiddenStairs 里的梯子（Boss 战前隐藏）烘焙成岩壁、不能爬，revealStair 才一格一格露出来
+    hiddenStairs: new Set(), stairCells: [], pillars: new Set(),   // 楼梯格列表；hiddenStairs 里的梯子（Boss 战前隐藏）烘焙成岩壁、不能爬，revealStair 才一格一格露出来；pillars = 地图里的独立小柱子格（Boss 冲刺撞到才会晕）
     mapIndex: 0, name: '', tag: '', template: '',
   });
   world.mapCount = () => MAPS.length;
@@ -717,6 +717,43 @@
     world.camps.sort((a, b) => a.digit - b.digit);
     world.cam.x = 0;
     world.cam.y = 0;
+    // 柱子（地图里独立的阻挡小块）：洞穴岩壁 k / 洞穴顶部 d / 地牢墙 U 连成的连通块里，面积 ≤ 16 格且不和外围大墙连在一起的就是柱子。
+    // Boss 冲刺只有撞到柱子（world.pillars 里的格子）才会晕；撞到普通墙壁 / 其他阻挡地形只是停下硬直
+    world.pillars = new Set();
+    {
+      const PB = (t) => t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL;
+      const seen = new Set();
+      for (let ty = 1; ty < MH - 1; ty++) {
+        for (let tx = 1; tx < MW - 1; tx++) {
+          const k0 = ty * MW + tx;
+          if (seen.has(k0) || !PB(world.tiles[k0])) continue;
+          const q = [k0];
+          seen.add(k0);
+          const comp = [];
+          while (q.length) {
+            const k = q.shift();
+            comp.push(k);
+            const cx = k % MW, cy = (k / MW) | 0;
+            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+              const nx = cx + dx, ny = cy + dy;
+              if (nx < 0 || ny < 0 || nx >= MW || ny >= MH) continue;
+              const nk = ny * MW + nx;
+              if (!seen.has(nk) && PB(world.tiles[nk])) { seen.add(nk); q.push(nk); }
+            }
+          }
+          if (comp.length <= 16) for (const k of comp) world.pillars.add(k);
+        }
+      }
+    }
+    // Boss 朝 (cdx,cdy) 冲刺撞墙时：把 Boss 的碰撞框往冲刺方向前探 5px，看是否碰到了柱子格
+    world.bossHitsPillar = function (e, cdx, cdy) {
+      if (!world.pillars || !world.pillars.size) return false;
+      const bx = e.x + cdx * 5, by = e.y + cdy * 5;
+      const x0 = Math.floor((bx - e.w / 2) / T), x1 = Math.floor((bx + e.w / 2 - 0.01) / T);
+      const y0 = Math.floor((by - e.h / 2) / T), y1 = Math.floor((by + e.h / 2 - 0.01) / T);
+      for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (world.pillars.has(ty * MW + tx)) return true;
+      return false;
+    };
     // Boss 战地图：进图时先隐藏梯子（烘焙成洞穴岩壁，逻辑上仍是 T_STAIRS 但 hiddenStairs 里的一律当墙、不能爬），
     // 击败 Boss 后由 game 调 revealStair 一格一格把梯子画出来并恢复可爬
     world.hiddenStairs = new Set();
