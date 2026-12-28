@@ -1423,7 +1423,7 @@
   // ================= 圆石（r）+ 浮动平台（u）：动态地形 =================
   const PUSH_T = 0.3;          // 推圆石移动一格用时（秒，主角和圆石同步滑动）
   world.PUSH_T = PUSH_T;
-  const PLAT_SPEED = 1.1;      // 浮动平台移动速度（格 / 秒）
+  const PLAT_SPEED = 1.35;     // 浮动平台移动速度（格 / 秒）
   const PLAT_WAIT = 0.35;      // 浮动平台到达两端后的停顿（秒）
   const PLAT_DIRS = { right: [1, 0], left: [-1, 0], up: [0, -1], down: [0, 1] };
   const PLAT_DIR_KEYS = ['right', 'left', 'up', 'down'];
@@ -1685,16 +1685,32 @@
     PLAT_TILES = { floor: floor, cliff: cliff };
     return PLAT_TILES;
   }
-  // 画一块浮动平台（pf.o 为当前已移动的格数，可为小数）：除最南侧一行（脚下那格不再是平台）画洞穴地面，最南侧一行画朝南山崖贴图
+  // 画一块浮动平台（pf.o 为当前已移动的格数，可为小数）：平台格全部画洞穴地面；最南一排的再往南一排（往南伸出一格）画朝南山崖贴图；
+  // 平台四周（没有相邻平台格的一侧）描一圈 2px 棕色边（和深坑坑沿同色 #6b4d37）
   world.drawPlatform = function (ctx, pf, cam) {
     const tiles = platTiles();
+    const RIM = '#6b4d37';
     const set = new Set();
     for (const c of pf.cells) set.add(c.tx + ',' + c.ty);
-    const occ = pf.cells.map((c) => ({ x: c.tx + pf.dx * pf.o, y: c.ty + pf.dy * pf.o, south: !set.has(c.tx + ',' + (c.ty + 1)) }));
+    const occ = pf.cells.map((c) => ({
+      x: c.tx + pf.dx * pf.o, y: c.ty + pf.dy * pf.o,
+      up: !set.has(c.tx + ',' + (c.ty - 1)), dn: !set.has(c.tx + ',' + (c.ty + 1)),
+      lf: !set.has((c.tx - 1) + ',' + c.ty), rt: !set.has((c.tx + 1) + ',' + c.ty)
+    }));
+    // 先画往南伸出的山崖（最南一排的下一排）
+    for (const c of occ) {
+      if (!c.dn) continue;
+      ctx.drawImage(tiles.cliff, Math.round(c.x * T - cam.x), Math.round((c.y + 1) * T - cam.y));
+    }
     occ.sort((a, b) => a.y - b.y || a.x - b.x);
     for (const c of occ) {
       const sx = Math.round(c.x * T - cam.x), sy = Math.round(c.y * T - cam.y);
-      ctx.drawImage(c.south ? tiles.cliff : tiles.floor, sx, sy);
+      ctx.drawImage(tiles.floor, sx, sy);
+      ctx.fillStyle = RIM;
+      if (c.up) ctx.fillRect(sx, sy, T, 2);
+      if (c.dn) ctx.fillRect(sx, sy + T - 2, T, 2);
+      if (c.lf) ctx.fillRect(sx, sy, 2, T);
+      if (c.rt) ctx.fillRect(sx + T - 2, sy, 2, T);
     }
   };
   // 点 (x,y) 是否落在某块浮动平台的贴图范围内（按当前移动进度 pf.o 的连续位置算：平台刚移开半格时，
