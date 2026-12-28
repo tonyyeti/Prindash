@@ -1628,6 +1628,7 @@
       this.maxHp = d.hp || 20; this.hp = this.maxHp;
       this.flash = 0; this.dead = false; this.time = Math.random() * 4;
       this.state = 'chase'; this.st = 0; this.cd = 1.1; this.hitDone = false;
+      this.lastAtk = ''; this.sameCnt = 0;   // 上一次用的招式 / 连续使用次数：同一招不会连续用 3 次
       this.facing = Math.PI / 2;
       this.vx = 0; this.vy = 0; this.kx = 0; this.ky = 0;
       this.cdx = 0; this.cdy = 1;
@@ -1650,7 +1651,13 @@
         this.cd -= dt;
         if (this.cd <= 0 && game.boss && game.boss.phase === 'fight') {
           const pSweep = d < 70 ? 0.75 : d < 130 ? 0.45 : 0.15;
-          const useSweep = Math.random() < pSweep;
+          let useSweep = Math.random() < pSweep;
+          // 同一招不能连续用 3 次：已经连用 2 次就强制换另一招
+          if (this.lastAtk === 'sweep' && this.sameCnt >= 2) useSweep = false;
+          else if (this.lastAtk === 'lunge' && this.sameCnt >= 2) useSweep = true;
+          const atk = useSweep ? 'sweep' : 'lunge';
+          if (this.lastAtk === atk) this.sameCnt++;
+          else { this.lastAtk = atk; this.sameCnt = 1; }
           G.audio.charge();
           if (useSweep) {
             this.state = 'sweepWind'; this.st = BOSS_SWEEP_WIND;
