@@ -1587,8 +1587,273 @@
     }
   }
 
+  // ================= Boss：「盘踞在试炼洞穴的巨型洞穴蛛」 =================
+  // 放大 3 倍的洞穴蛛（42×30，两帧走路），正面发光的眼睛才是受击点：只有从正面扇形内攻击才掉血，打到脚 / 背 / 侧面只有火花不掉血。
+  // 两种攻击：① 瞄准线蓄力后高速直线冲刺（撞到墙壁 / 不可通行地形会晕倒 5 秒、头上冒星星，伤害 1）；
+  //          ② 抬起一只前脚扫荡正前方大扇形区域（伤害 1，跳起来可以躲）。
+  const BOSS_CHASE_SPD = 40, BOSS_LUNGE_WIND = 0.75, BOSS_LUNGE_SPD = 230, BOSS_LUNGE_MAX_T = 1.15, BOSS_LUNGE_REST = 0.85;
+  const BOSS_STUN_T = 5.0, BOSS_SWEEP_WIND = 0.75, BOSS_SWEEP_T = 0.3, BOSS_SWEEP_R = 86, BOSS_SWEEP_HALF = 1.05, BOSS_EYE_HALF = 1.05;
+  let BOSS_SPR = null;
+  function bossSprites() {
+    if (BOSS_SPR) return BOSS_SPR;
+    const src = MON_SPR.spider || [];
+    const sc = 3;
+    BOSS_SPR = src.map((fr) => {
+      const w = fr.w * sc, h = fr.h * sc;
+      const scale = (img) => {
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const g = c.getContext('2d');
+        g.imageSmoothingEnabled = false;
+        g.drawImage(img, 0, 0, w, h);
+        return c;
+      };
+      return { img: scale(fr.img), white: scale(fr.white), w: w, h: h };
+    });
+    return BOSS_SPR;
+  }
+  class Boss {
+    constructor(x, y, def) {
+      const d = def || {};
+      this.isBoss = true; this.type = 'boss';
+      this.name = d.name || '盘踞在试炼洞穴的巨型洞穴蛛';
+      this.x = x; this.y = y; this.w = 36; this.h = 22;
+      this.z = 0; this.floor = 0; this.hz = 24;
+      this.t = { xp: 12, undead: false, air: false, dmg: 1, colors: [PAL.P, PAL.d, PAL.r, PAL.w] };   // 兼容主角攻击 / 掉落结算用的敌人字段
+      this.maxHp = d.hp || 20; this.hp = this.maxHp;
+      this.flash = 0; this.dead = false; this.time = Math.random() * 4;
+      this.state = 'chase'; this.st = 0; this.cd = 1.1; this.attackI = 0; this.hitDone = false;
+      this.facing = Math.PI / 2;
+      this.vx = 0; this.vy = 0; this.kx = 0; this.ky = 0;
+      this.cdx = 0; this.cdy = 1;
+      this.landY = y; this.dropY0 = y;
+    }
+
+    update(dt, game) {
+      if (this.dead) return;
+      const p = game.player;
+      this.time += dt;
+      this.flash = Math.max(0, this.flash - dt);
+      this.floor = G.world.surface(this);
+      const dx = p.x - this.x, dy = p.y - this.y, d = Math.hypot(dx, dy) || 1;
+      const ux = dx / d, uy = dy / d;
+      let tvx = 0, tvy = 0, k = 8;
+      if (this.state === 'chase') {
+        // 缓慢爬向主角；冷却好了轮流用两种攻击（单数冲刺、双数抬脚扫荡）
+        this.facing = Math.atan2(dy, dx);
+        tvx = ux * BOSS_CHASE_SPD; tvy = uy * BOSS_CHASE_SPD;
+        this.cd -= dt;
+        if (this.cd <= 0 && game.boss && game.boss.phase === 'fight') {
+          const useSweep = (this.attackI % 2) === 1;
+          this.attackI++;
+          G.audio.charge();
+          if (useSweep) {
+            this.state = 'sweepWind'; this.st = BOSS_SWEEP_WIND;
+          } else {
+            this.state = 'lungeWind'; this.st = BOSS_LUNGE_WIND;
+            this.cdx = ux; this.cdy = uy;
+          }
+        }
+      } else if (this.state === 'lungeWind') {
+        // 冲刺蓄力：前 60% 跟随主角瞄准、后半段锁定方向（画面上显示瞄准线）
+        k = 22;
+        this.st -= dt;
+        if (this.st > BOSS_LUNGE_WIND * 0.4) {
+          this.facing = Math.atan2(dy, dx);
+          this.cdx = Math.cos(this.facing); this.cdy = Math.sin(this.facing);
+        }
+        if (this.st <= 0) {
+          this.facing = Math.atan2(this.cdy, this.cdx);
+          this.state = 'lunge'; this.st = BOSS_LUNGE_MAX_T;
+          G.audio.dash(); game.shake(2);
+        }
+      } else if (this.state === 'lunge') {
+        k = 42;
+        tvx = this.cdx * BOSS_LUNGE_SPD; tvy = this.cdy * BOSS_LUNGE_SPD;
+        this.st -= dt;
+        if (Math.random() < 0.6) G.particles.burst(this.x - this.cdx * 14 + (Math.random() * 10 - 5), this.y + 6 + (Math.random() * 4 - 2), 1, { speed: 26, life: 0.3, color: ['#8a6440', '#b5835a'] });
+      } else if (this.state === 'sweepWind') {
+        // 抬脚蓄力：朝向锁定，正前方大扇形预警
+        k = 22;
+        this.st -= dt;
+        if (this.st <= 0) {
+          this.state = 'sweep'; this.st = BOSS_SWEEP_T; this.hitDone = false;
+          G.audio.swing(); G.audio.roar();
+        }
+      } else if (this.state === 'sweep') {
+        k = 26;
+        const curP = 1 - this.st / BOSS_SWEEP_T;
+        this.st -= dt;
+        if (!this.hitDone && curP >= 0.35) {
+          this.hitDone = true;
+          const ang = Math.atan2(p.y - this.y, p.x - this.x);
+          const jumpHigh = (p.z - G.world.surface(p)) > 6;   // 跳起来（离地超过 6px）可以躲过扫荡
+          if (d < BOSS_SWEEP_R + p.w / 2 && Math.abs(angDiff(ang, this.facing)) <= BOSS_SWEEP_HALF && !jumpHigh) {
+            p.hurt(game, this.x, this.y, 1);
+          }
+          game.shake(3);
+          const a0 = this.facing - BOSS_SWEEP_HALF, a1 = this.facing + BOSS_SWEEP_HALF;
+          for (let i = 0; i < 9; i++) {
+            const aa = a0 + (a1 - a0) * (i / 8), rr = BOSS_SWEEP_R * 0.72;
+            G.particles.burst(this.x + Math.cos(aa) * rr, this.y + Math.sin(aa) * rr * 0.8 + 4, 1, { speed: 44, life: 0.3, color: ['#8a6440', '#b5835a', PAL.w] });
+          }
+        }
+        if (this.st <= 0) { this.state = 'recover'; this.st = 0.65; }
+      } else if (this.state === 'recover') {
+        k = 20;
+        this.st -= dt;
+        if (this.st <= 0) { this.state = 'chase'; this.cd = 1.1; }
+      } else if (this.state === 'stun') {
+        // 撞墙晕倒 5 秒：不动也不能造成接触伤害，头上冒星星
+        this.st -= dt;
+        if (this.st <= 0) { this.state = 'chase'; this.cd = 0.9; }
+      }
+      const a = Math.min(1, k * dt);
+      this.vx += (tvx - this.vx) * a;
+      this.vy += (tvy - this.vy) * a;
+      G.world.move(this, (this.vx + this.kx) * dt, (this.vy + this.ky) * dt);
+      const kd = Math.pow(0.0008, dt);
+      this.kx *= kd; this.ky *= kd;
+      if (this.state === 'lunge' && this.bump) {
+        // 撞到墙壁 / 其他不可通行地形：体重太大把自己撞晕 5 秒
+        this.state = 'stun'; this.st = BOSS_STUN_T;
+        this.vx = 0; this.vy = 0;
+        this.kx = -this.cdx * 130; this.ky = -this.cdy * 130;
+        game.shake(6); game.hitStop(0.05);
+        G.audio.hit(); G.audio.roar();
+        G.particles.burst(this.x + this.cdx * 20, this.y + this.cdy * 12, 16, { speed: 90, life: 0.45, color: ['#8a6440', '#b5835a', PAL.w, PAL.e], size: 2 });
+      } else if (this.state === 'lunge' && this.st <= 0) {
+        this.state = 'recover'; this.st = BOSS_LUNGE_REST;
+      }
+      // 接触伤害（晕倒时没有；玩家无敌帧由 p.hurt 内部处理）
+      if (this.state !== 'stun' && Math.abs(p.x - this.x) < (p.w + this.w) / 2 && Math.abs(p.y - this.y) < (p.h + this.h) / 2
+          && (this.z + this.floor) < p.z + P_HZ && p.z < (this.z + this.floor) + this.hz) {
+        p.hurt(game, this.x, this.y, 1);
+      }
+    }
+
+    hurt(dmg, fx, fy, kb) {
+      if (this.dead) return;
+      // 只有正面的眼睛有受击判定：攻击来自正面扇形（±60°）以内才掉血；打到脚 / 背 / 侧面只冒火花不掉血
+      const ang = Math.atan2(fy - this.y, fx - this.x);
+      if (Math.abs(angDiff(ang, this.facing)) > BOSS_EYE_HALF) {
+        G.particles.burst(this.x + Math.cos(ang) * 18, this.y + Math.sin(ang) * 11 - 4, 5, { speed: 55, life: 0.22, color: [PAL.s, PAL.w, PAL.e] });
+        return;
+      }
+      const eyeX = this.x + Math.cos(this.facing) * 11, eyeY = this.y + Math.sin(this.facing) * 8;
+      this.hp -= dmg;
+      this.flash = 0.1;
+      G.particles.burst(eyeX, eyeY - 4, 8, { speed: 80, life: 0.3, color: [PAL.r, PAL.w, PAL.o], size: 2 });
+      if (this.hp <= 0) {
+        this.hp = 0; this.dead = true;
+        G.particles.burst(this.x, this.y - 4, 36, { speed: 140, life: 0.7, color: [PAL.P, PAL.d, PAL.r, PAL.w], size: 2 });
+      }
+    }
+
+    shadow(cam) {
+      const ox = Math.round(this.x - cam.x), oy = Math.round(this.y - cam.y);
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.beginPath(); ctx.ellipse(ox, oy + 7, 22, 8, 0, 0, TAU); ctx.fill();
+    }
+
+    draw(cam) {
+      const sp = bossSprites();
+      const fr = sp[0];
+      if (!fr) return;
+      const ox = Math.round(this.x - cam.x), oy = Math.round(this.y - cam.y);
+      const t = this.time, fa = this.facing;
+      let fi = 0;
+      if (this.state === 'chase' || this.state === 'lunge') fi = ((t * (this.state === 'lunge' ? 14 : 5)) | 0) % 2;
+      const s = sp[fi] || fr;
+      const windup = this.state === 'lungeWind' || this.state === 'sweepWind';
+      const jx = windup ? (((t * 30) | 0) % 2 ? 1 : -1) : (this.state === 'stun' ? (((t * 16) | 0) % 2 ? 1 : 0) : 0);
+      // 扫荡蓄力 / 扫荡时身体抬起一点（像用脚撑起来）
+      const lift = (this.state === 'sweepWind' || this.state === 'sweep') ? 2 : 0;
+      G.draw(this.flash > 0 ? s.white : s.img, ox - s.w / 2 + jx, oy + 11 - s.h - lift);
+
+      // 正面发光的眼睛（朝向哪边，哪边就是唯一受击点；蓄力时发白，晕倒时闭眼闪烁）
+      const ex = ox + Math.cos(fa) * 10, ey = oy - 3 + Math.sin(fa) * 7;
+      const px = -Math.sin(fa), py = Math.cos(fa);
+      const blink = this.state === 'stun' ? ((t * 6) | 0) % 2 === 0 : true;
+      for (const sgn of [-4, 4]) {
+        const lx = Math.round(ex + px * sgn), ly = Math.round(ey + py * sgn * 0.8);
+        G.px(lx - 2, ly - 2, 4, 4, PAL.k);
+        if (blink) {
+          G.px(lx - 1, ly - 1, 2, 2, windup ? PAL.w : PAL.r);
+          G.px(lx - 1, ly - 1, 1, 1, PAL.y);
+        } else {
+          G.px(lx - 1, ly, 2, 1, PAL.d);
+        }
+      }
+
+      if (this.state === 'lungeWind') {
+        // 冲刺瞄准线（闪烁的虚线，从正面延伸出去）
+        const fl = ((t * 24) | 0) % 2 === 0 ? PAL.r : PAL.w;
+        for (let i = 0; i < 16; i++) {
+          const r0 = 22 + i * 14, r1 = r0 + 7;
+          pxLine(ox + this.cdx * r0, oy + this.cdy * r0, ox + this.cdx * r1, oy + this.cdy * r1, fl);
+        }
+      } else if (this.state === 'sweepWind') {
+        // 扫荡预警：正前方大扇形（半透明红 + 闪烁边线 + 两条侧边虚线）
+        const bl = ((t * 18) | 0) % 2 === 0;
+        ctx.save();
+        ctx.fillStyle = 'rgba(224,72,90,0.13)';
+        ctx.beginPath(); ctx.moveTo(ox, oy); ctx.arc(ox, oy, BOSS_SWEEP_R, fa - BOSS_SWEEP_HALF, fa + BOSS_SWEEP_HALF); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = bl ? PAL.r : PAL.y; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(ox, oy, BOSS_SWEEP_R, fa - BOSS_SWEEP_HALF, fa + BOSS_SWEEP_HALF); ctx.stroke();
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(ox, oy); ctx.lineTo(ox + Math.cos(fa - BOSS_SWEEP_HALF) * BOSS_SWEEP_R, oy + Math.sin(fa - BOSS_SWEEP_HALF) * BOSS_SWEEP_R);
+        ctx.moveTo(ox, oy); ctx.lineTo(ox + Math.cos(fa + BOSS_SWEEP_HALF) * BOSS_SWEEP_R, oy + Math.sin(fa + BOSS_SWEEP_HALF) * BOSS_SWEEP_R);
+        ctx.stroke();
+        ctx.restore();
+        // 高高抬起的一只前脚：从身体侧面伸出、膝部前伸、脚尖向上翘起（深色描边 + 紫色脚 + 亮色爪尖）
+        const lx0 = ox + Math.cos(fa + 0.7) * 14, ly0 = oy + Math.sin(fa + 0.7) * 9 + 2 - lift;
+        const kx2 = ox + Math.cos(fa - 0.2) * 26, ky2 = oy + Math.sin(fa - 0.2) * 16 + 4 - lift;
+        const fx2 = ox + Math.cos(fa - 0.05) * 40, fy2 = oy + Math.sin(fa - 0.05) * 22 - 16 - lift;
+        for (const [ox2, oy2] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+          pxLine(lx0 + ox2, ly0 + oy2, kx2 + ox2, ky2 + oy2, PAL.k);
+          pxLine(kx2 + ox2, ky2 + oy2, fx2 + ox2, fy2 + oy2, PAL.k);
+        }
+        pxLine(lx0, ly0, kx2, ky2, PAL.P);
+        pxLine(kx2, ky2, fx2, fy2, PAL.P);
+        G.px(Math.round(kx2) - 1, Math.round(ky2) - 1, 3, 3, PAL.w);
+        G.px(Math.round(kx2) - 1, Math.round(ky2) - 1, 1, 1, PAL.P);
+        G.px(Math.round(fx2) - 2, Math.round(fy2) - 2, 5, 5, PAL.k);
+        G.px(Math.round(fx2) - 1, Math.round(fy2) - 1, 3, 3, PAL.y);
+        G.px(Math.round(fx2) - 1, Math.round(fy2) - 1, 1, 1, PAL.w);
+      } else if (this.state === 'sweep') {
+        // 扫荡：一道大弧光从一侧扫到另一侧 + 扫出去的脚
+        const pr = 1 - Math.max(0, this.st) / BOSS_SWEEP_T;
+        const cur = fa - BOSS_SWEEP_HALF + 2 * BOSS_SWEEP_HALF * (pr * pr * (3 - 2 * pr));
+        ctx.save();
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = PAL.w; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(ox, oy, BOSS_SWEEP_R * 0.74, cur - 0.55, cur + 0.04); ctx.stroke();
+        ctx.strokeStyle = PAL.y; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(ox, oy, BOSS_SWEEP_R * 0.92, cur - 0.4, cur); ctx.stroke();
+        ctx.restore();
+        const lx0 = ox + Math.cos(cur - 0.5) * 12, ly0 = oy + Math.sin(cur - 0.5) * 7;
+        pxLine(lx0, ly0, ox + Math.cos(cur) * 28, oy + Math.sin(cur) * 17, PAL.k);
+        pxLine(lx0, ly0 - 1, ox + Math.cos(cur) * 28, oy + Math.sin(cur) * 17 - 1, PAL.P);
+        G.px(Math.round(ox + Math.cos(cur) * 28) - 1, Math.round(oy + Math.sin(cur) * 17) - 1, 3, 3, PAL.w);
+      } else if (this.state === 'stun') {
+        // 晕倒：头顶绕圈的小星星
+        for (let i = 0; i < 3; i++) {
+          const a = t * 4.5 + i * (TAU / 3);
+          const sx = Math.round(ox + Math.cos(a) * 13), sy = Math.round(oy - 28 + Math.sin(a) * 4);
+          const c1 = i % 2 ? PAL.y : PAL.w;
+          G.px(sx - 2, sy, 5, 1, c1); G.px(sx, sy - 2, 1, 5, c1);
+          G.px(sx - 1, sy - 1, 3, 3, PAL.y);
+          G.px(sx, sy, 1, 1, PAL.w);
+        }
+      }
+    }
+  }
+
   G.Player = Player;
   G.Enemy = Enemy;
+  G.Boss = Boss;
   G.DASH_TIME = DASH_TIME;
   G.DASH_DMG = DASH_DMG;
   G.drawSpear = drawSpear;

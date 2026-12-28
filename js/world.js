@@ -59,6 +59,7 @@
     },
     start: null, camps: [], saves: [], portals: [], npcs: [], trials: [], boats: [], trees: [], boulders: [], rocks: [], pickups: [], houses: [],
     castles: [], ancientTrees: [], peaks: [], abbeys: [], fortresses: [], darkCastles: [], spear: null, chests: [], necklaces: [], torches: [], ceilings: [], caveOpenCells: new Set(), lockedCaves: [], statues: [], pushStones: [], platforms: [],
+    hiddenStairs: new Set(), stairCells: [],   // 楼梯格列表；hiddenStairs 里的梯子（Boss 战前隐藏）烘焙成岩壁、不能爬，revealStair 才一格一格露出来
     mapIndex: 0, name: '', tag: '', template: '',
   });
   world.mapCount = () => MAPS.length;
@@ -108,7 +109,7 @@
     return runs;
   }
 
-  function load(i) {
+  function load(i, opts) {
     const n = MAPS.length || 1;
     i = ((i % n) + n) % n;
     const M = MAPS[i] || {};
@@ -154,6 +155,7 @@
     const grid = M.grid || [];
     const types = M.campTypes || [];
     const eCells = [];
+    const stairCells = [];   // 本图的楼梯格（s）：opts.hideStairs 时先隐藏，之后由 revealStair 一格一格画出来
     // 路口（E）在高台顶面边缘上的判定：上下紧挨高台（或连着已判定在高台上的路口格），
     // 或自身周围 ≥2 格是高台 / 已判定在高台上的路口格 → 这一格仍算高台顶面（土路画在高台顶上，和平台连成一体；从别的地图落到这里也直接站在高台上）
     const eHigh = new Set();
@@ -251,7 +253,10 @@
             world.pushStones.push(stone);
           }
         }
-        else if (ch === 's') t = T_STAIRS;   // 楼梯：画在洞穴岩壁 / 山地 / 高台等上的台阶（阻挡；主角可从南侧朝北爬上去 / 从北侧朝南爬下去）
+        else if (ch === 's') {
+          t = T_STAIRS;   // 楼梯（梯子）：画在洞穴岩壁 / 山地 / 高台等上（阻挡；主角可从南侧朝北爬上去 / 从北侧朝南爬下去）
+          if (tx > 0 && ty > 0 && tx < MW - 1 && ty < MH - 1) stairCells.push({ tx: tx, ty: ty });
+        }
         else if (ch === 'u') {
           // 浮动平台（初始格）：烘焙时先按洞穴深坑画（平台离开后露出的就是坑），烘焙完后由 initWorldDynamics 按连通块建成浮动平台并把当前占的格换成 T_PLATFORM
           t = T_CAVE_PIT;
@@ -709,7 +714,19 @@
     world.camps.sort((a, b) => a.digit - b.digit);
     world.cam.x = 0;
     world.cam.y = 0;
-    bake();
+    // Boss 战地图：进图时先隐藏梯子（烘焙成洞穴岩壁，逻辑上仍是 T_STAIRS 但 hiddenStairs 里的一律当墙、不能爬），
+    // 击败 Boss 后由 game 调 revealStair 一格一格把梯子画出来并恢复可爬
+    world.hiddenStairs = new Set();
+    world.stairCells = stairCells.map((c) => ({ tx: c.tx, ty: c.ty }));
+    const hideKeys = [];
+    if (opts && opts.hideStairs) for (const c of stairCells) hideKeys.push(c.ty * MW + c.tx);
+    if (hideKeys.length) {
+      for (const kk of hideKeys) { world.tiles[kk] = T_CAVE_WALL; world.hiddenStairs.add(kk); }
+      bake();
+      for (const kk of hideKeys) world.tiles[kk] = T_STAIRS;
+    } else {
+      bake();
+    }
     initWorldDynamics(M);   // 圆石脚下地形 + 浮动平台分组 / 路线 / 初始占格（在烘焙之后：烘焙时 u 格先按洞穴深坑画）
   }
   world.load = load;
@@ -1292,36 +1309,11 @@
       for (const r of merged) paintCaveMouth(x, r.x0 * T, r.r0 * T, r.n * T, (r.r1 - r.r0 + 1) * T);
     }
 
-    // 4.9) 楼梯（s）：画在洞穴岩壁 / 山地 / 高台 / 地牢墙等上的木梯（手脚并用那种）。底色按四周宿主地形取（北侧紧挨高台 / 山地时按崖壁色），
-    //      中间是一架木梯：两侧 2px 立柱（带深色描边与受光面）+ 4 根横档（上亮下暗，下面压一条阴影）
+    // 4.9) 楼梯（s）：画在洞穴岩壁 / 山地 / 高台 / 地牢墙等上的木梯（手脚并用那种）。底色按四周宿主地形取，中间是两侧立柱 + 4 根横档（见 paintStairsTile）
     for (let ty = 1; ty < MH - 1; ty++) {
       for (let tx = 1; tx < MW - 1; tx++) {
         if (tileAt(tx, ty) !== T_STAIRS) continue;
-        const px = tx * T, py = ty * T;
-        const up = tileAt(tx, ty - 1), dn = tileAt(tx, ty + 1), lf = tileAt(tx - 1, ty), rt = tileAt(tx + 1, ty);
-        const nb = [up, lf, rt, dn];
-        let st = 'cave';
-        if (up === T_HIGH || up === T_MOUNTAIN || up === T_SNOW_PEAK) st = 'cliff';
-        else if (nb.indexOf(T_CAVE_WALL) >= 0) st = 'cave';
-        else if (nb.indexOf(T_DUNGEON_WALL) >= 0) st = 'dungeon';
-        else if (nb.indexOf(T_MOUNTAIN) >= 0 || nb.indexOf(T_SNOW_PEAK) >= 0) st = 'rock';
-        else if (nb.indexOf(T_HIGH) >= 0) st = 'high';
-        const P = STAIRS_PAL[st];
-        x.fillStyle = P.base; x.fillRect(px, py, T, T);
-        x.fillStyle = P.blob;
-        for (let i = 0; i < 3; i++) x.fillRect(px + ((Math.random() * 12) | 0), py + 2 + ((Math.random() * 12) | 0), 3 + ((Math.random() * 3) | 0), 2);
-        // 两侧立柱：外侧 1px 深描边 + 2px 木柱（左列受光、右列背光）
-        x.fillStyle = '#22170f'; x.fillRect(px + 2, py, 1, T); x.fillRect(px + T - 3, py, 1, T);
-        x.fillStyle = '#8a5c3c'; x.fillRect(px + 3, py, 2, T); x.fillRect(px + T - 5, py, 2, T);
-        x.fillStyle = '#c99565'; x.fillRect(px + 3, py, 1, T); x.fillRect(px + T - 5, py, 1, T);
-        // 4 根横档：每 4px 一根，顶面受光 / 档身 / 下方阴影；两端压在立柱上
-        for (let i = 0; i < 4; i++) {
-          const ry = py + 1 + i * 4;
-          x.fillStyle = '#e3b081'; x.fillRect(px + 2, ry, T - 4, 1);
-          x.fillStyle = '#b5835a'; x.fillRect(px + 2, ry + 1, T - 4, 1);
-          x.fillStyle = '#3a2418'; x.fillRect(px + 2, ry + 2, T - 4, 1);
-          x.fillStyle = '#553524'; x.fillRect(px + 4, ry + 1, 1, 1); x.fillRect(px + T - 5, ry + 1, 1, 1);   // 铆钉
-        }
+        paintStairsTile(x, tx * T, ty * T, tx, ty);
       }
     }
 
@@ -1768,6 +1760,52 @@
     rock: { base: '#4e5870', blob: '#59647e', rail: '#232838', light: '#c9d4e6', mid: '#8b9bb4', dark: '#3f475b' },
     high: { base: '#446b3f', blob: '#4c7a45', rail: '#2a3d2a', light: '#e3b081', mid: '#b5835a', dark: '#6b4630' }
   };
+  // 楼梯格的宿主配色：北侧紧挨高台 / 山地 / 雪峰时按崖壁色，否则看邻居（洞穴岩壁 / 地牢墙 / 山地 / 高台），默认洞穴
+  function stairsHost(tx, ty) {
+    const up = tileAt(tx, ty - 1), dn = tileAt(tx, ty + 1), lf = tileAt(tx - 1, ty), rt = tileAt(tx + 1, ty);
+    const nb = [up, lf, rt, dn];
+    if (up === T_HIGH || up === T_MOUNTAIN || up === T_SNOW_PEAK) return 'cliff';
+    if (nb.indexOf(T_CAVE_WALL) >= 0) return 'cave';
+    if (nb.indexOf(T_DUNGEON_WALL) >= 0) return 'dungeon';
+    if (nb.indexOf(T_MOUNTAIN) >= 0 || nb.indexOf(T_SNOW_PEAK) >= 0) return 'rock';
+    if (nb.indexOf(T_HIGH) >= 0) return 'high';
+    return 'cave';
+  }
+  // 画一格木梯（烘焙、以及 Boss 击败后 revealStair 逐格画出来共用）：宿主底色 + 两侧立柱（外侧深描边、左列受光）+ 4 根横档
+  function paintStairsTile(x, px, py, tx, ty) {
+    const P = STAIRS_PAL[stairsHost(tx, ty)];
+    x.fillStyle = P.base; x.fillRect(px, py, T, T);
+    x.fillStyle = P.blob;
+    for (let i = 0; i < 3; i++) x.fillRect(px + ((Math.random() * 12) | 0), py + 2 + ((Math.random() * 12) | 0), 3 + ((Math.random() * 3) | 0), 2);
+    // 两侧立柱：外侧 1px 深描边 + 2px 木柱（左列受光、右列背光）
+    x.fillStyle = '#22170f'; x.fillRect(px + 2, py, 1, T); x.fillRect(px + T - 3, py, 1, T);
+    x.fillStyle = '#8a5c3c'; x.fillRect(px + 3, py, 2, T); x.fillRect(px + T - 5, py, 2, T);
+    x.fillStyle = '#c99565'; x.fillRect(px + 3, py, 1, T); x.fillRect(px + T - 5, py, 1, T);
+    // 4 根横档：每 4px 一根，顶面受光 / 档身 / 下方阴影；两端压在立柱上
+    for (let i = 0; i < 4; i++) {
+      const ry = py + 1 + i * 4;
+      x.fillStyle = '#e3b081'; x.fillRect(px + 2, ry, T - 4, 1);
+      x.fillStyle = '#b5835a'; x.fillRect(px + 2, ry + 1, T - 4, 1);
+      x.fillStyle = '#3a2418'; x.fillRect(px + 2, ry + 2, T - 4, 1);
+      x.fillStyle = '#553524'; x.fillRect(px + 4, ry + 1, 1, 1); x.fillRect(px + T - 5, ry + 1, 1, 1);   // 铆钉
+    }
+  }
+  // 某格是不是「可见、可爬」的楼梯（隐藏中的梯子（Boss 战前）当墙用）
+  function isStairAt(tx, ty) {
+    return tileAt(tx, ty) === T_STAIRS && !(world.hiddenStairs && world.hiddenStairs.has(ty * MW + tx));
+  }
+  // Boss 击败后：把一格隐藏的梯子露出来（从 hiddenStairs 移除 → 可以爬；并把这格梯子画进烘焙好的地图画布）
+  world.revealStair = function (tx, ty) {
+    const k = ty * MW + tx;
+    if (tileAt(tx, ty) !== T_STAIRS) return false;
+    if (world.hiddenStairs) world.hiddenStairs.delete(k);
+    if (world.canvas) {
+      const x = world.canvas.getContext('2d');
+      paintStairsTile(x, tx * T, ty * T, tx, ty);
+      if (world.template === 'cave') { x.fillStyle = 'rgba(8,6,14,0.30)'; x.fillRect(tx * T, ty * T, T, T); }   // 和 cave 模板整图压暗一致
+    }
+    return true;
+  };
   // 楼梯出口能不能站人（和圆石 stoneCanEnter 同一套判断：可走地面 / 高台；宝箱、大建筑不行）
   world.stairsExitOK = function (tx, ty) {
     if (tx < 1 || ty < 1 || tx >= MW - 1 || ty >= MH - 1) return false;
@@ -1785,8 +1823,8 @@
   // 出口 { ty, y(出口格中心), z(落脚台面高度：高台 CLIFF_H / 地面 0) }
   world.stairsBounds = function (tx, ty) {
     let top = ty, bot = ty;
-    while (top - 1 >= 1 && tileAt(tx, top - 1) === T_STAIRS) top--;
-    while (bot + 1 <= MH - 2 && tileAt(tx, bot + 1) === T_STAIRS) bot++;
+    while (top - 1 >= 1 && isStairAt(tx, top - 1)) top--;
+    while (bot + 1 <= MH - 2 && isStairAt(tx, bot + 1)) bot++;
     const mkExit = (ety) => {
       if (ety < 1 || ety >= MH - 1 || !world.stairsExitOK(tx, ety)) return null;
       const t = tileAt(tx, ety);
@@ -1802,7 +1840,7 @@
     const cy = Math.floor(p.y / T);
     if (!world.stairsExitOK(tx, cy)) return null;
     const ty = cy + dir;
-    if (ty < 1 || ty >= MH - 1 || tileAt(tx, ty) !== T_STAIRS) return null;
+    if (ty < 1 || ty >= MH - 1 || !isStairAt(tx, ty)) return null;
     const edge = dir < 0 ? (ty + 1) * T : ty * T;   // 楼梯格朝向主角的那条边
     const front = dir < 0 ? (p.y - p.h / 2) : (p.y + p.h / 2);
     const gap = dir < 0 ? front - edge : edge - front;

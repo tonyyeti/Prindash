@@ -19,6 +19,7 @@
     mapSel: 0, resetMap: 0,                         // DEV MODE 选角后选的地图（MAPS 下标）；resetMap = 本局起始地图（没存过档时阵亡回到这里）
     saveFx: -1, ui: null,
     tutorial: null, tip: null, trans: null,         // 第一章开场教学（醒来 → 拾取破损的铁枪 → 学会攻击）；tip = 底部提示条；trans = 路口转场状态
+    bossKilled: {}, boss: null, ladderReveal: null, // Boss 击败记录（地图 id → 1，随存档保存）；当前 Boss 战状态；击败后梯子逐格出现的进度
     banner: 0, bannerText: '', toast: null, stopT: 0, shakeAmt: 0
   });
 
@@ -262,6 +263,7 @@
       chestGot: Object.assign({}, game.chestGot),
       npcTalked: Object.assign({}, game.npcTalked),
       unlockedCaves: Object.assign({}, game.unlockedCaves),
+      bossKilled: Object.assign({}, game.bossKilled),
       shopped: !!game.shopped,
       shopStock: Object.assign({}, game.shopStock),
       x: Math.round(p.x),
@@ -284,6 +286,8 @@
     const maps = G.world.mapCount() || 1;
     game.saveMap = Math.min(maps - 1, Math.max(0, s.map | 0));
     game.saveIdx = (s.saveIdx | 0) >= 0 ? (s.saveIdx | 0) : -1;
+    game.bossKilled = {};
+    if (s.bossKilled && typeof s.bossKilled === 'object') for (const k in s.bossKilled) if (s.bossKilled[k]) game.bossKilled[k] = 1;
     enterMap(game.saveMap);
     if (game.saveIdx >= game.saves.length) game.saveIdx = -1;
     if (game.saveIdx >= 0) game.saves[game.saveIdx].lit = true;
@@ -1096,9 +1100,117 @@
     }
   }
 
+  // 切换地图的 Boss 配置（按地图 id 查；也可以在地图数据里写 M.boss = { name, hp }）
+  const BOSS_MAPS = {
+    '1.10': { name: '盘踞在试炼洞穴的巨型洞穴蛛', hp: 20 }
+  };
+  function bossDefForIndex(i) {
+    const M = (window.MAPS || [])[i];
+    if (!M) return null;
+    return BOSS_MAPS[String(M.id)] || M.boss || null;
+  }
+  function bossKeyForIndex(i) {
+    const M = (window.MAPS || [])[i];
+    return M && M.id != null ? String(M.id) : ('#' + i);
+  }
+  // 设置当前地图的 Boss 战：进入 Boss 地图且尚未击败 → 先隐藏梯子（world.load 时已传 hideStairs）、boss 不出现，
+  // 等 update 里的演出脚本（对话 → 感叹号 → 从上方掉落到地图中间 → 横幅 → 血条 → 开打）；已击败 → 不生成 Boss，梯子保持可见
+  function setupBossMap(i, def, killed) {
+    game.boss = null;
+    game.ladderReveal = null;
+    if (!def || killed) return;
+    const T = G.TILE;
+    const landX = (G.MW * T) / 2, landY = (G.MH * T) / 2;   // 地图中间
+    const b = new G.Boss(landX, landY, def);
+    b.dropY0 = landY - 230;   // 从地图上方掉下来
+    b.y = b.dropY0;
+    game.boss = { def: def, key: bossKeyForIndex(i), phase: 'wait', t: 0, boss: b, barT: 0 };
+  }
+  function setupBossForCurrentMap() {
+    const i = game.mapIdx, def = bossDefForIndex(i);
+    setupBossMap(i, def, !!(def && game.bossKilled[bossKeyForIndex(i)]));
+  }
+  // Boss 战演出 & 状态脚本（每帧在玩家 / 敌人更新之前调用）：
+  // wait（等转场结束）→ say（主角独白，对话暂停游戏）→ mark（主角头顶感叹号）→ drop（Boss 从上方掉到地图中间，镜头跟过去）→
+  // banner（横幅显示 Boss 名字）→ fight（Boss 加入敌人列表 + 下方血条出现）→ defeated（记录击败、背后隐藏的梯子一格一格出现）
+  function updateBossScript(dt, p) {
+    // 击败 Boss 后：隐藏的梯子逐格出现
+    if (game.ladderReveal) {
+      const lr = game.ladderReveal;
+      lr.t -= dt;
+      while (lr.t <= 0 && lr.idx < lr.cells.length) {
+        const c = lr.cells[lr.idx++];
+        G.world.revealStair(c.tx, c.ty);
+        G.particles.burst((c.tx + 0.5) * G.TILE, (c.ty + 0.5) * G.TILE, 10, { speed: 46, life: 0.4, color: ['#b5835a', '#e3b081', PAL.w], size: 2 });
+        G.audio.land();
+        lr.t = 0.42;
+      }
+      if (lr.idx >= lr.cells.length) game.ladderReveal = null;
+    }
+    const B = game.boss;
+    if (!B) return;
+    if (B.phase === 'wait') {
+      if (game.trans) { B.t = 0; return; }
+      B.t += dt;
+      if (B.t >= 0.5) {
+        B.phase = 'say'; B.t = 0;
+        G.audio.talk();
+        talkDialog({ id: 'boss_say', name: '', tmpl: 'princess', solo: true }, [
+          { who: 'player', text: '“这个洞穴非常空旷。”' },
+          { who: 'player', text: '“感觉怪怪的。”' }
+        ], null, () => { if (game.boss === B && B.phase === 'say') { B.phase = 'mark'; B.t = 0; } });
+      }
+    } else if (B.phase === 'say') {
+      if (!game.ui) { B.phase = 'mark'; B.t = 0; }
+    } else if (B.phase === 'mark') {
+      B.t += dt;
+      if (B.t >= 0.85) { B.phase = 'drop'; B.t = 0; G.audio.roar(); }
+    } else if (B.phase === 'drop') {
+      B.t += dt;
+      const b = B.boss;
+      const k = Math.min(1, B.t / 0.55);
+      b.y = b.dropY0 + (b.landY - b.dropY0) * (k * k);
+      b.time += dt;
+      if (k >= 1) {
+        b.y = b.landY;
+        B.phase = 'banner'; B.t = 0;
+        game.shake(8); game.hitStop(0.06);
+        G.audio.land(); G.audio.roar();
+        G.particles.burst(b.x, b.y + 8, 28, { speed: 120, life: 0.55, color: ['#8a6440', '#b5835a', '#e3b081', PAL.w], size: 2 });
+        game.banner = 2.6; game.bannerText = B.def.name;
+      }
+    } else if (B.phase === 'banner') {
+      B.t += dt;
+      B.boss.time += dt;
+      if (B.t >= 1.5) {
+        B.phase = 'fight'; B.t = 0; B.barT = 0;
+        const b = B.boss;
+        b.cd = 1.1; b.state = 'chase'; b.facing = Math.PI / 2;
+        game.enemies.push(b);
+      }
+    } else if (B.phase === 'fight') {
+      B.barT = Math.min(1, B.barT + dt * 2.4);
+      const b = B.boss;
+      if (b.dead) {
+        B.phase = 'defeated'; B.t = 0;
+        game.bossKilled[B.key] = 1;
+        const ei = game.enemies.indexOf(b);
+        if (ei >= 0) game.enemies.splice(ei, 1);
+        game.shake(6); G.audio.roar();
+        // 背后隐藏的梯子：从下往上（离 Boss 战场近的一格先出现）一格一格出现
+        const cells = [];
+        if (G.world.hiddenStairs) for (const kk of G.world.hiddenStairs) cells.push({ tx: kk % G.MW, ty: Math.floor(kk / G.MW) });
+        cells.sort((a, b2) => b2.ty - a.ty || a.tx - b2.tx);
+        if (cells.length) game.ladderReveal = { cells: cells, idx: 0, t: 0.8 };
+      }
+    }
+  }
+
   // 切换到第 i 张地图：重建营地/篝火/敌人（玩家对象保留）
   function enterMap(i) {
-    G.world.load(i);
+    const def = bossDefForIndex(i);
+    const killed = !!(def && game.bossKilled[bossKeyForIndex(i)]);
+    G.world.load(i, { hideStairs: !!def && !killed });
     game.mapIdx = i;
     game.camps = G.world.camps.map((c) => ({ x: c.x, y: c.y, types: c.types }));
     game.saves = G.world.saves.map((s) => ({ x: s.x, y: s.y, cool: false, lit: false }));
@@ -1113,6 +1225,7 @@
     game.trial = null;
     game.tip = null;
     spawnAll();
+    setupBossMap(i, def, killed);
   }
 
   // ================= 第一章开场教学：醒来 → 独白 → 移动/跳跃提示 → 在破船边拾取「破损的铁枪」→ 学会攻击 =================
@@ -1225,6 +1338,9 @@
     game.chestGot = {};
     game.npcTalked = {};
     game.unlockedCaves = {};
+    game.bossKilled = {};
+    game.boss = null;
+    game.ladderReveal = null;
     game.trial = null;
     game.tutorial = null;
     game.tip = null;
@@ -1260,6 +1376,7 @@
       game.thrown.length = 0;
       G.particles.list.length = 0;
       spawnAll();
+      setupBossForCurrentMap();   // 复活时重置 Boss 战（未击败的 Boss 重新登场）
     }
     // 篝火坐标要按复活地图（game.saveMap）里的篝火表取：当前地图可能没有篝火（没有 B 的地图不再把出生点当篝火）
     const sp = (hasSave && game.saves[game.saveIdx]) ? game.saves[game.saveIdx] : null;
@@ -1306,6 +1423,7 @@
     G.audio.chest();
     G.particles.burst(sp.x, sp.y - 6, 22, { speed: 80, life: 0.6, color: [PAL.y, PAL.o, PAL.w], size: 2 });
     spawnAll();
+    if (game.boss) setupBossForCurrentMap();   // 篝火会清空敌人：在 Boss 地图休息时顺带重置 Boss 战
     saveNow();   // 存到当前档位（记录血量、击杀、游戏时间等）
   }
 
@@ -1590,6 +1708,8 @@
       G.particles.update(dt);
       return;
     }
+    // Boss 战演出 & 梯子逐格出现（对话暂停由上面的 game.ui 分支处理）
+    if (game.boss || game.ladderReveal) updateBossScript(dt, p);
     // 动态地形：圆石（推动 / 下沉动画）与浮动平台（往返移动、载人）
     if (G.world.updatePushStones) G.world.updatePushStones(dt);
     if (G.world.updatePlatforms) G.world.updatePlatforms(dt, p);
@@ -1618,6 +1738,7 @@
     for (let i = 0; i < es.length; i++) {
       for (let j = i + 1; j < es.length; j++) {
         const a = es[i], b = es[j];
+        if (a.isBoss || b.isBoss) continue;   // Boss 体型巨大、不会被敌人 / 主角推来推去
         const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.01;
         const min = (a.w + b.w) / 2;
         if (d < min) {
@@ -1628,6 +1749,7 @@
       }
     }
     for (const e of es) {
+      if (e.isBoss) continue;
       const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 0.01;
       const min = (e.w + p.w) / 2;
       if (d < min) G.world.move(e, (dx / d) * (min - d), (dy / d) * (min - d));
@@ -1868,8 +1990,38 @@
     }
 
     G.particles.update(dt);
-    G.world.updateCam(p.x, p.y - 6, dt);
+    // 镜头：「头顶感叹号」阶段镜头仍看着主角（要看到公主头上的感叹号）；Boss 掉落 / 横幅阶段镜头跟到 Boss 身上，开打后回到主角
+    let camX = p.x, camY = p.y - 6;
+    const Bc = game.boss;
+    if (Bc && (Bc.phase === 'drop' || Bc.phase === 'banner')) { camX = Bc.boss.x; camY = Bc.boss.y + 10; }
+    G.world.updateCam(camX, camY, dt);
     game.shakeAmt = Math.max(0, game.shakeAmt - dt * 18);
+  }
+
+  // Boss 血条（画布底部居中；Boss 战开始后从下方滑入）
+  function drawBossBar() {
+    const B = game.boss;
+    if (!B || B.phase !== 'fight' || B.boss.dead) return;
+    const b = B.boss;
+    const k = B.barT;
+    const w = 156, h = 7;
+    const x0 = Math.round((G.W - w) / 2), y0 = Math.round(G.H - 17 + (1 - k) * 14);
+    G.px(x0 - 3, y0 - 3, w + 6, h + 6, PAL.k);
+    G.px(x0 - 2, y0 - 2, w + 4, h + 4, PAL.y);
+    G.px(x0 - 1, y0 - 1, w + 2, h + 2, PAL.k);
+    G.px(x0, y0, w, h, '#3a1420');
+    const fw = Math.max(0, Math.round(w * b.hp / b.maxHp));
+    if (fw > 0) {
+      G.px(x0, y0, fw, h, PAL.r);
+      G.px(x0, y0, fw, 1, '#ff9a9a');
+      G.px(x0, y0 + 1, fw, 1, PAL.o);
+      G.px(x0, y0 + h - 1, fw, 1, '#8a1f32');
+    }
+    // 按血量上限每 4 点画一道刻线
+    for (let i = 4; i < b.maxHp; i += 4) {
+      const tx = x0 + Math.round(w * i / b.maxHp);
+      G.px(tx, y0, 1, h, 'rgba(24,20,37,0.55)');
+    }
   }
 
   function hud() {
@@ -1913,6 +2065,8 @@
     // 右上角只显示怪物碎片数量
     const xx = String(game.xp);
     G.text(xx, G.W - 6 - G.textWidth(xx), 6, '#8fd8ff', { shadow: PAL.k });
+
+    drawBossBar();
 
     // 横幅：纯英文用像素字体画在画布上；含中文的（章节名等）用 HTML 横幅显示在画布上方
     if (game.banner > 0 && !hasCJK(game.bannerText) && (game.banner > 0.3 || ((game.time * 12) | 0) % 2 === 0)) {
@@ -2356,10 +2510,19 @@
     for (const fo of G.world.fortresses) list.push(fo);     // 钢铁堡垒（15×9）
     for (const dc of G.world.darkCastles) list.push(dc);    // 黑暗城堡（17×9）
     for (const cl of G.world.ceilings) list.push(cl);       // 洞穴顶部：按 y 排序（和树一样）——不可通过，站在它北侧时被北侧屋檐遮住下半身
+    const Bdraw = game.boss;
+    if (Bdraw && (Bdraw.phase === 'drop' || Bdraw.phase === 'banner')) list.push(Bdraw.boss);   // Boss 登场演出（掉落 / 横幅）时还没进敌人列表，单独参与 y 排序绘制
     list.sort((a, b) => a.y - b.y);
     for (const e of list) e.shadow(c);
     for (const e of list) e.draw(c);
     if (waking) drawWaking(c);
+    // Boss 登场前：主角头顶弹出感叹号
+    if (game.boss && game.boss.phase === 'mark') {
+      const pl = game.player;
+      const mx = Math.round(pl.x - c.x) - 3;
+      const my = Math.round(pl.y - c.y) - 23 - Math.max(0, Math.round(pl.z - pl.visSurf)) + Math.round(Math.sin(game.time * 16) * 1.5);
+      G.text('!', mx, my, PAL.y, { scale: 2, shadow: PAL.k });
+    }
     for (const s of game.shots) {
       const sxo = Math.round(s.x - c.x), syo = Math.round(s.y - c.y), sy = syo - (s.vs != null ? s.vs : s.z);   // s.z 是绝对高度（高台上的弹丸更高）；绘制按相对台面的高度 s.vs
       ctx.fillStyle = 'rgba(0,0,0,0.25)';
