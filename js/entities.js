@@ -1763,6 +1763,10 @@
       if (this.hp <= 0) {
         this.hp = 0; this.dead = true;
         G.particles.burst(this.x, this.y - 4, 36, { speed: 140, life: 0.7, color: [PAL.P, PAL.d, PAL.r, PAL.w], size: 2 });
+      } else if (this.state === 'stun') {
+        // 晕倒时被主角打中一下就解除眩晕，立刻醒来继续追
+        this.state = 'chase'; this.st = 0; this.cd = 0.5;
+        G.particles.burst(this.x, this.y - 30, 8, { speed: 70, life: 0.3, color: [PAL.y, PAL.w], size: 2 });
       }
     }
 
