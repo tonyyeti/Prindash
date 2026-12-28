@@ -1588,7 +1588,7 @@
   }
 
   // ================= Boss：「盘踞在试炼洞穴的巨型洞穴蛛」 =================
-  // 放大 3 倍的洞穴蛛（42×30，两帧走路），正面发光的眼睛才是受击点：只有从正面扇形内攻击才掉血，打到脚 / 背 / 侧面只有火花不掉血。
+  // 放大 3 倍的洞穴蛛（42×30，两帧走路），正面（眼睛一侧）才是受击点：只有从正面扇形内攻击才掉血，打到脚 / 背 / 侧面只有火花不掉血。
   // 两种攻击：① 瞄准线蓄力后高速直线冲刺（撞到墙壁 / 不可通行地形会晕倒 5 秒、头上冒星星，伤害 1）；
   //          ② 抬起一只前脚扫荡正前方大扇形区域（伤害 1，跳起来可以躲）。
   const BOSS_CHASE_SPD = 40, BOSS_LUNGE_WIND = 0.75, BOSS_LUNGE_SPD = 230, BOSS_LUNGE_MAX_T = 1.15, BOSS_LUNGE_REST = 0.85;
@@ -1770,21 +1770,6 @@
       // 扫荡蓄力 / 扫荡时身体抬起一点（像用脚撑起来）
       const lift = (this.state === 'sweepWind' || this.state === 'sweep') ? 2 : 0;
       G.draw(this.flash > 0 ? s.white : s.img, ox - s.w / 2 + jx, oy + 11 - s.h - lift);
-
-      // 正面发光的眼睛（朝向哪边，哪边就是唯一受击点；蓄力时发白，晕倒时闭眼闪烁）
-      const ex = ox + Math.cos(fa) * 10, ey = oy - 3 + Math.sin(fa) * 7;
-      const px = -Math.sin(fa), py = Math.cos(fa);
-      const blink = this.state === 'stun' ? ((t * 6) | 0) % 2 === 0 : true;
-      for (const sgn of [-4, 4]) {
-        const lx = Math.round(ex + px * sgn), ly = Math.round(ey + py * sgn * 0.8);
-        G.px(lx - 2, ly - 2, 4, 4, PAL.k);
-        if (blink) {
-          G.px(lx - 1, ly - 1, 2, 2, windup ? PAL.w : PAL.r);
-          G.px(lx - 1, ly - 1, 1, 1, PAL.y);
-        } else {
-          G.px(lx - 1, ly, 2, 1, PAL.d);
-        }
-      }
 
       if (this.state === 'lungeWind') {
         // 冲刺瞄准线（闪烁的虚线，从正面延伸出去）
