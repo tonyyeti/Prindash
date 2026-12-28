@@ -68,6 +68,7 @@
   const SLIDE_T = 0.18;      // 冲过岩石却停在岩石上时，滑回起冲一侧的时长
   const PIT_FALL_T = 0.55;   // 掉进洞穴深坑的掉落动画时长（播完再扣 1 颗心并回到安全点）
   const PUSH_T = (G.world && G.world.PUSH_T) || 0.3;   // 推圆石移动一格的时长（和 world.js 的 PUSH_T 一致）
+  const CLIMB_SPEED = 38;    // 爬楼梯速度（像素 / 秒：大约每格 0.42 秒）
   const PARRY_T = 0.22;      // 武士道指环：按下左键后的格挡窗口
   const PARRY_FX = 0.28;     // 十字斩特效时长
   const PRAY_T = 3;          // 祈祷蓄力时长（秒）
@@ -309,6 +310,7 @@
       this.slideT = 0; this.slideX0 = 0; this.slideY0 = 0; this.slideZ0 = 0; this.slideX1 = 0; this.slideY1 = 0;
       this.pitT = 0; this.pitX = 0; this.pitY = 0;   // 掉进洞穴深坑的掉落动画计时（>0 时正在往下掉，不接受操作）
       this.pushT = 0; this.pushDx = 0; this.pushDy = 0; this.pushX0 = 0; this.pushY0 = 0;   // 推圆石的动画计时（>0 时主角和圆石一起滑一格，不接受操作）
+      this.climbDir = 0; this.climbTx = 0; this.climbExitZ = 0; this.climbExitTy = 0;   // 爬楼梯状态：0 = 没在爬；-1 往上（北）爬 / +1 往下（南）爬；climbTx 楼梯列；climbExitTy 出口行；climbExitZ 出口落脚台面高度
       this.walkT = 0; this.trail = [];
     }
 
@@ -379,6 +381,53 @@
 
       let mx = inp.axisX(), my = inp.axisY();
       const ml = Math.hypot(mx, my);
+      // 爬楼梯：站在楼梯南侧朝北走（爬上去）或北侧朝南走（爬下去）→ 进入攀爬状态（打断挥击 / 冲刺 / 祈祷等）
+      if (this.climbDir === 0 && this.dashT <= 0 && this.ultiT <= 0 && ml > 0 && Math.abs(mx) < 0.5 && Math.abs(my) > 0.5 && G.world.findClimb) {
+        const gz0 = G.world.surface(this);
+        if (this.z <= gz0 + 0.01 && this.vz <= 0) {
+          const cdir = my < 0 ? -1 : 1;
+          const cl = G.world.findClimb(this, cdir);
+          if (cl) {
+            this.climbDir = cdir;
+            this.climbTx = cl.tx;
+            this.climbExitTy = cl.exit.ty;
+            this.climbExitZ = cl.exit.z || 0;
+            this.facing = -Math.PI / 2;   // 背对镜头（朝上）
+            this.vx = 0; this.vy = cdir * CLIMB_SPEED;
+            this.kx = 0; this.ky = 0; this.vz = 0;
+            this.dashT = 0; this.swingT = 0; this.ultiT = 0; this.prayT = 0; this.parryT = 0;
+            this.trail.length = 0;
+            this.walkT = 0;
+            this.air = false;
+          }
+        }
+      }
+      if (this.climbDir !== 0) {
+        // 攀爬中：不接受操作（不能攻击 / 冲刺 / 跳跃），背对镜头沿楼梯竖直移动；走到楼梯尽头的可站立地面才结束
+        const TT = G.TILE;
+        const colX = (this.climbTx + 0.5) * TT;
+        const dxs = colX - this.x, mxs = 110 * dt;
+        this.x += dxs > mxs ? mxs : dxs < -mxs ? -mxs : dxs;
+        this.y += this.climbDir * CLIMB_SPEED * dt;
+        this.facing = -Math.PI / 2;
+        this.vx = 0; this.vy = this.climbDir * CLIMB_SPEED;
+        this.kx = 0; this.ky = 0; this.vz = 0;
+        this.walkT += dt;
+        const cy = Math.floor(this.y / TT);
+        if (cy === this.climbExitTy) {
+          const endY = (cy + 0.5) * TT;
+          if ((this.climbDir < 0 && this.y <= endY) || (this.climbDir > 0 && this.y >= endY)) {
+            this.x = colX; this.y = endY;
+            this.climbDir = 0;
+            this.vx = 0; this.vy = 0; this.walkT = 0;
+            this.z = this.climbExitZ || 0;
+            this.visSurf = this.z;
+            this.vz = 0; this.air = false;
+            this.safeX = this.x; this.safeY = this.y; this.safeZ = this.z;
+          }
+        }
+        return;
+      }
       if (ml > 0) {
         mx /= ml;
         my /= ml;

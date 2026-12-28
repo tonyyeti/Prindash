@@ -24,6 +24,7 @@
   const T_STATUE_BROKEN = 20;  // Q 破损鸟人石像（阻挡，动态 y 排序；破了一只翅膀和头部）
   const T_PUSHROCK = 21;       // r 圆石（可推动的圆石，阻挡，动态 y 排序；主角从上下左右推它移动一格，推进洞穴深坑 / 水里会掉下去）
   const T_PLATFORM = 22;       // 浮动平台当前占的格子（可走；平台沿设定路线来回移动，离开后还原成脚下地形，u 格的脚下默认是洞穴深坑）
+  const T_STAIRS = 23;         // s 楼梯（画在洞穴岩壁 / 山地 / 高台等上的台阶：阻挡，主角从南侧朝北走就爬上去、从北侧朝南走就爬下去，攀爬时背对镜头、不能攻击/冲刺/跳跃）
   // 放在高台上的地面地标（篝火 B / 出生点 S / 商人 M / 铁匠 F / 铁砧 a / 铁块 i / 试炼碑 T / 宝箱 c / 怪物营地 0-9）：
   // 上下左右至少有 2 格是 '^' 时，地标脚下那格仍算高台顶面（不在高台中间留出一个坑）；放在平地上就保持普通地面
   const HIGH_MARKS = 'BSMFaicTnjyP0123456789';
@@ -54,7 +55,7 @@
       GRASS: T_GRASS, ROCK: T_ROCK, WATER: T_WATER, HIGH: T_HIGH, SAND: T_SAND, TREE: T_TREE, BOULDER: T_BOULDER, DOCK: T_DOCK,
       ANCIENT_TREE: T_ANCIENT_TREE, MOSS: T_MOSS, CAVE_WALL: T_CAVE_WALL, CAVE_FLOOR: T_CAVE_FLOOR,
       DUNGEON_WALL: T_DUNGEON_WALL, DUNGEON_FLOOR: T_DUNGEON_FLOOR, SNOW_PEAK: T_SNOW_PEAK, SNOW: T_SNOW,
-      MOUNTAIN: T_MOUNTAIN, CAVE_CEIL: T_CAVE_CEIL, CAVE_PIT: T_CAVE_PIT, STATUE: T_STATUE, STATUE_BROKEN: T_STATUE_BROKEN, PUSHROCK: T_PUSHROCK, PLATFORM: T_PLATFORM
+      MOUNTAIN: T_MOUNTAIN, CAVE_CEIL: T_CAVE_CEIL, CAVE_PIT: T_CAVE_PIT, STATUE: T_STATUE, STATUE_BROKEN: T_STATUE_BROKEN, PUSHROCK: T_PUSHROCK, PLATFORM: T_PLATFORM, STAIRS: T_STAIRS
     },
     start: null, camps: [], saves: [], portals: [], npcs: [], trials: [], boats: [], trees: [], boulders: [], rocks: [], pickups: [], houses: [],
     castles: [], ancientTrees: [], peaks: [], abbeys: [], fortresses: [], darkCastles: [], spear: null, chests: [], necklaces: [], torches: [], ceilings: [], caveOpenCells: new Set(), lockedCaves: [], statues: [], pushStones: [], platforms: [],
@@ -82,7 +83,7 @@
   //         r 圆石（可推动的圆石：占一格、阻挡；主角从上下左右贴着推它移动一格，推的动画；推进阻挡地形无效，推进洞穴深坑 / 水里会掉下去消失）
   //         u 浮动平台（初始平台格：连成一片的一组是一块平台；平台表面是洞穴地面、最南侧一行是朝南山崖贴图；离开后脚下是洞穴深坑；路线在 map.platRoutes 里配置，来回移动并带着站在上面的主角）
   // 嵌在阻挡地形（洞穴岩壁 / 洞穴顶部 / 岩石 / 山地等）里、只有北侧朝可走地面的普通山洞（「山洞在可走地面南侧」）的判定
-  const solidForCave = (t) => t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK;
+  const solidForCave = (t) => t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS;
   // 返回顶行（北侧没有同组山洞格的格子）的连续横段 [{ ty, x0, n }]；不符合「嵌在墙里、唯一朝北开口朝可走地面」时返回 null
   function caveOpeningRuns(cells) {
     const set = new Set();
@@ -250,6 +251,7 @@
             world.pushStones.push(stone);
           }
         }
+        else if (ch === 's') t = T_STAIRS;   // 楼梯：画在洞穴岩壁 / 山地 / 高台等上的台阶（阻挡；主角可从南侧朝北爬上去 / 从北侧朝南爬下去）
         else if (ch === 'u') {
           // 浮动平台（初始格）：烘焙时先按洞穴深坑画（平台离开后露出的就是坑），烘焙完后由 initWorldDynamics 按连通块建成浮动平台并把当前占的格换成 T_PLATFORM
           t = T_CAVE_PIT;
@@ -478,7 +480,10 @@
               caves.push({ x: (ec.tx - c0) * T, y: (ec.ty + 1 - r0) * T });   // 洞口拱门画在 G 格下面那一行（崖壁 / 山脚）
             }
           }
-          const comp = { c0: c0, c1: c1, r0: r0, r1: r1, cliffBase: cliffBase, caves: caves, seed: (c0 * 7 + r0 * 13 + (c1 - c0) * 5 + (r1 - r0) * 3) | 0 };
+          // 山体包围框里的楼梯格（s）：整座山按包围框绘制，会盖住嵌在山体里 / 山脚崖壁上的楼梯 → 画山时把这些格抠掉
+          const holes = [];
+          for (let yy = r0; yy <= r1 + (cliffBase ? 1 : 0); yy++) for (let xx = c0; xx <= c1; xx++) if (world.tiles[yy * MW + xx] === T_STAIRS) holes.push({ x: xx - c0, y: yy - r0 });
+          const comp = { c0: c0, c1: c1, r0: r0, r1: r1, cliffBase: cliffBase, caves: caves, holes: holes, seed: (c0 * 7 + r0 * 13 + (c1 - c0) * 5 + (r1 - r0) * 3) | 0 };
           world.peaks.push({
             x: ((c0 + c1 + 1) / 2) * T, y: (r1 + 1) * T - 3,
             shadow() {},
@@ -654,7 +659,7 @@
     // 洞穴顶部 d / 洞穴深坑 p 也不贡献底土：按周围地面推断（坑底下 / 洞顶下的底土和周围一致，再由它们自己盖在上面）
     const isBlocker = (t) => t === T_ROCK || t === T_BOULDER || t === T_TREE || t === T_ANCIENT_TREE ||
       t === T_CAVE_WALL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_CAVE_CEIL || t === T_CAVE_PIT ||
-      t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK;
+      t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS;
     const borderCell = (tx, ty) => tx === 0 || ty === 0 || tx === MW - 1 || ty === MH - 1;
     const ground = new Int8Array(MW * MH).fill(-1);
     for (let ty = 0; ty < MH; ty++) {
@@ -1287,6 +1292,35 @@
       for (const r of merged) paintCaveMouth(x, r.x0 * T, r.r0 * T, r.n * T, (r.r1 - r.r0 + 1) * T);
     }
 
+    // 4.9) 楼梯（s）：画在洞穴岩壁 / 山地 / 高台 / 地牢墙等上的台阶。底色按四周宿主地形取（北侧紧挨高台 / 山地时按崖壁色），中间 4 级自下而上的石阶 + 两侧立边
+    for (let ty = 1; ty < MH - 1; ty++) {
+      for (let tx = 1; tx < MW - 1; tx++) {
+        if (tileAt(tx, ty) !== T_STAIRS) continue;
+        const px = tx * T, py = ty * T;
+        const up = tileAt(tx, ty - 1), dn = tileAt(tx, ty + 1), lf = tileAt(tx - 1, ty), rt = tileAt(tx + 1, ty);
+        const nb = [up, lf, rt, dn];
+        let st = 'cave';
+        if (up === T_HIGH || up === T_MOUNTAIN || up === T_SNOW_PEAK) st = 'cliff';
+        else if (nb.indexOf(T_CAVE_WALL) >= 0) st = 'cave';
+        else if (nb.indexOf(T_DUNGEON_WALL) >= 0) st = 'dungeon';
+        else if (nb.indexOf(T_MOUNTAIN) >= 0 || nb.indexOf(T_SNOW_PEAK) >= 0) st = 'rock';
+        else if (nb.indexOf(T_HIGH) >= 0) st = 'high';
+        const P = STAIRS_PAL[st];
+        x.fillStyle = P.base; x.fillRect(px, py, T, T);
+        x.fillStyle = P.blob;
+        for (let i = 0; i < 3; i++) x.fillRect(px + ((Math.random() * 12) | 0), py + 2 + ((Math.random() * 12) | 0), 3 + ((Math.random() * 3) | 0), 2);
+        // 两侧立边（深色木/石边框）
+        x.fillStyle = P.rail; x.fillRect(px + 1, py, 2, T); x.fillRect(px + T - 3, py, 2, T);
+        // 4 级台阶：每级 4px 高，顶面受光棱 / 踏面 / 前沿阴影（自下而上）
+        for (let i = 0; i < 4; i++) {
+          const sy = py + i * 4;
+          x.fillStyle = P.light; x.fillRect(px + 3, sy, T - 6, 1);
+          x.fillStyle = P.mid; x.fillRect(px + 3, sy + 1, T - 6, 2);
+          x.fillStyle = P.dark; x.fillRect(px + 3, sy + 3, T - 6, 1);
+        }
+      }
+    }
+
     // 5) 路口格：土路（游戏里不画箭头，只在编辑器里显示方向）；山洞格不铺土路
     //    在高台顶面上的路口（所在格仍算高台顶面）：土路铺在高台顶上，只补回南侧台面倒角、不画北/西/东侧壁（土路直接铺到高台边缘）
     for (const pt of world.portals) {
@@ -1704,6 +1738,57 @@
     }
   };
 
+  // ================= 楼梯（s）：攀爬 =================
+  // 楼梯格本身阻挡（和其他墙一样），但主角可以从南侧朝北走（爬上去）或从北侧朝南走（爬下去）进入攀爬：
+  // 沿同一列连续楼梯格竖直移动（背对镜头，不能攻击 / 冲刺 / 跳跃），走到尽头的地面 / 高台才结束
+  const STAIRS_PAL = {
+    cliff: { base: '#9a6844', blob: '#7a5033', rail: '#3a2418', light: '#f0c28e', mid: '#c99565', dark: '#553524' },
+    cave: { base: '#4a3324', blob: '#573e2c', rail: '#22170f', light: '#d0a070', mid: '#8a6440', dark: '#3a2418' },
+    dungeon: { base: '#343950', blob: '#3c4259', rail: '#1a1d2b', light: '#b6c2dd', mid: '#6f7aa3', dark: '#2a2f42' },
+    rock: { base: '#4e5870', blob: '#59647e', rail: '#232838', light: '#c9d4e6', mid: '#8b9bb4', dark: '#3f475b' },
+    high: { base: '#446b3f', blob: '#4c7a45', rail: '#2a3d2a', light: '#e3b081', mid: '#b5835a', dark: '#6b4630' }
+  };
+  // 楼梯出口能不能站人（和圆石 stoneCanEnter 同一套判断：可走地面 / 高台；宝箱、大建筑不行）
+  world.stairsExitOK = function (tx, ty) {
+    if (tx < 1 || ty < 1 || tx >= MW - 1 || ty >= MH - 1) return false;
+    const t = tileAt(tx, ty);
+    if (t !== T_GRASS && t !== T_SAND && t !== T_DOCK && t !== T_MOSS && t !== T_CAVE_FLOOR && t !== T_DUNGEON_FLOOR && t !== T_SNOW && t !== T_HIGH) return false;
+    if (world.chestTiles && world.chestTiles.has(ty * MW + tx)) return false;
+    for (const hs of world.houses) if (tx >= hs.tx0 && tx <= hs.tx1 && ty >= hs.ty0 && ty <= hs.ty1) return false;
+    for (const cs of world.castles) if (tx >= cs.tx0 && tx <= cs.tx1 && ty >= cs.ty0 && ty <= cs.ty1) return false;
+    for (const ab of world.abbeys) if (tx >= ab.tx0 && tx <= ab.tx1 && ty >= ab.ty0 && ty <= ab.ty1) return false;
+    for (const fo of world.fortresses) if (tx >= fo.tx0 && tx <= fo.tx1 && ty >= fo.ty0 && ty <= fo.ty1) return false;
+    for (const dc of world.darkCastles) if (tx >= dc.tx0 && tx <= dc.tx1 && ty >= dc.ty0 && ty <= dc.ty1) return false;
+    return true;
+  };
+  // 从楼梯格 (tx,ty) 沿 dir（-1 北 / +1 南）穿过连成一列的楼梯格，返回出口格 { tx, ty, z }；出口不能站人就返回 null
+  world.stairsRun = function (tx, ty, dir) {
+    let cy = ty + dir;
+    for (let i = 0; i < 32; i++) {
+      if (cy < 1 || cy >= MH - 1) return null;
+      const t = tileAt(tx, cy);
+      if (t === T_STAIRS) { cy += dir; continue; }
+      if (!world.stairsExitOK(tx, cy)) return null;
+      return { tx: tx, ty: cy, z: t === T_HIGH ? CLIFF_H : 0 };
+    }
+    return null;
+  };
+  // 主角贴着楼梯准备攀爬：只查主角中心所在的这一列，朝 dir 方向紧挨着的那一行（主角所在格的上一行 / 下一行）是楼梯格，
+  // 主角前缘已经贴到楼梯格边上（碰撞是按整步移动判定的，停住时离边最多差 1.6px），且整列楼梯能通到可站立的出口
+  world.findClimb = function (p, dir) {
+    const tx = Math.floor(p.x / T);
+    if (tx < 1 || tx >= MW - 1) return null;
+    const ty = Math.floor(p.y / T) + dir;
+    if (ty < 1 || ty >= MH - 1 || tileAt(tx, ty) !== T_STAIRS) return null;
+    const edge = dir < 0 ? (ty + 1) * T : ty * T;   // 楼梯格朝向主角的那条边
+    const front = dir < 0 ? (p.y - p.h / 2) : (p.y + p.h / 2);
+    const gap = dir < 0 ? front - edge : edge - front;
+    if (gap < -0.6 || gap > 4.5) return null;
+    const exit = world.stairsRun(tx, ty, dir);
+    if (!exit) return null;
+    return { tx: tx, ty: ty, exit: exit };
+  };
+
   // 洞穴顶部（d）：一整块连通区域画成纯黑岩顶 + 洞穴岩壁色的岩边（只描在不挨着洞穴顶部的边上）
   // 作为前景层参与 y 排序（和树一样）：北侧边缘向上多伸出一截屋檐，站在洞顶北侧的角色下半身会被它遮住。px, py 为包围框左上角屏幕坐标
   world.drawCaveCeiling = function (ctx, px, py, comp) {
@@ -1857,6 +1942,17 @@
     // 山地：整座山连同最下面一格的崖壁一起画（岩体同色调、同纹理一路接到底），不依赖烘焙崖壁 → 山峰与底部没有断层
     const SKIRT = comp.cliffBase ? T : 0;
     const HH = H + SKIRT;
+    // 山体包围框里 / 山脚崖壁上嵌着楼梯（s）：抠掉这些格子，让底图上烘焙的楼梯露出来
+    const holes = comp.holes || [];
+    let clipped = false;
+    if (holes.length) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(px - 20, py - 110, W + 40, HH + 130);
+      for (const h of holes) ctx.rect(px + h.x * T, py + h.y * T, T, T);
+      ctx.clip('evenodd');
+      clipped = true;
+    }
     const seed = ((comp.seed || 1) * 2654435761) >>> 0;
     // 山顶高出最上行的像素：单格 18，越宽越高（上限 72）；不在北边缘时最高不超出地图上边界
     // 贴着地图北边缘（第 0 行是不可编辑的边界墙，放在第 1 行就算贴北边）：不画山顶，山体（山顶→山腰整段）直接向上延伸到地图上边界外
@@ -2102,6 +2198,7 @@
         }
       }
     }
+    if (clipped) ctx.restore();
   };
 
   // 巨岩：px, py 为所在格左上角的屏幕坐标（精灵 16x24，底边与格子底边对齐，向上高出 8px）
@@ -3008,7 +3105,7 @@
     for (let ty = y0; ty <= y1; ty++) {
       for (let tx = x0; tx <= x1; tx++) {
         const t = tileAt(tx, ty);
-        if (t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK) return true;   // 树 / 巨岩 / 古树 / 洞壁 / 洞穴顶部 / 地牢墙 / 雪峰 / 山地 / 鸟人石像 / 圆石：任何高度都挡（跳/空中冲刺也过不去）
+        if (t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS) return true;   // 树 / 巨岩 / 古树 / 洞壁 / 洞穴顶部 / 地牢墙 / 雪峰 / 山地 / 鸟人石像 / 圆石 / 楼梯：任何高度都挡（跳/空中冲刺也过不去；楼梯只能通过攀爬穿过）
         if (world.chestTiles && world.chestTiles.has(ty * MW + tx)) return true;   // 宝箱：实心（主角贴着它就能打开，不会站上去把宝箱挡在身后）
         if (t === T_ROCK && !(e.dashT > 0 && e.air)) return true;    // 普通岩石：只有空中冲刺能越过（跳跃 / 地面冲刺都过不去）
         if (t === T_HIGH && z < CLIFF_H - 2) return true;
@@ -3097,7 +3194,7 @@
     for (const fo of world.fortresses) if (tx >= fo.tx0 && tx <= fo.tx1 && ty >= fo.ty0 && ty <= fo.ty1) return true;
     for (const dc of world.darkCastles) if (tx >= dc.tx0 && tx <= dc.tx1 && ty >= dc.ty0 && ty <= dc.ty1) return true;
     const t = tileAt(tx, ty);
-    if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK) return true;
+    if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS) return true;
     return t === T_HIGH && (z || 0) < CLIFF_H;
   };
 
@@ -3109,7 +3206,7 @@
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
         const t = tileAt(tx, ty);
-        if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK) rects.push([tx * T, ty * T, tx * T + T, ty * T + T]);
+        if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS) rects.push([tx * T, ty * T, tx * T + T, ty * T + T]);
       }
     }
     for (const hs of world.houses) {
