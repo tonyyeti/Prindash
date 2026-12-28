@@ -67,6 +67,7 @@
   const ULT_T = 0.28;        // 终结突刺（Q）时长
   const SLIDE_T = 0.18;      // 冲过岩石却停在岩石上时，滑回起冲一侧的时长
   const PIT_FALL_T = 0.55;   // 掉进洞穴深坑的掉落动画时长（播完再扣 1 颗心并回到安全点）
+  const PUSH_T = (G.world && G.world.PUSH_T) || 0.3;   // 推圆石移动一格的时长（和 world.js 的 PUSH_T 一致）
   const PARRY_T = 0.22;      // 武士道指环：按下左键后的格挡窗口
   const PARRY_FX = 0.28;     // 十字斩特效时长
   const PRAY_T = 3;          // 祈祷蓄力时长（秒）
@@ -307,6 +308,7 @@
       this.dashX = x; this.dashY = y;              // 本轮冲刺的起点（被岩石挡落时滑回这里）
       this.slideT = 0; this.slideX0 = 0; this.slideY0 = 0; this.slideZ0 = 0; this.slideX1 = 0; this.slideY1 = 0;
       this.pitT = 0; this.pitX = 0; this.pitY = 0;   // 掉进洞穴深坑的掉落动画计时（>0 时正在往下掉，不接受操作）
+      this.pushT = 0; this.pushDx = 0; this.pushDy = 0; this.pushX0 = 0; this.pushY0 = 0;   // 推圆石的动画计时（>0 时主角和圆石一起滑一格，不接受操作）
       this.walkT = 0; this.trail = [];
     }
 
@@ -344,6 +346,24 @@
         if (this.slideT <= 0) {
           this.z = 0; this.air = false;
           this.safeX = this.x; this.safeY = this.y; this.safeZ = 0;
+        }
+        return;
+      }
+
+      // 推圆石：推石头期间不接受操作，主角朝推的方向滑一格（和圆石同步；圆石本体的滑动在 world.updatePushStones 里推进）
+      if (this.pushT > 0) {
+        this.pushT = Math.max(0, this.pushT - dt);
+        const k = 1 - this.pushT / PUSH_T;
+        this.x = this.pushX0 + this.pushDx * 16 * k;
+        this.y = this.pushY0 + this.pushDy * 16 * k;
+        this.vx = this.pushDx * (16 / PUSH_T); this.vy = this.pushDy * (16 / PUSH_T);
+        this.kx = 0; this.ky = 0;
+        this.walkT += dt;
+        if (this.pushT <= 0) {
+          this.x = this.pushX0 + this.pushDx * 16;
+          this.y = this.pushY0 + this.pushDy * 16;
+          this.vx = 0; this.vy = 0;
+          this.walkT = 0;
         }
         return;
       }
@@ -530,6 +550,25 @@
         }
       }
 
+      // 推圆石：贴着圆石朝它走过去（上下左右四个正方向），站在地面上且没在冲刺 / 出招 / 跳跃时 → 主角和圆石一起往该方向滑一格（推的动画）
+      if (this.dashT <= 0 && this.ultiT <= 0 && this.swingT <= 0 && this.z <= gz + 0.01 && ml > 0 && G.world.tryPushStone) {
+        let pdx = 0, pdy = 0;
+        if (Math.abs(mx) > 0.6 && Math.abs(my) < 0.4) pdx = mx > 0 ? 1 : -1;
+        else if (Math.abs(my) > 0.6 && Math.abs(mx) < 0.4) pdy = my > 0 ? 1 : -1;
+        if (pdx || pdy) {
+          const st = G.world.tryPushStone(this, pdx, pdy);
+          if (st) {
+            this.pushT = PUSH_T;
+            this.pushDx = pdx; this.pushDy = pdy;
+            this.pushX0 = this.x; this.pushY0 = this.y;
+            this.vx = 0; this.vy = 0; this.kx = 0; this.ky = 0;
+            this.facing = Math.atan2(pdy, pdx);
+            this.walkT = 0;
+            return;
+          }
+        }
+      }
+
       G.world.move(this, (this.vx + this.kx) * dt, (this.vy + this.ky) * dt);
       const kd = Math.pow(0.0005, dt);
       this.kx *= kd;
@@ -546,15 +585,17 @@
         const wf = G.world.waterRatio(this.x, this.y - 2, 10, 12);   // 身体区域落在水面上的比例
         // 掉坑判定：采样区域以脚底（this.y）为中心上下对称（±5px），北 / 南 / 西 / 东四个方向都是踏进坑 5px 时就判定掉落（原来往上偏 2px、北侧要陷进 8px 才触发）
         const pf = G.world.pitRatio(this.x, this.y, 10, 10);
-        if (wf >= WATER_SINK && this.dashT <= 0 && !this.canWalkWater) {
+        const onPf = !!(G.world.platformAt && G.world.platformAt(this.x, this.y));   // 脚下是浮动平台贴图（平台移开半格时逻辑格已是坑，但人还站在平台上）
+        if (wf >= WATER_SINK && this.dashT <= 0 && !this.canWalkWater && !onPf) {
           this.fallInWater(game);
-        } else if (pf >= WATER_SINK && this.dashT <= 0) {
+        } else if (pf >= WATER_SINK && this.dashT <= 0 && !onPf) {
           this.fallInPit(game);
         } else {
           // 从南缘落下/没跳上去落到崖壁格里：脚底滑到墙根
           if (surf === 0) G.world.snapToWallBase(this);
-          // 只在整个人都站在实地上（身体采样点没有一个在水里 / 坑上）时记录安全点，浅水里的位置不当作回岸点
-          if (wf === 0 && pf === 0) {
+          // 只在整个人都站在实地上（身体采样点没有一个在水里 / 坑上，且不是站在会移动的浮动平台上）时记录安全点，浅水 / 平台上的位置不当作回岸点
+          const onPlat = onPf || !!(G.world.T && G.world.tileAt(Math.floor(this.x / G.TILE), Math.floor(this.y / G.TILE)) === G.world.T.PLATFORM);
+          if (wf === 0 && pf === 0 && !onPlat) {
             this.safeX = this.x;
             this.safeY = this.y;
             this.safeZ = this.z;

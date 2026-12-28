@@ -22,6 +22,8 @@
   const T_CAVE_PIT = 18;       // p 洞穴深坑（黑色坑 + 洞穴地面色边缘；主角走上去会掉下去扣 1 颗心，类似水面）
   const T_STATUE = 19;         // O 鸟人石像（阻挡，动态 y 排序；鸟人族精灵的棕色石像版）
   const T_STATUE_BROKEN = 20;  // Q 破损鸟人石像（阻挡，动态 y 排序；破了一只翅膀和头部）
+  const T_PUSHROCK = 21;       // r 圆石（可推动的圆石，阻挡，动态 y 排序；主角从上下左右推它移动一格，推进洞穴深坑 / 水里会掉下去）
+  const T_PLATFORM = 22;       // 浮动平台当前占的格子（可走；平台沿设定路线来回移动，离开后还原成脚下地形，u 格的脚下默认是洞穴深坑）
   // 放在高台上的地面地标（篝火 B / 出生点 S / 商人 M / 铁匠 F / 铁砧 a / 铁块 i / 试炼碑 T / 宝箱 c / 怪物营地 0-9）：
   // 上下左右至少有 2 格是 '^' 时，地标脚下那格仍算高台顶面（不在高台中间留出一个坑）；放在平地上就保持普通地面
   const HIGH_MARKS = 'BSMFaicTnjyP0123456789';
@@ -52,10 +54,10 @@
       GRASS: T_GRASS, ROCK: T_ROCK, WATER: T_WATER, HIGH: T_HIGH, SAND: T_SAND, TREE: T_TREE, BOULDER: T_BOULDER, DOCK: T_DOCK,
       ANCIENT_TREE: T_ANCIENT_TREE, MOSS: T_MOSS, CAVE_WALL: T_CAVE_WALL, CAVE_FLOOR: T_CAVE_FLOOR,
       DUNGEON_WALL: T_DUNGEON_WALL, DUNGEON_FLOOR: T_DUNGEON_FLOOR, SNOW_PEAK: T_SNOW_PEAK, SNOW: T_SNOW,
-      MOUNTAIN: T_MOUNTAIN, CAVE_CEIL: T_CAVE_CEIL, CAVE_PIT: T_CAVE_PIT, STATUE: T_STATUE, STATUE_BROKEN: T_STATUE_BROKEN
+      MOUNTAIN: T_MOUNTAIN, CAVE_CEIL: T_CAVE_CEIL, CAVE_PIT: T_CAVE_PIT, STATUE: T_STATUE, STATUE_BROKEN: T_STATUE_BROKEN, PUSHROCK: T_PUSHROCK, PLATFORM: T_PLATFORM
     },
     start: null, camps: [], saves: [], portals: [], npcs: [], trials: [], boats: [], trees: [], boulders: [], rocks: [], pickups: [], houses: [],
-    castles: [], ancientTrees: [], peaks: [], abbeys: [], fortresses: [], darkCastles: [], spear: null, chests: [], necklaces: [], torches: [], ceilings: [], caveOpenCells: new Set(), lockedCaves: [], statues: [],
+    castles: [], ancientTrees: [], peaks: [], abbeys: [], fortresses: [], darkCastles: [], spear: null, chests: [], necklaces: [], torches: [], ceilings: [], caveOpenCells: new Set(), lockedCaves: [], statues: [], pushStones: [], platforms: [],
     mapIndex: 0, name: '', tag: '', template: '',
   });
   world.mapCount = () => MAPS.length;
@@ -77,8 +79,10 @@
   //         j 鸟人族 NPC（只有对话）  y 人鱼族 NPC（只有对话）
   //         O 鸟人石像（站一格的棕色石像，不可通过，按 y 排序动态绘制）  Q 破损鸟人石像（在 O 的基础上破了一只翅膀和头部）
   //         P 石碑（棕色石碑地形：2×1 宽——本格 + 右边一格，可走过但靠近即触发对话，当作 NPC 处理——解析成 tmpl 'stele' 的 NPC，精灵/台词在 js/npcs.js）
+  //         r 圆石（可推动的圆石：占一格、阻挡；主角从上下左右贴着推它移动一格，推的动画；推进阻挡地形无效，推进洞穴深坑 / 水里会掉下去消失）
+  //         u 浮动平台（初始平台格：连成一片的一组是一块平台；平台表面是洞穴地面、最南侧一行是朝南山崖贴图；离开后脚下是洞穴深坑；路线在 map.platRoutes 里配置，来回移动并带着站在上面的主角）
   // 嵌在阻挡地形（洞穴岩壁 / 洞穴顶部 / 岩石 / 山地等）里、只有北侧朝可走地面的普通山洞（「山洞在可走地面南侧」）的判定
-  const solidForCave = (t) => t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN;
+  const solidForCave = (t) => t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK;
   // 返回顶行（北侧没有同组山洞格的格子）的连续横段 [{ ty, x0, n }]；不符合「嵌在墙里、唯一朝北开口朝可走地面」时返回 null
   function caveOpeningRuns(cells) {
     const set = new Set();
@@ -142,6 +146,9 @@
     world.ceilings = [];
     world.caveOpenCells = new Set();   // 在可走地面南侧、嵌在岩壁里的山洞格（渲染成洞穴顶部，和 d 洞顶连成一片）
     world.lockedCaves = [];            // 上锁的山洞（L）各组：{ c0, c1, r0, r1, horn, portal }，游戏里动态画木门 / 解锁后的洞口
+    world.pushStones = [];             // 圆石（r）：{ tx, ty, x, y(中心), pushT, fallT, ... }，主角贴着推会滑到相邻一格
+    world.platRawCells = [];           // 浮动平台（u）的初始格，解析完后按连通块分组成为 world.platforms
+    world.platforms = [];
     world.chestTiles = new Set();   // 宝箱所在的格子（挡住主角/敌人，不能站上去把宝箱挡住；走上去贴着它即打开）
     const grid = M.grid || [];
     const types = M.campTypes || [];
@@ -232,6 +239,21 @@
           // 中心放在两格交界处；连着画了相邻的 P 时只按最左边那格算一座石碑
           if (tx > 0 && row[tx - 1] === 'P') { /* 由左边那格的石碑覆盖 */ }
           else world.npcs.push({ tmpl: 'stele', x: (tx + 1) * T, y: (ty + 0.5) * T, tx: tx, ty: ty, wide: 2, cool: false });
+        }
+        else if (ch === 'r') {
+          // 圆石（可推动的圆石）：占一格、阻挡（跳跃 / 冲刺也过不去）；主角贴着从上下左右推它，会滑到相邻一格（推的动画见 entities.js / world.tryPushStone）
+          t = T_PUSHROCK;
+          if (tx > 0 && ty > 0 && tx < MW - 1 && ty < MH - 1) {
+            const stone = { tx: tx, ty: ty, x: (tx + 0.5) * T, y: (ty + 0.5) * T, pushT: 0, fallT: 0, pushDx: 0, pushDy: 0, pushFromX: (tx + 0.5) * T, pushFromY: (ty + 0.5) * T, sink: false, sinkWater: false, underTile: T_GRASS };
+            stone.shadow = function () {};
+            stone.draw = function (cam) { world.drawPushStone(G.ctx, stone, cam); };
+            world.pushStones.push(stone);
+          }
+        }
+        else if (ch === 'u') {
+          // 浮动平台（初始格）：烘焙时先按洞穴深坑画（平台离开后露出的就是坑），烘焙完后由 initWorldDynamics 按连通块建成浮动平台并把当前占的格换成 T_PLATFORM
+          t = T_CAVE_PIT;
+          if (tx > 0 && ty > 0 && tx < MW - 1 && ty < MH - 1) world.platRawCells.push({ tx: tx, ty: ty });
         }
         else if (ch === 'a') {
           // 铁匠任务道具：铁砧（走过去拾取）
@@ -632,7 +654,7 @@
     // 洞穴顶部 d / 洞穴深坑 p 也不贡献底土：按周围地面推断（坑底下 / 洞顶下的底土和周围一致，再由它们自己盖在上面）
     const isBlocker = (t) => t === T_ROCK || t === T_BOULDER || t === T_TREE || t === T_ANCIENT_TREE ||
       t === T_CAVE_WALL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_CAVE_CEIL || t === T_CAVE_PIT ||
-      t === T_STATUE || t === T_STATUE_BROKEN;
+      t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK;
     const borderCell = (tx, ty) => tx === 0 || ty === 0 || tx === MW - 1 || ty === MH - 1;
     const ground = new Int8Array(MW * MH).fill(-1);
     for (let ty = 0; ty < MH; ty++) {
@@ -683,6 +705,7 @@
     world.cam.x = 0;
     world.cam.y = 0;
     bake();
+    initWorldDynamics(M);   // 圆石脚下地形 + 浮动平台分组 / 路线 / 初始占格（在烘焙之后：烘焙时 u 格先按洞穴深坑画）
   }
   world.load = load;
 
@@ -1359,6 +1382,324 @@
         ctx.fillStyle = k % 3 === 0 ? '#2f6a4a' : '#3f7f58';
         ctx.fillRect(vx + (k % 4 === 2 ? 1 : 0), vy + k, 1, 1);
         if (k % 3 === 1) { ctx.fillStyle = '#5fae7c'; ctx.fillRect(vx - 1, vy + k, 1, 1); }
+      }
+    }
+  };
+
+  // ================= 圆石（r）+ 浮动平台（u）：动态地形 =================
+  const PUSH_T = 0.3;          // 推圆石移动一格用时（秒，主角和圆石同步滑动）
+  world.PUSH_T = PUSH_T;
+  const PLAT_SPEED = 1.1;      // 浮动平台移动速度（格 / 秒）
+  const PLAT_WAIT = 0.35;      // 浮动平台到达两端后的停顿（秒）
+  const PLAT_DIRS = { right: [1, 0], left: [-1, 0], up: [0, -1], down: [0, 1] };
+  const PLAT_DIR_KEYS = ['right', 'left', 'up', 'down'];
+  world.PLAT_DIR_KEYS = PLAT_DIR_KEYS;
+
+  // 载入地图的收尾（在 bake() 之后调用：烘焙时 u 格先按洞穴深坑画）：
+  //   1) 圆石脚下地形（以后圆石被推走时旧格还原成这个地形）
+  //   2) 浮动平台：u 格按四邻接连通块分组（和编辑器一致，按行优先扫到的第一格排序），读 M.platRoutes[组号] 的路线（方向 + 格数）建 world.platforms，并把初始格换成可走的 T_PLATFORM
+  function initWorldDynamics(M) {
+    for (const st of world.pushStones) {
+      const k = st.ty * MW + st.tx;
+      const g = world.ground && world.ground[k];
+      st.underTile = (g != null && g >= 0) ? g : T_GRASS;
+    }
+    const raw = world.platRawCells.slice().sort((a, b) => a.ty - b.ty || a.tx - b.tx);
+    const byKey = new Map();
+    for (const c of raw) byKey.set(c.ty * MW + c.tx, c);
+    const seen = new Set();
+    const groups = [];
+    for (const c of raw) {
+      const k0 = c.ty * MW + c.tx;
+      if (seen.has(k0)) continue;
+      seen.add(k0);
+      const q = [c];
+      const cells = [];
+      while (q.length) {
+        const cur = q.shift();
+        cells.push(cur);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = cur.tx + dx, ny = cur.ty + dy, nk = ny * MW + nx;
+          const nc = byKey.get(nk);
+          if (nc && !seen.has(nk)) { seen.add(nk); q.push(nc); }
+        }
+      }
+      cells.sort((a, b) => a.tx - b.tx || a.ty - b.ty);
+      groups.push(cells);
+    }
+    const routes = Array.isArray(M && M.platRoutes) ? M.platRoutes : [];
+    world.platforms = [];
+    groups.forEach((cells, gi) => {
+      const rt = routes[gi] || {};
+      const key = PLAT_DIR_KEYS.indexOf(rt.dir) >= 0 ? rt.dir : 'right';
+      const d = PLAT_DIRS[key];
+      let dist = Math.max(0, Math.min(12, rt.dist == null ? 2 : (rt.dist | 0)));
+      // 路线不能超出地图内部，也不能撞进阻挡地形 / 高台 / 别的平台：按第一处阻挡缩减距离
+      let maxD = dist;
+      for (const c of cells) {
+        if (d[0] > 0) maxD = Math.min(maxD, (MW - 2) - c.tx);
+        else if (d[0] < 0) maxD = Math.min(maxD, c.tx - 1);
+        else if (d[1] > 0) maxD = Math.min(maxD, (MH - 2) - c.ty);
+        else if (d[1] < 0) maxD = Math.min(maxD, c.ty - 1);
+      }
+      for (let st = 1; st <= maxD; st++) {
+        let blocked = false;
+        for (const c of cells) {
+          const t = tileAt(c.tx + d[0] * st, c.ty + d[1] * st);
+          if (solidForCave(t) || t === T_HIGH || t === T_PLATFORM) { blocked = true; break; }
+        }
+        if (blocked) { maxD = st - 1; break; }
+      }
+      dist = Math.max(0, maxD);
+      // 路线经过的每一格的「脚下地形」：初始 u 格离开平台后是洞穴深坑，其它格是原本的地形
+      const under = {};
+      for (let st = 0; st <= dist; st++) {
+        for (const c of cells) {
+          const tx = c.tx + d[0] * st, ty = c.ty + d[1] * st;
+          const k = ty * MW + tx;
+          if (under[k] != null) continue;
+          const ch = ((M && M.grid && M.grid[ty]) || '')[tx];
+          under[k] = (ch === 'u') ? T_CAVE_PIT : world.tiles[k];
+        }
+      }
+      for (const c of cells) world.tiles[c.ty * MW + c.tx] = T_PLATFORM;
+      world.platforms.push({ cells: cells, dx: d[0], dy: d[1], dist: dist, o: 0, v: 1, wait: 0, shift: 0, under: under });
+    });
+    world.platRawCells = [];
+  }
+
+  // ---- 圆石：精灵（16×16 圆滚滚的灰蓝色石头）、绘制、推、动画 ----
+  let PUSH_STONE_SPR = null;
+  function pushStoneSprite() {
+    if (!PUSH_STONE_SPR) {
+      PUSH_STONE_SPR = G.bake([
+        '................',
+        '.....kkkkkk.....',
+        '...kkSSSSSSkk...',
+        '..kSssssssSSSk..',
+        '.kSsseessssSSEk.',
+        '.kSseessssssSEk.',
+        'kSseesssssssSEEk',
+        'kSsssssssssSSEEk',
+        'kSsssssssssSEEEk',
+        'kESssssssssSEEEk',
+        'kEESsssssssSEEEk',
+        'kEEESSSSSSSEEEEk',
+        '.kEEEEEEEEEEEEk.',
+        '..kkEEEEEEEEkk..',
+        '....kkkkkkkk....',
+        '................'
+      ], false);
+    }
+    return PUSH_STONE_SPR;
+  }
+  const STONE_FALL_T = 0.28;   // 圆石掉进深坑 / 水里后下沉消失的动画时长（秒）
+  // st.x / st.y 为圆石中心的屏幕坐标（st 由解析时创建，见 load()）
+  world.drawPushStone = function (ctx, st, cam) {
+    const px = Math.round(st.x - cam.x), py = Math.round(st.y - cam.y);
+    if (st.fallT > 0) {
+      // 掉进深坑 / 水里：往下一沉、缩小变淡
+      const k = Math.max(0, Math.min(1, 1 - st.fallT / STONE_FALL_T));
+      const s = Math.max(0.15, 1 - 0.82 * k);
+      ctx.save();
+      ctx.globalAlpha = 1 - 0.55 * k;
+      ctx.translate(px, py + Math.round(6 * k));
+      ctx.scale(s, s);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(pushStoneSprite(), -8, -8);
+      ctx.restore();
+      ctx.globalAlpha = 1;
+      return;
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.26)';
+    ctx.fillRect(px - 6, py + 5, 12, 3);
+    ctx.drawImage(pushStoneSprite(), px - 8, py - 8);
+  };
+  // 圆石能不能被推到 (tx,ty)：按「主角能不能通过」判断——可走地面可以；洞穴深坑 / 水可以推进去（然后掉下去）；
+  // 阻挡地形（岩石 / 树 / 巨岩 / 古树 / 洞壁 / 洞顶 / 地牢墙 / 雪峰 / 山地 / 石像）、宝箱、大建筑、高台（除非圆石本来就在高台上）、浮动平台、别的圆石都不行
+  world.stoneCanEnter = function (tx, ty, stone) {
+    if (tx < 1 || ty < 1 || tx >= MW - 1 || ty >= MH - 1) return false;
+    const t = tileAt(tx, ty);
+    if (t === T_CAVE_PIT || t === T_WATER) return true;
+    if (t === T_HIGH) return !!(stone && tileAt(stone.tx, stone.ty) === T_HIGH);
+    if (t !== T_GRASS && t !== T_SAND && t !== T_DOCK && t !== T_MOSS && t !== T_CAVE_FLOOR && t !== T_DUNGEON_FLOOR && t !== T_SNOW) return false;
+    if (world.chestTiles && world.chestTiles.has(ty * MW + tx)) return false;
+    for (const hs of world.houses) if (tx >= hs.tx0 && tx <= hs.tx1 && ty >= hs.ty0 && ty <= hs.ty1) return false;
+    for (const cs of world.castles) if (tx >= cs.tx0 && tx <= cs.tx1 && ty >= cs.ty0 && ty <= cs.ty1) return false;
+    for (const ab of world.abbeys) if (tx >= ab.tx0 && tx <= ab.tx1 && ty >= ab.ty0 && ty <= ab.ty1) return false;
+    for (const fo of world.fortresses) if (tx >= fo.tx0 && tx <= fo.tx1 && ty >= fo.ty0 && ty <= fo.ty1) return false;
+    for (const dc of world.darkCastles) if (tx >= dc.tx0 && tx <= dc.tx1 && ty >= dc.ty0 && ty <= dc.ty1) return false;
+    return true;
+  };
+  // 主角朝 (dx,dy)（四方向单位向量）贴着圆石推：确认正前方贴着一块空闲的圆石且目标格能进 → 圆石开始滑一格（旧格还原脚下地形，新格变成 T_PUSHROCK；推进深坑 / 水里的不占格，到终点后下沉消失），返回圆石对象；推不动返回 null
+  world.tryPushStone = function (p, dx, dy) {
+    if (!world.pushStones.length) return null;
+    let stone = null;
+    for (const st of world.pushStones) {
+      if (st.pushT > 0 || st.fallT > 0) continue;
+      const cx = (st.tx + 0.5) * T, cy = (st.ty + 0.5) * T;
+      if (dx) {
+        if (Math.abs(cy - p.y) >= 9.5) continue;
+        const front = p.x + dx * (p.w / 2 + 2);
+        if (dx > 0) {
+          const edge = st.tx * T;
+          if (front >= edge - 0.5 && front <= edge + 3) { stone = st; break; }
+        } else {
+          const edge = (st.tx + 1) * T;
+          if (front <= edge + 0.5 && front >= edge - 3) { stone = st; break; }
+        }
+      } else {
+        if (Math.abs(cx - p.x) >= 9.5) continue;
+        const front = p.y + dy * (p.h / 2 + 2);
+        if (dy > 0) {
+          const edge = st.ty * T;
+          if (front >= edge - 0.5 && front <= edge + 3) { stone = st; break; }
+        } else {
+          const edge = (st.ty + 1) * T;
+          if (front <= edge + 0.5 && front >= edge - 3) { stone = st; break; }
+        }
+      }
+    }
+    if (!stone) return null;
+    if (!G.world.collides({ x: p.x + dx * 3, y: p.y + dy * 3, w: p.w, h: p.h, z: p.z, isPlayer: true })) return null;   // 还没贴住（只是朝这个方向走）
+    const tx2 = stone.tx + dx, ty2 = stone.ty + dy;
+    if (!world.stoneCanEnter(tx2, ty2, stone)) return null;
+    const targetTile = tileAt(tx2, ty2);
+    const sink = targetTile === T_CAVE_PIT || targetTile === T_WATER;
+    const oldK = stone.ty * MW + stone.tx, newK = ty2 * MW + tx2;
+    world.tiles[oldK] = stone.underTile;   // 旧格还原成圆石脚下的地形
+    if (!sink) {
+      stone.underTile = world.tiles[newK];   // 记下新格原本的地形（以后圆石离开时还原）
+      world.tiles[newK] = T_PUSHROCK;
+    }
+    stone.tx = tx2; stone.ty = ty2;
+    stone.pushFromX = stone.x; stone.pushFromY = stone.y;
+    stone.pushDx = dx; stone.pushDy = dy;
+    stone.pushT = PUSH_T;
+    stone.sink = sink;
+    stone.sinkWater = targetTile === T_WATER;
+    return stone;
+  };
+  // 圆石动画：推的时候从一格滑到下一格（和主角的推的动画同速同步）；推进深坑 / 水里的到终点后往下一沉再消失
+  world.updatePushStones = function (dt) {
+    for (let i = world.pushStones.length - 1; i >= 0; i--) {
+      const st = world.pushStones[i];
+      if (st.pushT > 0) {
+        st.pushT = Math.max(0, st.pushT - dt);
+        const k = 1 - st.pushT / PUSH_T;
+        st.x = st.pushFromX + st.pushDx * T * k;
+        st.y = st.pushFromY + st.pushDy * T * k;
+        if (st.pushT <= 0) {
+          st.x = st.pushFromX + st.pushDx * T;
+          st.y = st.pushFromY + st.pushDy * T;
+          if (st.sink) {
+            st.fallT = STONE_FALL_T;
+            if (G.particles && G.particles.burst) {
+              G.particles.burst(st.x, st.y + 2, 14, { speed: 65, life: 0.4, color: st.sinkWater ? ['#94b0c2', '#ffffff', '#3d63b8'] : ['#1a1410', '#4a3324', '#8a6440'], size: 2 });
+            }
+            if (G.audio && st.sinkWater && G.audio.splash) G.audio.splash();
+          }
+        }
+      } else if (st.fallT > 0) {
+        st.fallT = Math.max(0, st.fallT - dt);
+        if (st.fallT <= 0) world.pushStones.splice(i, 1);
+      }
+    }
+  };
+
+  // ---- 浮动平台：贴图（洞穴地面 + 朝南山崖，和烘焙的洞穴地面 / 深坑北侧山崖同款）、绘制、来回移动 ----
+  let PLAT_TILES = null;
+  function platTiles() {
+    if (PLAT_TILES) return PLAT_TILES;
+    const mk = (fn) => { const c = document.createElement('canvas'); c.width = T; c.height = T; fn(c.getContext('2d')); return c; };
+    const floor = mk((x) => {
+      x.fillStyle = '#5e4331'; x.fillRect(0, 0, T, T);
+      for (let i = 0; i < 7; i++) {
+        x.fillStyle = Math.random() < 0.5 ? '#6d4f3a' : '#4c3627';
+        x.fillRect((Math.random() * T) | 0, (Math.random() * T) | 0, 1 + ((Math.random() * 3) | 0), 1);
+      }
+      for (let i = 0; i < 3; i++) {
+        const sx = 1 + ((Math.random() * 12) | 0), sy = 2 + ((Math.random() * 11) | 0);
+        x.fillStyle = '#7d5c42'; x.fillRect(sx, sy, 2, 1);
+        x.fillStyle = '#3a281d'; x.fillRect(sx, sy + 1, 2, 1);
+      }
+      if (Math.random() < 0.35) {
+        let cx = 2 + ((Math.random() * 12) | 0), cy = 1 + ((Math.random() * 3) | 0);
+        x.fillStyle = '#3b2a1f';
+        for (let k = 0; k < 4; k++) {
+          x.fillRect(cx, cy, 1, 2);
+          cy += 2 + ((Math.random() * 2) | 0);
+          cx += Math.random() < 0.5 ? 1 : -1;
+          if (cx < 1 || cx > T - 2) cx = 8;
+        }
+      }
+    });
+    const cliff = mk((x) => {
+      x.fillStyle = '#9a6844'; x.fillRect(0, 0, T, T);
+      x.fillStyle = '#e3b081'; x.fillRect(0, 0, T, 1);
+      x.fillStyle = '#6b4630'; x.fillRect(0, 1, T, 1);
+      x.fillStyle = '#7a5033';
+      for (let i = 0; i < 3; i++) {
+        const bw = 3 + ((Math.random() * 4) | 0), bh = 3 + ((Math.random() * 4) | 0);
+        x.fillRect((Math.random() * (T - bw + 1)) | 0, 3 + ((Math.random() * (T - 11)) | 0), bw, bh);
+      }
+      x.fillStyle = '#b5835a';
+      for (let i = 0; i < 2; i++) x.fillRect((Math.random() * (T - 2)) | 0, 2 + ((Math.random() * 4) | 0), 2, 1 + ((Math.random() * 2) | 0));
+      x.fillStyle = '#553524';
+      for (let i = 0; i < 2; i++) x.fillRect(1 + ((Math.random() * (T - 3)) | 0), 3 + ((Math.random() * 5) | 0), 1, 4 + ((Math.random() * 4) | 0));
+    });
+    PLAT_TILES = { floor: floor, cliff: cliff };
+    return PLAT_TILES;
+  }
+  // 画一块浮动平台（pf.o 为当前已移动的格数，可为小数）：除最南侧一行（脚下那格不再是平台）画洞穴地面，最南侧一行画朝南山崖贴图
+  world.drawPlatform = function (ctx, pf, cam) {
+    const tiles = platTiles();
+    const set = new Set();
+    for (const c of pf.cells) set.add(c.tx + ',' + c.ty);
+    const occ = pf.cells.map((c) => ({ x: c.tx + pf.dx * pf.o, y: c.ty + pf.dy * pf.o, south: !set.has(c.tx + ',' + (c.ty + 1)) }));
+    occ.sort((a, b) => a.y - b.y || a.x - b.x);
+    for (const c of occ) {
+      const sx = Math.round(c.x * T - cam.x), sy = Math.round(c.y * T - cam.y);
+      ctx.drawImage(c.south ? tiles.cliff : tiles.floor, sx, sy);
+    }
+  };
+  // 点 (x,y) 是否落在某块浮动平台的贴图范围内（按当前移动进度 pf.o 的连续位置算：平台刚移开半格时，
+  // 逻辑占格已跳到下一格，但站在平台后沿的角色脚下还是平台贴图，用它避免把角色判成掉坑）
+  world.platformAt = function (x, y) {
+    for (const pf of world.platforms) {
+      for (const c of pf.cells) {
+        const sx = (c.tx + pf.dx * pf.o) * T, sy = (c.ty + pf.dy * pf.o) * T;
+        if (x >= sx && x < sx + T && y >= sy && y < sy + T) return pf;
+      }
+    }
+    return null;
+  };
+  // 浮动平台每帧推进：沿路线来回移动（两端停顿一下）；逻辑占格按四舍五入的整格走（换格时旧格还原脚下地形、新格变成平台 T_PLATFORM）；
+  // 站在平台上的主角跟着平台一起移动（在主角 update 之前调用，之后主角自己的移动 / 掉坑判定照常）
+  world.updatePlatforms = function (dt, p) {
+    if (!world.platforms.length) return;
+    for (const pf of world.platforms) {
+      if (!pf.dist) continue;
+      if (pf.wait > 0) { pf.wait = Math.max(0, pf.wait - dt); continue; }
+      const prevO = pf.o;
+      let no = pf.o + pf.v * PLAT_SPEED * dt;
+      if (no >= pf.dist) { no = pf.dist; pf.v = -1; pf.wait = PLAT_WAIT; }
+      else if (no <= 0) { no = 0; pf.v = 1; pf.wait = PLAT_WAIT; }
+      pf.o = no;
+      const dO = pf.o - prevO;
+      if (dO && p && p.pitT <= 0 && world.platformAt(p.x, p.y) === pf) {
+        p.x += pf.dx * dO * T; p.y += pf.dy * dO * T;
+      }
+      const ns = Math.round(pf.o);
+      if (ns !== pf.shift) {
+        const oldSet = new Set(), newSet = new Set();
+        for (const c of pf.cells) {
+          oldSet.add((c.ty + pf.dy * pf.shift) * MW + (c.tx + pf.dx * pf.shift));
+          newSet.add((c.ty + pf.dy * ns) * MW + (c.tx + pf.dx * ns));
+        }
+        for (const k of oldSet) if (!newSet.has(k)) world.tiles[k] = (pf.under[k] != null ? pf.under[k] : T_CAVE_PIT);
+        for (const k of newSet) if (!oldSet.has(k)) world.tiles[k] = T_PLATFORM;
+        pf.shift = ns;
       }
     }
   };
@@ -2667,7 +3008,7 @@
     for (let ty = y0; ty <= y1; ty++) {
       for (let tx = x0; tx <= x1; tx++) {
         const t = tileAt(tx, ty);
-        if (t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN) return true;   // 树 / 巨岩 / 古树 / 洞壁 / 洞穴顶部 / 地牢墙 / 雪峰 / 山地 / 鸟人石像：任何高度都挡（跳/空中冲刺也过不去）
+        if (t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK) return true;   // 树 / 巨岩 / 古树 / 洞壁 / 洞穴顶部 / 地牢墙 / 雪峰 / 山地 / 鸟人石像 / 圆石：任何高度都挡（跳/空中冲刺也过不去）
         if (world.chestTiles && world.chestTiles.has(ty * MW + tx)) return true;   // 宝箱：实心（主角贴着它就能打开，不会站上去把宝箱挡在身后）
         if (t === T_ROCK && !(e.dashT > 0 && e.air)) return true;    // 普通岩石：只有空中冲刺能越过（跳跃 / 地面冲刺都过不去）
         if (t === T_HIGH && z < CLIFF_H - 2) return true;
@@ -2756,7 +3097,7 @@
     for (const fo of world.fortresses) if (tx >= fo.tx0 && tx <= fo.tx1 && ty >= fo.ty0 && ty <= fo.ty1) return true;
     for (const dc of world.darkCastles) if (tx >= dc.tx0 && tx <= dc.tx1 && ty >= dc.ty0 && ty <= dc.ty1) return true;
     const t = tileAt(tx, ty);
-    if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN) return true;
+    if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK) return true;
     return t === T_HIGH && (z || 0) < CLIFF_H;
   };
 
@@ -2768,7 +3109,7 @@
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
         const t = tileAt(tx, ty);
-        if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_STATUE || t === T_STATUE_BROKEN) rects.push([tx * T, ty * T, tx * T + T, ty * T + T]);
+        if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK) rects.push([tx * T, ty * T, tx * T + T, ty * T + T]);
       }
     }
     for (const hs of world.houses) {

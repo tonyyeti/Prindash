@@ -1590,6 +1590,9 @@
       G.particles.update(dt);
       return;
     }
+    // 动态地形：圆石（推动 / 下沉动画）与浮动平台（往返移动、载人）
+    if (G.world.updatePushStones) G.world.updatePushStones(dt);
+    if (G.world.updatePlatforms) G.world.updatePlatforms(dt, p);
     p.update(dt, game);
     if (game.banner > 0) game.banner -= dt;
     if (game.toast) { game.toast.t += dt; if (game.toast.t >= TOAST_DUR) game.toast = null; }
@@ -2144,6 +2147,9 @@
       G.world.drawLockedCave(ctx, Math.round(lc.c0 * G.TILE - c.x), Math.round(lc.r0 * G.TILE - c.y), lc, !!(lc.portal && lc.portal.unlocked), lc.portal ? lc.portal.openT : null);
     }
 
+    // 浮动平台：地面与洞穴地面一致，最南侧一格用深坑北侧的山崖贴图（画在角色 / 敌人之下，贴近地面层）
+    for (const pf of G.world.platforms) G.world.drawPlatform(ctx, pf, c);
+
     for (const s of game.spawns) {
       const k = Math.min(1, Math.max(0, 1 - s.t / 0.7));
       const r = 4 + ((k * 6) | 0);
@@ -2340,6 +2346,7 @@
     for (const tr of G.world.trees) list.push(tr);   // 树也参与 y 排序：树冠能挡住站在它北侧的角色
     for (const bo of G.world.boulders) list.push(bo);   // 巨岩同样按 y 排序（比普通岩石高，挡在角色前面）
     for (const st of G.world.statues) list.push(st);    // 鸟人石像 / 破损鸟人石像：站一格，按 y 排序遮挡角色
+    for (const st of G.world.pushStones) list.push(st);   // 圆石：按 y 排序
     for (const ro of G.world.rocks) list.push(ro);      // 普通岩石也动态绘制（比其他图块宽，可按 y 遮挡）
     for (const hs of G.world.houses) list.push(hs);     // 小屋也按 y 排序（站在屋子南侧时挡住屋檐，北侧时被屋子挡住）
     for (const cs of G.world.castles) list.push(cs);    // 城堡也按 y 排序（序章的地图）

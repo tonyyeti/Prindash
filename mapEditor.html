@@ -87,11 +87,13 @@
   <div id="pos"></div>
   <div class="lab">路口连接（每个路口 = 连成一片的 E；多格路口整体选一个同长度的路口）</div>
   <div id="links"></div>
+  <div class="lab">浮动平台路线（每组连成一片的 u 是一块平台，可单独设方向与格数，来回移动）</div>
+  <div id="plats"></div>
   <button class="act" id="dl">保存地图</button>
   <button class="act alt" id="cp">复制地图文本</button>
   <div id="savestat" class="tip" style="margin-top:4px;min-height:16px;color:#8fd8ff"></div>
   <textarea id="out" readonly></textarea>
-  <div class="tip">「地图大小」可改宽高：「旧地图内容固定在哪」的 9 宫格（默认左上角）决定新增 / 裁掉的空间落在哪几侧——旧地图整体平移到所选位置，扩大时其余方向补草地、缩小时从其余方向裁掉并提示被裁标记；外圈自动补边界。左键绘制，右键擦回草地；外圈边界不可改，也不显示地形（游戏里是黑色）：用巨岩（R）和树（t）挡路。<b>H</b> 是小屋：点击的那一格是屋子底边中间的门口格，房子实际占左中右 3 格、再往上 2 格共 3×3 格，整块不可通过（多格大建筑 H 3×3 / A 13×9 / K 15×9 / X 17×9 / C 19×9 在编辑器里直接按实际占据的格数铺出来，锚点格是底边中格的图标）。<b>E</b> 是路口：编辑器里显示方向箭头（游戏里只显示土路），可在「路口连接」里指定通往哪张地图的哪个路口（新增的路口默认连接到自己）；画布四周虚化的就是路口通往的相邻地图，鼠标移上去可看相邻地图的坐标（山洞 G / 上锁山洞 L 连接后也会按这组格子离哪条边最近，把被连接的地图虚化显示在那一边并对齐到洞口处，同一张目标地图只显示一次；同一侧多张邻图会自动错开不重叠）。<b>c</b> 是宝箱：主角接触即打开，按「宝箱内容」里的顺序（从左到右、从上到下）给出对应的装备（js/items.js 的 id，如 h_pearl）或道具（js/props.js 的 id，如 monster_essence）。<b>n</b> 是皇家项链：特殊交互物品，主角接触即拾取并直接获得装备「皇家项链」。新建的地图只在编辑器内存里：首次点<b>保存地图</b>会让你选一次项目文件夹（含 main.html、mapEditor.html、js 的那层），之后保存会直接覆盖（或新建）js/mapN.js，并自动在 mapEditor.html、main.html 里补上 &lt;script src="js/mapN.js"&gt;&lt;/script&gt;（已有则跳过）；刷新两页即可看到新地图。<b>新地形</b>：f 密林古树（不可通过）、m 苔藓地、k 洞穴岩壁 / o 洞穴地面、U 地牢石墙 / Y 地牢石砖、V 雪峰（不可通过）、z 雪地；<b>新建筑</b>（底边中格标记，不可通过）：A 修道院（13×9）、K 钢铁堡垒（15×9）、X 黑暗城堡（17×9）。放在新地面（m/o/Y/z）上的地标（S/B/营地/建筑等）脚下会自动跟随周围地面。<b>N</b> 山地：侧面同高台（棕色崖壁方块），顶部是雪顶山峰，跳跃和冲刺都过不去。<b>G</b> 山洞：画在高台 / 山地 / 雪峰的最下面一行——这一格仍算高台 / 山体（不挖掉一块），洞口拱门开在它下面的崖壁（或山脚地面）上；和 E 路口一样在「路口连接」里指定通往哪张地图的哪个路口 / 山洞，走到洞口前就切换地图。<b>h</b> 火炬：固定在洞穴岩壁上的火把（所在格仍是洞穴岩壁），照亮周围；<b>d</b> 洞穴顶部：黑色主体 + 洞穴岩壁色边缘，不可通过（站在它北侧的角色会被它遮住下半身）；<b>p</b> 洞穴深坑：深灰坑体 + 四周统一的棕色坑沿，最北侧一格画成比深坑窄一些的朝南山崖（这一排也算深坑，能踩、会掉下去）；主角走上去会有掉落动画，然后损失 1 颗心（和水面类似）。<b>j</b> 鸟人族 / <b>y</b> 人鱼族：普通 NPC（只有对话，分别用 birdman / merfolk 模板，可在 npcEditor.html 编辑）。<b>L</b> 上锁的山洞：和 G 山洞一样在「路口连接」里连接；锁着时画一扇带锁的木门、不能通过（2×2 叠放时锁上长两只牛角），背包里有对应的钥匙道具时靠近即解锁（提示“门锁打开了。”）——普通上锁山洞要小钥匙 small_key，2×2 等带牛角的大门要大钥匙 big_key——之后和山洞一样走到洞口前切换地图。<b>O</b> 鸟人石像 / <b>Q</b> 破损鸟人石像：站一格的棕色鸟人石像（鸟人族精灵的石像版），不可通过（跳跃 / 冲刺也过不去），和树 / 巨岩一样按 y 排序遮挡站在它北侧的角色；Q 是破了一只翅膀和头部的破损版。<b>P</b> 石碑：棕色石碑地形，占 2×1 格（横向两格：画的 P 格 + 右边一格，编辑器里按整块宽石碑铺出来），可走过（不阻挡），当作 NPC 处理——主角靠近即弹出对话框（台词 / 精灵在 npcEditor.html 的 stele 模板里编辑）。<b>切换模板</b>：用下拉选中的模板重新生成当前地图地形（保留 id / 名称 / 尺寸 / 提示文字；路口连接与宝箱内容清空，营地编成换成模板自带的）；「山洞」模板以 js/map1.6.js 的布局为底（新建时尺寸跟随 map1.6；去掉宝箱 c、出生点与营地等独有标记后，在洞穴地面上重新放 S、B 和 1-5 号营地，宝箱内容与路口连接清空；洞壁 / 洞顶 / 火炬 / 雕像 / 石碑 / 山洞 G / 上锁山洞 L 等其余地形照搬，路口连接和新建后一样需要重新指定；目标尺寸不同时居中拷入、四周补洞顶 d 或裁掉四周；没加载 map1.6 时退回旧的随机洞厅）。<b>删除当前地图</b>：删掉 js/mapX.js，从 mapEditor.html / main.html 移除 script 标签，重写其余地图文件（MAPS 下标前移、路口连接修正），并同步 js/intro.js 的序章地图下标（序章地图 0.1 / 0.2 不能删）。不支持的浏览器会退回下载。</div>
+  <div class="tip">「地图大小」可改宽高：「旧地图内容固定在哪」的 9 宫格（默认左上角）决定新增 / 裁掉的空间落在哪几侧——旧地图整体平移到所选位置，扩大时其余方向补草地、缩小时从其余方向裁掉并提示被裁标记；外圈自动补边界。左键绘制，右键擦回草地；外圈边界不可改，也不显示地形（游戏里是黑色）：用巨岩（R）和树（t）挡路。<b>H</b> 是小屋：点击的那一格是屋子底边中间的门口格，房子实际占左中右 3 格、再往上 2 格共 3×3 格，整块不可通过（多格大建筑 H 3×3 / A 13×9 / K 15×9 / X 17×9 / C 19×9 在编辑器里直接按实际占据的格数铺出来，锚点格是底边中格的图标）。<b>E</b> 是路口：编辑器里显示方向箭头（游戏里只显示土路），可在「路口连接」里指定通往哪张地图的哪个路口（新增的路口默认连接到自己）；画布四周虚化的就是路口通往的相邻地图，鼠标移上去可看相邻地图的坐标（山洞 G / 上锁山洞 L 连接后也会按这组格子离哪条边最近，把被连接的地图虚化显示在那一边并对齐到洞口处，同一张目标地图只显示一次；同一侧多张邻图会自动错开不重叠）。<b>c</b> 是宝箱：主角接触即打开，按「宝箱内容」里的顺序（从左到右、从上到下）给出对应的装备（js/items.js 的 id，如 h_pearl）或道具（js/props.js 的 id，如 monster_essence）。<b>n</b> 是皇家项链：特殊交互物品，主角接触即拾取并直接获得装备「皇家项链」。新建的地图只在编辑器内存里：首次点<b>保存地图</b>会让你选一次项目文件夹（含 main.html、mapEditor.html、js 的那层），之后保存会直接覆盖（或新建）js/mapN.js，并自动在 mapEditor.html、main.html 里补上 &lt;script src="js/mapN.js"&gt;&lt;/script&gt;（已有则跳过）；刷新两页即可看到新地图。<b>新地形</b>：f 密林古树（不可通过）、m 苔藓地、k 洞穴岩壁 / o 洞穴地面、U 地牢石墙 / Y 地牢石砖、V 雪峰（不可通过）、z 雪地；<b>新建筑</b>（底边中格标记，不可通过）：A 修道院（13×9）、K 钢铁堡垒（15×9）、X 黑暗城堡（17×9）。放在新地面（m/o/Y/z）上的地标（S/B/营地/建筑等）脚下会自动跟随周围地面。<b>N</b> 山地：侧面同高台（棕色崖壁方块），顶部是雪顶山峰，跳跃和冲刺都过不去。<b>G</b> 山洞：画在高台 / 山地 / 雪峰的最下面一行——这一格仍算高台 / 山体（不挖掉一块），洞口拱门开在它下面的崖壁（或山脚地面）上；和 E 路口一样在「路口连接」里指定通往哪张地图的哪个路口 / 山洞，走到洞口前就切换地图。<b>h</b> 火炬：固定在洞穴岩壁上的火把（所在格仍是洞穴岩壁），照亮周围；<b>d</b> 洞穴顶部：黑色主体 + 洞穴岩壁色边缘，不可通过（站在它北侧的角色会被它遮住下半身）；<b>p</b> 洞穴深坑：深灰坑体 + 四周统一的棕色坑沿，最北侧一格画成比深坑窄一些的朝南山崖（这一排也算深坑，能踩、会掉下去）；主角走上去会有掉落动画，然后损失 1 颗心（和水面类似）。<b>j</b> 鸟人族 / <b>y</b> 人鱼族：普通 NPC（只有对话，分别用 birdman / merfolk 模板，可在 npcEditor.html 编辑）。<b>L</b> 上锁的山洞：和 G 山洞一样在「路口连接」里连接；锁着时画一扇带锁的木门、不能通过（2×2 叠放时锁上长两只牛角），背包里有对应的钥匙道具时靠近即解锁（提示“门锁打开了。”）——普通上锁山洞要小钥匙 small_key，2×2 等带牛角的大门要大钥匙 big_key——之后和山洞一样走到洞口前切换地图。<b>O</b> 鸟人石像 / <b>Q</b> 破损鸟人石像：站一格的棕色鸟人石像（鸟人族精灵的石像版），不可通过（跳跃 / 冲刺也过不去），和树 / 巨岩一样按 y 排序遮挡站在它北侧的角色；Q 是破了一只翅膀和头部的破损版。<b>P</b> 石碑：棕色石碑地形，占 2×1 格（横向两格：画的 P 格 + 右边一格，编辑器里按整块宽石碑铺出来），可走过（不阻挡），当作 NPC 处理——主角靠近即弹出对话框（台词 / 精灵在 npcEditor.html 的 stele 模板里编辑）。<b>r</b> 圆石：占一格、阻挡（跳跃 / 冲刺也过不去），主角从上下左右贴着推会滑到相邻一格（主角和圆石同步滑动的推的动画）；凡是主角不能通过的地形圆石也过不去，推进洞穴深坑 / 水里会下沉消失（不填坑）。<b>u</b> 浮动平台：连成一片的 u 是一块平台，表面是洞穴地面、最南侧一行是和深坑北侧一致的朝南山崖贴图，离开后脚下默认是洞穴深坑；在「浮动平台路线」里给每组设移动方向（right/left/up/down）和格数，平台沿路线来回移动并带着站在上面的主角一起走（路线导出为 platRoutes）。<b>切换模板</b>：用下拉选中的模板重新生成当前地图地形（保留 id / 名称 / 尺寸 / 提示文字；路口连接与宝箱内容清空，营地编成换成模板自带的）；「山洞」模板以 js/map1.6.js 的布局为底（新建时尺寸跟随 map1.6；去掉宝箱 c、出生点与营地等独有标记后，在洞穴地面上重新放 S、B 和 1-5 号营地，宝箱内容与路口连接清空；洞壁 / 洞顶 / 火炬 / 雕像 / 石碑 / 山洞 G / 上锁山洞 L 等其余地形照搬，路口连接和新建后一样需要重新指定；目标尺寸不同时居中拷入、四周补洞顶 d 或裁掉四周；没加载 map1.6 时退回旧的随机洞厅）。<b>删除当前地图</b>：删掉 js/mapX.js，从 mapEditor.html / main.html 移除 script 标签，重写其余地图文件（MAPS 下标前移、路口连接修正），并同步 js/intro.js 的序章地图下标（序章地图 0.1 / 0.2 不能删）。不支持的浏览器会退回下载。</div>
 </div>
 <canvas id="cv"></canvas>
 <script src="js/map1.1.js"></script>
@@ -115,6 +117,8 @@
   };
   const MONSTERS = window.MONSTERS || [];
   let cur = 0, W = 0, H = 0, grid = [], links = [];
+  let platRoutes = [];               // 浮动平台路线：第 N 项 { dir: 'right'|'left'|'up'|'down', dist: 格数 }，对应第 N 组连成一片的 u
+  let lastPlatGroups = null;         // 上一次 syncPlatRoutes 时的平台分组（同 lastGroups 的用途）
   let lastGroups = null;   // 上一次 syncLinks 时的路口分组（每组 = 该组所有格的 "x,y" 集合），用来在增删路口格后把原连接对应回原来的路口
   let padL = 0, padT = 0, CW = 0, CH = 0, ghosts = [];
   let tool = '.';
@@ -124,7 +128,7 @@
   const CAMP_COUNT = 5;
   const TOOL_GROUPS = [
     ['地形', [['.', '草地'], ['#', '岩石'], ['R', '巨岩'], ['~', '水（河/海）'], ['b', '沙滩'], ['t', '树'], ['^', '高台'], ['W', '破船'], ['H', '小屋'], ['D', '木码头'], ['C', '城堡（底边中格，占 19×9）'], ['N', '山地']]],
-    ['新地形（密林/地牢/雪峰）', [['f', '密林古树'], ['m', '苔藓地（密林）'], ['k', '洞穴岩壁'], ['o', '洞穴地面'], ['h', '火炬（固定在洞穴岩壁，照亮周围）'], ['d', '洞穴顶部（不可通过，北侧会遮住角色）'], ['p', '洞穴深坑（走上去会掉下去）'], ['U', '地牢石墙'], ['Y', '地牢石砖'], ['V', '雪峰'], ['z', '雪地'], ['O', '鸟人石像（不可通过）'], ['Q', '破损鸟人石像（不可通过）'], ['P', '石碑（2×1 宽，可交互对话）']]],
+    ['新地形（密林/地牢/雪峰）', [['f', '密林古树'], ['m', '苔藓地（密林）'], ['k', '洞穴岩壁'], ['o', '洞穴地面'], ['h', '火炬（固定在洞穴岩壁，照亮周围）'], ['d', '洞穴顶部（不可通过，北侧会遮住角色）'], ['p', '洞穴深坑（走上去会掉下去）'], ['U', '地牢石墙'], ['Y', '地牢石砖'], ['V', '雪峰'], ['z', '雪地'], ['O', '鸟人石像（不可通过）'], ['Q', '破损鸟人石像（不可通过）'], ['P', '石碑（2×1 宽，可交互对话）'], ['r', '圆石（可推动、会掉进深坑）'], ['u', '浮动平台（路线在下方设置）']]],
     ['新建筑（底边中格标记）', [['A', '修道院（占 13×9）'], ['K', '钢铁堡垒（占 15×9）'], ['X', '黑暗城堡（占 17×9）']]],
     ['路口', [['E', '路口'], ['G', '山洞'], ['L', '上锁的山洞（有钥匙才能打开）']]],
     ['NPC', [['M', '商人'], ['F', '铁匠'], ['j', '鸟人族'], ['y', '人鱼族']]],
@@ -301,7 +305,7 @@
   // 底土地形：岩石 / 巨岩 / 树 / 古树 / 洞穴岩壁 / 地牢石墙 / 雪峰 脚下是哪种地形，按周围 8 格传递推断，和游戏里一致
   function computeGround(g, w, h) {
     const base = Array.from({ length: h }, () => Array(w).fill(null));
-    const blocker = (ch) => '#RtfkUVhdLOQ'.indexOf(ch) >= 0;
+    const blocker = (ch) => '#RtfkUVhdLOQru'.indexOf(ch) >= 0;
     const PRIO = { b: 7, z: 6, m: 6, o: 6, Y: 6, '^': 4, 'N': 4, '.': 2, '~': 1 };
     const FLOORS = '.~b^mozYN';   // 自己就是地面（非阻挡）的字符
     for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
@@ -446,7 +450,33 @@
       if (y === fp.ty0) ctx.fillRect(px, py, S, 1);
       if (y === fp.ty1) ctx.fillRect(px, py + S - 1, S, 1);
     }
-    if (ch === '#') {
+    if (ch === 'u') {
+      // 浮动平台：最南侧一行（脚下那格不是 u）画成和深坑北侧一致的朝南山崖贴图，其余格是洞穴地面
+      const south = !(g[y + 1] && g[y + 1][x] === 'u');
+      if (!south) {
+        ctx.fillStyle = '#5e4331'; ctx.fillRect(px, py, S, S);
+        ctx.fillStyle = '#6d4f3a'; ctx.fillRect(px + 2, py + 3, 2, 1); ctx.fillRect(px + 7, py + 7, 2, 1);
+        ctx.fillStyle = '#4c3627'; ctx.fillRect(px + 5, py + 9, 2, 1); ctx.fillRect(px + 8, py + 2, 1, 2);
+      } else {
+        ctx.fillStyle = '#9a6844'; ctx.fillRect(px, py, S, S);
+        ctx.fillStyle = '#e3b081'; ctx.fillRect(px, py, S, 1);
+        ctx.fillStyle = '#6b4630'; ctx.fillRect(px, py + 1, S, 1);
+        ctx.fillStyle = '#7a5033'; ctx.fillRect(px + 1, py + 4, 5, 2); ctx.fillRect(px + 7, py + 7, 4, 2);
+        ctx.fillStyle = '#b5835a'; ctx.fillRect(px + 6, py + 3, 2, 1); ctx.fillRect(px + 2, py + 7, 1, 2);
+        ctx.fillStyle = '#553524'; ctx.fillRect(px + 4, py + 3, 1, 4); ctx.fillRect(px + 9, py + 4, 1, 4);
+      }
+    } else if (ch === 'r') {
+      // 圆石（可推动）：圆滚滚的灰蓝色石头 + 阴影
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.beginPath(); ctx.ellipse(px + S / 2, py + S - 2, 4.5, 1.6, 0, 0, 6.3); ctx.fill();
+      ctx.fillStyle = '#181425';
+      ctx.beginPath(); ctx.arc(px + S / 2, py + S / 2, 5.2, 0, 6.3); ctx.fill();
+      ctx.fillStyle = '#94b0c2';
+      ctx.beginPath(); ctx.arc(px + S / 2 - 0.5, py + S / 2 - 0.5, 4, 0, 6.3); ctx.fill();
+      ctx.fillStyle = '#566c86';
+      ctx.beginPath(); ctx.arc(px + S / 2 + 1.5, py + S / 2 + 1.5, 2.6, 0, 6.3); ctx.fill();
+      ctx.fillStyle = '#c0cbdc'; ctx.fillRect(px + 3, py + 3, 2, 1);
+    } else if (ch === '#') {
       ctx.fillStyle = '#8b9bb4';
       ctx.fillRect(px + 2, py + 2, S - 4, S - 5);
     } else if (ch === 't') {
@@ -816,6 +846,100 @@
     });
   }
 
+  // ---------- 浮动平台路线：每组连成一片的 u 是一块平台（分组顺序 / 组内格排序和游戏 world.js 一致），各设方向 + 格数 ----------
+  const PLAT_DIRS = ['right', 'left', 'up', 'down'];
+  const PLAT_ARROW = { right: '→', left: '←', up: '↑', down: '↓' };
+  const PLAT_DV = { right: [1, 0], left: [-1, 0], up: [0, -1], down: [0, 1] };
+  function normPlatDir(d) { return PLAT_DIRS.indexOf(d) >= 0 ? d : 'right'; }
+  function normPlatDist(v) { v = Math.round(+v || 0); return Math.max(0, Math.min(12, v)); }
+  function platGroups(g, w, h) {
+    const groups = [];
+    const seen = new Set();
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const k0 = x + ',' + y;
+      if (g[y][x] !== 'u' || seen.has(k0)) continue;
+      const q = [[x, y]];
+      seen.add(k0);
+      const cells = [];
+      while (q.length) {
+        const c = q.shift();
+        cells.push(c);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = c[0] + dx, ny = c[1] + dy, key = nx + ',' + ny;
+          if (nx >= 0 && ny >= 0 && nx < w && ny < h && g[ny][nx] === 'u' && !seen.has(key)) { seen.add(key); q.push([nx, ny]); }
+        }
+      }
+      cells.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      groups.push({ cells: cells });
+    }
+    return groups;
+  }
+  function platSig() {
+    return platGroups(grid, W, H).map((g) => g.cells.length + '@' + g.cells[0][0] + ',' + g.cells[0][1]).join('|');
+  }
+  function syncPlatRoutes() {
+    const groups = platGroups(grid, W, H);
+    const keys = groups.map((grp) => { const s = new Set(); for (const c of grp.cells) s.add(c[0] + ',' + c[1]); return s; });
+    let same = !lastPlatGroups || lastPlatGroups.length === keys.length;
+    if (same && lastPlatGroups) {
+      for (let i = 0; i < keys.length; i++) {
+        if (keys[i].size !== lastPlatGroups[i].size) { same = false; break; }
+        for (const k of keys[i]) if (!lastPlatGroups[i].has(k)) { same = false; break; }
+        if (!same) break;
+      }
+    }
+    if (!same) {
+      const old = platRoutes.slice();
+      const pairs = [];
+      keys.forEach((ks, ni) => {
+        lastPlatGroups.forEach((og, oi) => {
+          let ov = 0;
+          for (const k of ks) if (og.has(k)) ov++;
+          if (ov > 0) pairs.push({ ni: ni, oi: oi, ov: ov });
+        });
+      });
+      pairs.sort((a, b) => b.ov - a.ov || a.oi - b.oi || a.ni - b.ni);
+      const next = new Array(groups.length).fill(null), used = new Array(lastPlatGroups.length).fill(false);
+      for (const pr of pairs) {
+        if (next[pr.ni] || used[pr.oi]) continue;
+        const o = old[pr.oi];
+        if (o) { next[pr.ni] = { dir: normPlatDir(o.dir), dist: normPlatDist(o.dist) }; used[pr.oi] = true; }
+      }
+      for (let i = 0; i < groups.length; i++) if (!next[i]) next[i] = { dir: 'right', dist: 2 };
+      platRoutes = next;
+    }
+    lastPlatGroups = keys;
+    while (platRoutes.length < groups.length) platRoutes.push({ dir: 'right', dist: 2 });
+    while (platRoutes.length > groups.length) platRoutes.pop();
+    for (const r of platRoutes) { r.dir = normPlatDir(r.dir); r.dist = normPlatDist(r.dist); }
+  }
+  function renderPlats() {
+    const box = document.getElementById('plats');
+    const groups = platGroups(grid, W, H);
+    if (!groups.length) { box.innerHTML = '<div class="tip">当前地图还没有浮动平台（用 u 工具绘制）</div>'; return; }
+    let html = '';
+    groups.forEach((grp, i) => {
+      const r = platRoutes[i] || { dir: 'right', dist: 2 };
+      const c0 = grp.cells[0];
+      let dirOpts = '';
+      PLAT_DIRS.forEach((d) => { dirOpts += '<option value="' + d + '"' + (d === r.dir ? ' selected' : '') + '>' + PLAT_ARROW[d] + ' ' + d + '</option>'; });
+      html += '<div class="prow"><span>平台' + (i + 1) + ' (' + c0[0] + ',' + c0[1] + ') ' + grp.cells.length + '格</span>' +
+        '<select data-i="' + i + '" data-k="dir">' + dirOpts + '</select>' +
+        '<input type="number" min="0" max="12" step="1" data-i="' + i + '" data-k="dist" value="' + r.dist + '" style="width:52px"></div>';
+    });
+    box.innerHTML = html;
+    box.querySelectorAll('select,input').forEach((el) => {
+      el.onchange = () => {
+        const i = +el.dataset.i;
+        if (!platRoutes[i]) platRoutes[i] = { dir: 'right', dist: 2 };
+        if (el.dataset.k === 'dir') platRoutes[i].dir = normPlatDir(el.value);
+        else { platRoutes[i].dist = normPlatDist(el.value); el.value = platRoutes[i].dist; }
+        draw();
+        refreshOut();
+      };
+    });
+  }
+
   // ---------- 布局与绘制 ----------
   function layout() {
     W = grid[0].length; H = grid.length;
@@ -887,6 +1011,29 @@
     const gMain = computeGround(grid, W, H);
     const fMain = bigFootprints(grid, W, H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) drawCell(grid, W, H, x, y, padL, padT, gMain, fMain);
+    // 浮动平台路线预览：从每组平台中心沿设定方向画虚线箭头，并把平移后终点格的轮廓描出来
+    const pgs = platGroups(grid, W, H);
+    pgs.forEach((grp, i) => {
+      const r = platRoutes[i];
+      if (!r) return;
+      const d = PLAT_DV[normPlatDir(r.dir)], dist = normPlatDist(r.dist);
+      let minx = 1e9, maxx = -1, miny = 1e9, maxy = -1;
+      for (const c of grp.cells) { if (c[0] < minx) minx = c[0]; if (c[0] > maxx) maxx = c[0]; if (c[1] < miny) miny = c[1]; if (c[1] > maxy) maxy = c[1]; }
+      const cx = (minx + maxx + 1) / 2, cy = (miny + maxy + 1) / 2;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,205,117,0.92)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([3, 2]);
+      if (dist > 0) {
+        ctx.beginPath();
+        ctx.moveTo((padL + cx) * S, (padT + cy) * S);
+        ctx.lineTo((padL + cx + d[0] * dist) * S, (padT + cy + d[1] * dist) * S);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      for (const c of grp.cells) ctx.strokeRect((padL + c[0] + d[0] * dist) * S + 0.5, (padT + c[1] + d[1] * dist) * S + 0.5, S - 1, S - 1);
+      ctx.restore();
+    });
     // 网格线 + 当前地图外框
     ctx.strokeStyle = 'rgba(0,0,0,0.18)';
     ctx.lineWidth = 1;
@@ -951,6 +1098,8 @@
     W = nw; H = nh;
     syncLinks();
     renderLinks();
+    syncPlatRoutes();
+    renderPlats();
     draw();
     refreshOut();
   };
@@ -963,6 +1112,7 @@
     H = m.height || 40;
     grid = gridOf(m);
     links = normalizeMapLinks(i);
+    platRoutes = (Array.isArray(m.platRoutes) ? m.platRoutes : []).map((r) => ({ dir: normPlatDir(r && r.dir), dist: normPlatDist(r && r.dist) }));
     const cts = m.campTypes || [];
     extraCampTypes = cts.slice(CAMP_COUNT).map((a) => (Array.isArray(a) && a.length ? a.map(String) : ['slime']));
     for (let k = 0; k < CAMP_COUNT; k++) {
@@ -979,6 +1129,9 @@
     lastGroups = null;   // 刚载入的地图：links 来自 normalizeMapLinks，不需要按旧分组重映射
     syncLinks();
     renderLinks();
+    lastPlatGroups = null;   // 刚载入的地图：platRoutes 来自地图数据，不需要按旧分组重映射
+    syncPlatRoutes();
+    renderPlats();
     draw();
     refreshOut();
   }
@@ -990,8 +1143,10 @@
       for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) if (grid[yy][xx] === 'S') grid[yy][xx] = '.';
     }
     const hadE = portalSig();
+    const hadU = platSig();
     grid[y][x] = ch;
     if (portalSig() !== hadE) { syncLinks(); renderLinks(); }
+    if (platSig() !== hadU) { syncPlatRoutes(); renderPlats(); }
     draw();
     refreshOut();
   }
@@ -1222,7 +1377,7 @@
         const d2 = (x - px) * (x - px) + (y - py) * (y - py);
         if (d2 < bd) { bd = d2; best = [x, y]; }
       }
-      if (!best) return { grid: g, campTypes: [['bat', 'bat', 'bat'], ['spider', 'spider'], ['mushroom', 'bat', 'slime'], ['crystal', 'crystal', 'bat'], ['golem']] };
+      if (!best) return { grid: g, campTypes: [['bat', 'bat', 'bat'], ['spider', 'spider'], ['mushroom', 'bat', 'slime'], ['crystal', 'crystal', 'bat'], ['golem']], platRoutes: (sm && Array.isArray(sm.platRoutes)) ? sm.platRoutes.map((r) => ({ dir: normPlatDir(r && r.dir), dist: normPlatDist(r && r.dist) })) : [] };
       sx = best[0]; sy = best[1];
     }
     // 出生点周围 3×3 清成洞穴地面，再依次放 S、B 和 1-5 号营地（都在从 S 可达的 o 格上）
@@ -1236,7 +1391,8 @@
     const marks = ['B', '1', '2', '3', '4', '5'];
     for (const ch of marks) tplPlace(g, w, h, rnd, reach, pts, ch, 8, 'o');
     const campTypes = (sm && Array.isArray(sm.campTypes) && sm.campTypes.length) ? sm.campTypes : [['bat', 'bat', 'bat'], ['spider', 'spider'], ['mushroom', 'bat', 'slime'], ['crystal', 'crystal', 'bat'], ['golem']];
-    return { grid: g, campTypes: campTypes };
+    const pRoutes = (sm && Array.isArray(sm.platRoutes)) ? sm.platRoutes.map((r) => ({ dir: normPlatDir(r && r.dir), dist: normPlatDist(r && r.dist) })) : [];
+    return { grid: g, campTypes: campTypes, platRoutes: pRoutes };
   }
   const TEMPLATES = {
     plains: {
@@ -1660,6 +1816,7 @@
       width: w, height: h,
       grid: g.map((r) => r.join('')),
       links: [],
+      platRoutes: (!isArr && res && Array.isArray(res.platRoutes) ? res.platRoutes : []),
       campTypes: campTypes
     };
     MAPS.push(m);
@@ -1684,6 +1841,7 @@
     m.width = W; m.height = H;
     if (rawCamps) m.campTypes = rawCamps.map((a) => (Array.isArray(a) && a.length ? a.map(String) : ['slime']));
     m.links = [];
+    m.platRoutes = (!isArr && res && Array.isArray(res.platRoutes)) ? res.platRoutes : [];
     m.chestItems = [];
     m.template = key;
     loadChapter(cur);
@@ -1707,11 +1865,16 @@
     const cts = opts.campTypes || (Array.isArray(m.campTypes) ? m.campTypes : []);
     const types = cts.map((arr) => "    ['" + (Array.isArray(arr) ? arr.join("', '") : 'slime') + "']");
     const chest = opts.chestItems || (Array.isArray(m.chestItems) ? m.chestItems : []);
+    const prs = opts.platRoutes || (Array.isArray(m.platRoutes) ? m.platRoutes : []);
+    const hasPlat = gridArr.some((r) => r.join('').indexOf('u') >= 0 || r.indexOf('u') >= 0);
+    const platSrc = hasPlat
+      ? '  // 浮动平台路线：第 N 项对应第 N 组连成一片的 u（按从左到右、从上到下扫到的第一格排序；整组是一块平台）—— dir 移动方向 right/left/up/down，dist 移动格数（沿路线来回，最多 12）\n  platRoutes: ' + JSON.stringify(prs.map((r) => ({ dir: normPlatDir(r && r.dir), dist: normPlatDist(r && r.dist) }))) + ','
+      : null;
     const W2 = gridArr[0] ? gridArr[0].length : (m.width || 0), H2 = gridArr.length || (m.height || 0);
     return [
       '// ' + (name || ('地图 ' + id)) + '（地图 ' + id + '）——可直接改下面的字符，也可用 mapEditor.html 可视化编辑后导出覆盖本文件',
       '// 图例：. 草地   # 岩石   R 巨岩（不可跳过）   ~ 水（河/海）   ^ 高台   b 沙滩   W 破船   t 树（不可通过、不可跳过）   H 小屋（底边中格标记，占 3×3、不可通过）   D 木码头（可走过）   C 城堡（底边中格标记，占 19×9、不可通过）   w 断枪（破损的铁枪拾取点）   c 宝箱（内容见 chestItems）   f 密林古树（不可通过）   m 苔藓地   k 洞穴岩壁（不可通过）   o 洞穴地面   U 地牢石墙（不可通过）   Y 地牢石砖   V 雪峰（不可通过）   z 雪地   A 修道院（底边中格标记，占 13×9、不可通过）   K 钢铁堡垒（底边中格标记，占 15×9、不可通过）   X 黑暗城堡（底边中格标记，占 17×9、不可通过）   E 路口   M 商人   F 铁匠   a 铁砧   i 铁块   T 冲刺试炼石碑   S 出生点   B 篝火存档点   1-5 敌人营地（0 = 第 10 号营地的标记，编成见 campTypes 第 10 项；旧地图 6-9 号营地的编成保留在 campTypes 后几项）',
-      '// 新地形：f 密林古树（不可通过、不可跳过）   m 苔藓地（密林地面，可走）   k 洞穴岩壁（不可通过）   o 洞穴地面（可走）   U 地牢石墙（不可通过）   Y 地牢石砖（可走）   V 雪峰（不可通过、不可跳过）   z 雪地（可走）   N 山地（高台式崖壁方块 + 山峰，不可通过、跳跃/冲刺都过不去）   G 山洞（画在高台/山地/雪峰最下面一行：这一格仍算高台/山体不挖掉，洞口开在它下面的崖壁或山脚，走到洞口前切换地图；和 E 路口一样在 links 里连接）   A 修道院（底边中格标记，占 13×9、不可通过）   K 钢铁堡垒（底边中格标记，占 15×9、不可通过）   X 黑暗城堡（底边中格标记，占 17×9、不可通过）',
+      '// 新地形：f 密林古树（不可通过、不可跳过）   m 苔藓地（密林地面，可走）   k 洞穴岩壁（不可通过）   o 洞穴地面（可走）   U 地牢石墙（不可通过）   Y 地牢石砖（可走）   V 雪峰（不可通过、不可跳过）   z 雪地（可走）   N 山地（高台式崖壁方块 + 山峰，不可通过、跳跃/冲刺都过不去）   G 山洞（画在高台/山地/雪峰最下面一行：这一格仍算高台/山体不挖掉，洞口开在它下面的崖壁或山脚，走到洞口前切换地图；和 E 路口一样在 links 里连接）   A 修道院（底边中格标记，占 13×9、不可通过）   K 钢铁堡垒（底边中格标记，占 15×9、不可通过）   X 黑暗城堡（底边中格标记，占 17×9、不可通过）   r 圆石（可推动，阻挡；推进深坑/水里会掉下去）   u 浮动平台（连成一片是一块，路线见 platRoutes，离开后脚下是洞穴深坑）',
       '// grid 每行 width 个字符、共 height 行；外圈边界格保持 #（不绘制地形，游戏里显示为黑色，也不能走出地图）',
       '(window.MAPS = window.MAPS || [])[' + mi + '] = {',
       '  id: ' + JSON.stringify(id) + ',',
@@ -1728,6 +1891,7 @@
       '  ],',
       '  // 路口连接：第 N 个路口（连成一片的 E 整体算一个路口）通向 哪张地图（MAPS 下标）的第几个路口（从 0 开始）；多格路口只能连相同长度的路口',
       linksSrc,
+      platSrc,
       '  // 营地编成：第 N 项对应地图上的数字 N（怪物 id 来自 js/monsters.js，可在 monsterEditor.html 里增改）',
       '  campTypes: [',
       types.map((t, i) => t + (i < types.length - 1 ? ',' : '')).join('\n'),
@@ -1739,7 +1903,7 @@
     ].filter((x) => x !== null).join('\n');
   }
   function build() {
-    return buildMapText(cur, { name: nmEl.value, tag: tgEl.value, grid: grid, links: links, campTypes: campTypesOf(), chestItems: chestItemsOf() });
+    return buildMapText(cur, { name: nmEl.value, tag: tgEl.value, grid: grid, links: links, platRoutes: platRoutes, campTypes: campTypesOf(), chestItems: chestItemsOf() });
   }
   const out = document.getElementById('out');
   function syncMapMeta() {
@@ -1755,6 +1919,7 @@
     if (m) {
       m.grid = grid.map((r) => r.join(''));
       m.links = links.map((l) => ({ map: l.map | 0, portal: l.portal | 0 }));
+      m.platRoutes = platRoutes.map((r) => ({ dir: normPlatDir(r.dir), dist: normPlatDist(r.dist) }));
       m.campTypes = campTypesOf();
       m.chestItems = chestItemsOf();
     }
