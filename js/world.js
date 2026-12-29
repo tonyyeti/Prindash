@@ -2005,16 +2005,27 @@
       const t = tileAt(tx, ty);
       return t === T_CAVE_PIT || (t === T_PLATFORM && pitOwn.has(ty * MW + tx));
     };
+    // 深坑格挨着非深坑（洞穴地面等）的那一侧烘焙了一条 2px 棕色坑沿——视觉上就是洞穴地面最外圈的棕色描边：
+    // 山崖贴图压到这些坑沿像素上也要被挡住（坑沿描边始终在平台山崖前面），和洞穴地面一起遮挡平台
+    const cliffVis = (wx2, wy2) => {
+      const tx2 = Math.floor(wx2 / T), ty2 = Math.floor(wy2 / T);
+      if (!pitAt(tx2, ty2)) return false;
+      const lx = wx2 - tx2 * T, ly = wy2 - ty2 * T;
+      if (ly < 2 && !pitAt(tx2, ty2 - 1)) return false;
+      if (ly >= T - 2 && !pitAt(tx2, ty2 + 1)) return false;
+      if (lx < 2 && !pitAt(tx2 - 1, ty2)) return false;
+      if (lx >= T - 2 && !pitAt(tx2 + 1, ty2)) return false;
+      return true;
+    };
     for (const c of occ) {
       if (!c.dn) continue;
       const wx = c.x * T, wy = (c.y + 1) * T;
       const sx = Math.round(wx - cam.x), sy = Math.round(wy - cam.y);
       const img = tiles.cliff, ch = img.height;
       for (let iy = 0; iy < ch; iy++) {
-        const ty2 = Math.floor((wy + iy) / T);
         let run = -1;
         for (let ix = 0; ix <= T; ix++) {
-          const vis = ix < T && pitAt(Math.floor((wx + ix) / T), ty2);
+          const vis = ix < T && cliffVis(wx + ix, wy + iy);
           if (vis && run < 0) run = ix;
           else if (!vis && run >= 0) {
             ctx.drawImage(img, run, iy, ix - run, 1, sx + run, sy + iy, ix - run, 1);
