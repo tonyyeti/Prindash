@@ -13,7 +13,7 @@
     chestGot: {},                                            // 已打开的宝箱：键为 "地图下标:宝箱序号"（随存档保存，重进地图 / 读档不会重复获得）
     npcTalked: {},                                           // 曾对话过的 NPC：键为 "地图下标:NPC序号"（随存档保存，进出地图 / 读档后对话段不重置）
     unlockedCaves: {},                                       // 已解锁的上锁山洞（L）：键为 "地图下标:L序号"（随存档保存）
-    energy: 0, dashOk: false, trial: null, trialTr: null, shopStock: {},   // shopStock：商人有限量货物的剩余数量（货物 id → 剩余件数，随存档保存）
+    energy: 0, dashOk: false, chainDash: false, devMode: false, trial: null, trialTr: null, shopStock: {},   // shopStock：商人有限量货物的剩余数量（货物 id → 剩余件数，随存档保存）
     dashSeq: null,   // 冲刺石像授予冲刺的演出（光球飞向公主 → 提示四条冲刺说明）
     slot: -1, selSlot: 0, slots: [null, null, null], menu: 'main', mainSel: 0, hero: 0,
     pendingSlot: -1,
@@ -158,6 +158,17 @@
     for (const s of SLOTS) eq[s.id] = null;
     return eq;
   }
+  // 冲刺 / 连续冲刺能力：浪人（tmpl ronin）和护卫骑士（hero id 'guard'）直接拥有冲刺、且可连续冲刺 2 次；
+  // 公主初始只能冲刺 1 次，解锁「连续冲刺」能力（game.chainDash）后可以连续冲刺 2 次（用过最后一次后要落地，或在地面等一段冷却才回满）
+  const heroHasDash = (h) => !!h && (h.tmpl === 'ronin' || h.id === 'guard');
+  const heroChainDash = (h) => !!h && (h.tmpl === 'ronin' || h.id === 'guard' || !!game.chainDash);
+  function applyAbilities(p) {
+    const h = HEROES[heroIndex(p.hero)] || HEROES[0];
+    p.canDash = heroHasDash(h) || !!game.dashOk;
+    p.maxDash = heroChainDash(h) ? 2 : 1;
+    p.dashLeft = p.maxDash;
+    p.dashCd = 0;
+  }
   // 按基础属性（HEROES 数据）+ 当前穿戴装备重算主角数值（血量上限、攻击力、冲刺、移速、各类效果标记）
   // 浪人模板：不能换装备，自带 飞马靴 / 风之靴 / 忍者鞋 / 风刃披风 / 结晶项链 与 潜行刺杀(E) / 螺旋手里剑(Q)
   function recalc(p) {
@@ -183,6 +194,8 @@
     if (p.hp > p.maxHp) p.hp = p.maxHp;
     p.dmg = Math.max(0, h.atk + atk);
     p.dashTime = h.dashTime + (f.pegasus ? 0.08 : 0);
+    p.maxDash = heroChainDash(h) ? 2 : 1;   // 连续冲刺次数（浪人 / 护卫骑士 2 次；公主解锁「连续冲刺」后 2 次）
+    if (p.dashLeft == null || p.dashLeft > p.maxDash) p.dashLeft = p.maxDash;
     p.speed = h.speed * (f.wind ? 1.25 : 1);
     p.canWalkWater = f.trident;
     p.f = f;
@@ -205,6 +218,7 @@
     p.canDash = HEROES[p.hero].tmpl === 'ronin' || !!game.dashOk;
     p.hp = 999;
     recalc(p);
+    applyAbilities(p);
     p.hp = p.maxHp;
     return p;
   }
@@ -276,6 +290,7 @@
       dmg: p.dmg,
       energy: game.energy,
       dashOk: !!game.dashOk,
+      chainDash: !!game.chainDash,
       quest: { anvil: !!game.quest.anvil, forged: !!game.quest.forged },
       bag: p.bag.slice(),
       eq: Object.assign({}, p.eq),
@@ -340,6 +355,8 @@
       for (const k in s.props) if (PROP_BY_ID[k] && (s.props[k] | 0) > 0) p.props[k] = s.props[k] | 0;
     }
     game.dashOk = !!(s.dashOk && HEROES[hero].tmpl === 'princess');
+    game.chainDash = !!s.chainDash;   // 连续冲刺能力（公主解锁后为 true；旧存档没有该字段 → 未解锁）
+    game.devMode = false;
     game.energy = Math.max(0, Math.min(ENERGY_MAX, s.energy | 0));
     game.bonfireSeen = !!s.bonfireSeen;   // 旧存档没有该字段 → 第一次碰篝火时提示一次
     game.chestGot = {};
@@ -366,7 +383,7 @@
       p.bag.push('w_broken');
       p.eq.weapon = 'w_broken';
     }
-    p.canDash = HEROES[hero].tmpl === 'ronin' || game.dashOk;
+    applyAbilities(p);
     p.hp = 999;
     recalc(p);
     p.hp = Math.max(1, Math.min(p.maxHp, s.hp | 0 || p.maxHp));
@@ -420,6 +437,7 @@
     game.menu = 'main';
     game.mainSel = 0;
     reset(game.mapSel, true);   // DEV 沿用已击败的 Boss 记录：击败后再进 Boss 房不再播登场对话
+    game.devMode = true;        // DEV 模式：暂停菜单里显示冲刺 / 连续冲刺开关和「添加道具」按钮
     const p = game.player;
     if (p.tmpl === 'princess') {
       for (const it of ITEMS) if (p.bag.indexOf(it.id) < 0) p.bag.push(it.id);
@@ -430,7 +448,8 @@
       recalc(p);
       p.hp = Math.max(1, Math.min(p.maxHp, hp0));
       game.dashOk = !bossMap;
-      p.canDash = !bossMap;
+      game.chainDash = !bossMap;   // DEV 公主默认解锁连续冲刺（可在暂停菜单里关掉）
+      applyAbilities(p);
     }
     game.banner = 1.8;
     game.bannerText = 'DEV MODE';
@@ -949,6 +968,22 @@
       bn++;
     }
     for (; bn < 50; bn++) bag += '<div class="bagcell"></div>';
+    // DEV 模式专用：公主的「冲刺」「连续冲刺」能力开关 + 一键添加各种道具（点击 +1，数量和背包格里的角标同步）
+    // 冲刺 / 连续冲刺开关只给需要解锁的公主（浪人、护卫骑士自带冲刺和连续冲刺，没有开关）
+    const showToggles = !heroHasDash(HEROES[heroIndex(p.hero)] || HEROES[0]);
+    const devHtml = game.devMode
+      ? '<div class="devbox">' +
+        '<div class="devtitle">DEV</div>' +
+        (showToggles
+          ? '<div class="devrow">' +
+            '<span class="devlab">冲刺</span><button class="devbtn' + (p.canDash ? ' on' : '') + '" id="dev-dash">' + (p.canDash ? '开' : '关') + '</button>' +
+            '<span class="devlab">连续冲刺</span><button class="devbtn' + (game.chainDash ? ' on' : '') + '" id="dev-chain">' + (game.chainDash ? '开' : '关') + '</button>' +
+            '</div>'
+          : '') +
+        '<div class="devrow"><span class="devlab">加道具</span>' +
+        PROPS.map((pr) => '<button class="devprop" data-prop="' + pr.id + '" title="添加 1 个' + pr.name + '（已有 ' + propCount(p, pr.id) + '）"><canvas width="24" height="24" data-icon="prop:' + pr.id + '"></canvas><em>+1</em></button>').join('') +
+        '</div></div>'
+      : '';
     openUI('pause',
       '<div class="pausewrap">' +
       '<div class="pausestage"><img class="por" src="' + portraitUrl(playerPortraitKey()) + '" width="48" height="60" alt=""><div class="pname">' + playerTitle() + '</div></div>' +
@@ -958,13 +993,15 @@
       '<div class="pcol pcl-info"><div class="coltitle">角色</div>' +
       '<div class="stats">' +
       stat('血量', p.hp + ' / ' + p.maxHp) + stat('怪物碎片', game.xp) + stat('攻击力', p.dmg) +
-      stat('冲刺能量', game.energy + ' / ' + ENERGY_MAX) + stat('冲刺距离', p.canDash ? dist + ' px' : '未解锁') + stat('杀敌数', game.kills) +
+      stat('冲刺能量', game.energy + ' / ' + ENERGY_MAX) + stat('冲刺距离', p.canDash ? dist + ' px' : '未解锁') +
+      stat('连续冲刺', p.canDash ? (p.maxDash || 1) + ' 次' : '未解锁') + stat('杀敌数', game.kills) +
       '</div>' +
+      devHtml +
       (ronin ? '' : '<div class="eqinfo" id="ui-info">' + itemInfoHtml(infoId) + '</div>') +
       '</div>' +
       '<div class="pcol pcl-gear"><div class="coltitle">装备</div>' +
       (ronin
-        ? '<div class="eqinfo ronin">浪人不能更换装备，自带能力等同：飞马靴（冲刺更远）· 风之靴（移速更快）· 忍者鞋（空中冲刺可击地面敌人）· 风刃披风（冲刺伤害 +1）· 结晶项链（冲刺击杀能量 +1）　技能：E 潜行刺杀（3 能量，5 秒隐身并失去仇恨）· Q 螺旋手里剑（5 能量，伤害 5，穿过整个屏幕）</div>'
+        ? '<div class="eqinfo ronin">浪人不能更换装备，自带能力等同：飞马靴（冲刺更远）· 风之靴（移速更快）· 忍者鞋（空中冲刺可击地面敌人）· 风刃披风（冲刺伤害 +1）· 结晶项链（冲刺击杀能量 +1）· 连续冲刺（可连续冲刺 2 次）　技能：E 潜行刺杀（3 能量，5 秒隐身并失去仇恨）· Q 螺旋手里剑（5 能量，伤害 5，穿过整个屏幕）</div>'
         : '<div class="eqflow">' + equipRowsHtml(p) + '</div>') +
       '<div class="bagrow"><span class="bagtag">道具</span><div class="baggrid">' + bag + '</div></div>' +
       '</div>' +
@@ -972,6 +1009,15 @@
     paintItemIcons(uiEl);
     const infoEl = uiEl.querySelector('#ui-info');
     if (infoEl) infoEl.title = itemInfoText(infoId);
+    if (game.devMode) {
+      const bd = uiEl.querySelector('#dev-dash');
+      if (bd) bd.onclick = () => { game.dashOk = !game.dashOk; applyAbilities(p); openPause(); };
+      const bc = uiEl.querySelector('#dev-chain');
+      if (bc) bc.onclick = () => { game.chainDash = !game.chainDash; applyAbilities(p); openPause(); };
+      uiEl.querySelectorAll('.devprop').forEach((b) => {
+        b.onclick = () => { addProp(p, b.dataset.prop, 1); openPause(); };
+      });
+    }
     uiEl.querySelectorAll('.ic').forEach((b) => {
       const slot = b.dataset.s, id = b.dataset.id || null;
       b.onmouseenter = b.onfocus = () => { infoEl.innerHTML = itemInfoHtml(id); infoEl.title = itemInfoText(id); };
@@ -1506,6 +1552,8 @@
     game.saveIdx = -1;
     game.energy = 0;
     game.dashOk = false;
+    game.chainDash = false;
+    game.devMode = false;
     game.quest = { anvil: false, forged: false };
     game.shopped = false;
     game.bonfireSeen = false;
@@ -1568,9 +1616,9 @@
       np.hero = old.hero;
       np.bag = old.bag.slice();
       np.eq = Object.assign({}, old.eq);
-      np.canDash = old.canDash;
       np.props = Object.assign({}, old.props || {});
     }
+    applyAbilities(np);
     np.hp = 999;
     recalc(np);
     np.hp = np.maxHp;

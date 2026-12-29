@@ -145,6 +145,7 @@
   const SWING_KB = 0.2;      // 公主普通攻击（长枪刺击/横劈）的击退倍率（比默认击退短很多）
   const GRAV = 640;          // 重力加速度
   const JUMP_V = 185;        // 起跳初速度（最高约 27px）
+  const DASH_RECHARGE = JUMP_V / GRAV;   // 在地面用完冲刺次数后要等的时间 ≈ 从跳跃最高点落到地面的时间（约 0.29 秒）
   const P_HZ = 13;           // 主角身体占用的 z 区间高度
   const ULT_T = 0.28;        // 终结突刺（Q）时长
   const SLIDE_T = 0.18;      // 冲过岩石却停在岩石上时，滑回起冲一侧的时长
@@ -387,6 +388,7 @@
       this.stealthT = 0;           // 浪人「潜行刺杀」剩余隐身时间
       this.hitSet = new Set();
       this.dashT = 0; this.ddx = 0; this.ddy = 0;
+      this.maxDash = 1; this.dashLeft = 1; this.dashCd = 0;   // 连续冲刺次数：可用次数 / 剩余次数 / 地面冷却计时（由 game.js 的 recalc / applyAbilities 设置）
       this.dashX = x; this.dashY = y;              // 本轮冲刺的起点（被岩石挡落时滑回这里）
       this.slideT = 0; this.slideX0 = 0; this.slideY0 = 0; this.slideZ0 = 0; this.slideX1 = 0; this.slideY1 = 0;
       this.pitT = 0; this.pitX = 0; this.pitY = 0;   // 掉进洞穴深坑的掉落动画计时（>0 时正在往下掉，不接受操作）
@@ -407,8 +409,16 @@
       const inp = game.playerLocked ? LOCKED_INP : G.input;
       const F = this.f || {};
       this.inv = Math.max(0, this.inv - dt);
-      // 冲刺没有冷却：上一轮冲刺一结束，再按一次就能再冲（右键一次只冲一轮，要继续需重新按下）
       if (this.dashT > 0) this.dashT = Math.max(0, this.dashT - dt);
+      // 连续冲刺次数：次数用完后回满——在空中用完的要落地（落地判定里回满）；在地面用完的要等 DASH_RECHARGE（≈ 从跳跃最高点落到地面的时间）
+      if (this.dashT <= 0 && this.dashLeft <= 0 && this.z <= G.world.surface(this) + 0.01) {
+        if (this.dashCd > 0) {
+          this.dashCd = Math.max(0, this.dashCd - dt);
+          if (this.dashCd <= 0) this.dashLeft = this.maxDash;
+        } else {
+          this.dashLeft = this.maxDash;   // 空中冲刺用完、落地后：立即回满
+        }
+      }
       this.swingCd = Math.max(0, this.swingCd - dt);
       if (this.swingT > 0) this.swingT = Math.max(0, this.swingT - dt);
       if (this.ultiT > 0) this.ultiT = Math.max(0, this.ultiT - dt);
@@ -526,8 +536,8 @@
       if (this.swingT > 0 && this.ultiT <= 0) this.facing = this.aim;   // 挥击期间面向攻击方向
 
       // 冲刺：朝光标方向（光标未进过画布时退回移动方向），霸体 + 免伤，撞到敌人造成伤害
-      // 公主初始不会冲刺，需通过冲刺试炼解锁（canDash）
-      if ((inp.keyDash() || inp.mouseDash()) && this.canDash && this.dashT <= 0 && this.ultiT <= 0) {
+      // 公主初始不会冲刺，需通过冲刺试炼解锁（canDash）；连续冲刺次数 = dashLeft（初始 1 次，解锁「连续冲刺」能力后 2 次）
+      if ((inp.keyDash() || inp.mouseDash()) && this.canDash && this.dashT <= 0 && this.ultiT <= 0 && this.dashLeft > 0) {
         let ang = inp.aimAngle(this.x, this.y - 4, G.world.cam);
         if (ang === null) ang = ml > 0 ? Math.atan2(my, mx) : this.facing;
         this.ddx = Math.cos(ang);
@@ -537,6 +547,8 @@
         this.swingDir = -this.swingDir;
         this.swingT = 0;
         this.dashT = this.dashTime;
+        this.dashLeft--;
+        this.dashCd = (this.dashLeft <= 0 && this.z <= G.world.surface(this) + 0.01) ? DASH_RECHARGE : 0;   // 地面用完最后一次 → 等冷却；空中用完 → 等落地
         this.inv = Math.max(this.inv, this.dashTime + 0.1);
         this.hitSet.clear();
         G.audio.dash();
@@ -681,6 +693,8 @@
             const hard = this.vz < -130;
             this.z = gz;
             this.vz = 0;
+            this.dashLeft = this.maxDash;   // 落地：连续冲刺次数回满
+            this.dashCd = 0;
             if (hard) {
               G.audio.land();
               G.particles.burst(this.x, this.y + 3, 5, { speed: 38, life: 0.25, color: [PAL.e, PAL.S] });

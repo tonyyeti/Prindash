@@ -118,6 +118,18 @@
   #ui .panel.pause .eqinfo.ronin { align-self: stretch; flex: none; }
   #ui .panel.pause .eqinfo b { color: #ffcd75; font-weight: bold; margin-right: 6px; }
   #ui .panel.pause .eqinfo .dim { color: #b9c9e8; }
+  /* DEV 模式专用块（暂停菜单左侧：冲刺 / 连续冲刺开关 + 添加各种道具） */
+  #ui .devbox { flex: none; margin-top: calc(var(--uh, 360px) * 0.01); padding: calc(var(--uh, 360px) * 0.008) calc(var(--uh, 360px) * 0.012); background: rgba(10, 22, 52, 0.55); border: 1px solid rgba(255, 205, 117, 0.5); border-radius: 3px; box-sizing: border-box; }
+  #ui .devtitle { color: #ffcd75; font-size: calc(var(--uh, 360px) * 0.028); font-weight: bold; letter-spacing: 2px; line-height: 1.2; }
+  #ui .devrow { display: flex; align-items: center; gap: calc(var(--uh, 360px) * 0.008); margin-top: calc(var(--uh, 360px) * 0.006); flex-wrap: wrap; }
+  #ui .devlab { flex: none; color: #b9c9e8; font-size: calc(var(--uh, 360px) * 0.03); white-space: nowrap; }
+  #ui .devbtn { flex: none; padding: 0.05em 0.7em; font-size: calc(var(--uh, 360px) * 0.03); line-height: 1.35; border-radius: 3px; border: 1px solid rgba(143, 168, 224, 0.55); background: rgba(10, 22, 52, 0.6); color: #b9c9e8; cursor: pointer; font-family: inherit; }
+  #ui .devbtn:hover { border-color: #ffcd75; }
+  #ui .devbtn.on { background: #ffcd75; color: #181425; border-color: #ffcd75; font-weight: bold; }
+  #ui .devprop { position: relative; flex: none; width: calc(var(--uh, 360px) * 0.052); height: calc(var(--uh, 360px) * 0.052); padding: 0; background: rgba(10, 22, 52, 0.55); border: 1px solid rgba(143, 168, 224, 0.45); border-radius: 3px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
+  #ui .devprop:hover { border-color: #ffcd75; background: rgba(255, 205, 117, 0.24); }
+  #ui .devprop canvas { width: calc(var(--uh, 360px) * 0.044); height: calc(var(--uh, 360px) * 0.044); image-rendering: pixelated; pointer-events: none; }
+  #ui .devprop em { position: absolute; right: -1px; bottom: -0.35em; font-style: normal; font-size: calc(var(--uh, 360px) * 0.022); line-height: 1; color: #ffcd75; font-weight: bold; text-shadow: 0 0 2px #000, 1px 1px 0 #181425; pointer-events: none; }
   #ui .row-btns { display: flex; gap: 8px; margin-top: 10px; }
   #ui .btn { flex: 1; padding: 7px 10px; background: #3b5dc9; border: 0; color: #fff; cursor: pointer; font-size: 13px; border-radius: 3px; font-family: inherit; }
   #ui .btn.alt { background: #333c57; }
