@@ -950,12 +950,42 @@
         palm(Math.round(cx + ox), oy, 6 + Math.round(rnd(seed + j * 3 + 3) * 4), Math.round((rnd(seed + j * 7 + 4) - 0.5) * 4));
       }
     };
-    island(128, HZ + 4, 36, 9, 2, 11);     // 海平线上的小岛（山顶北侧缺口正对着它）
-    island(350, HZ + 6, 22, 6, 1, 23);
-    island(40, 300, 50, 24, 3, 37);        // 左下方的大岛（西侧崖壁下）
-    island(448, 356, 48, 22, 3, 51);       // 右下方的大岛（东侧崖壁下）
-    island(28, 432, 30, 13, 1, 67);        // 左下角的小沙洲
-    island(470, 210, 16, 6, 0, 79);
+    // 小岛只在最北侧（海平线附近、山顶北侧缺口正对着的地方）放一个；其它地方不再画岛
+    island(150, HZ + 4, 34, 9, 2, 11);
+    // 南侧：海岸线收成浅滩 + 浪花线 + 沙滩 + 沙滩上的树（中间被山体挡住，主要露在西侧、东侧山崖下；放在山顶南缘能看到的范围内）
+    const shoreY = (px) => 356 + Math.round(Math.sin(px * 0.045) * 6 + Math.sin(px * 0.11 + 1.3) * 3);
+    for (let px = 0; px < W; px++) {
+      const sy0 = shoreY(px);
+      for (let i = 0; i < 9; i++) {
+        const k = i / 9;
+        v.fillStyle = 'rgba(' + Math.round(150 + 90 * k) + ',' + Math.round(226 + 20 * k) + ',' + Math.round(246 + 6 * k) + ',' + (0.25 + 0.55 * k).toFixed(3) + ')';
+        v.fillRect(px, sy0 - 9 + i, 1, 1);
+      }
+      v.fillStyle = '#f2fbff'; v.fillRect(px, sy0 - 1, 1, 2);       // 浪花线
+      v.fillStyle = '#c9a869'; v.fillRect(px, sy0 + 1, 1, 3);       // 湿沙
+      v.fillStyle = '#efd9a2'; v.fillRect(px, sy0 + 4, 1, H - sy0 - 4);   // 干沙
+    }
+    for (let i = 0; i < 260; i++) {   // 沙滩颗粒 / 高光
+      const px = Math.floor(rnd(i * 3 + 501) * W);
+      const py = shoreY(px) + 6 + Math.floor(rnd(i * 3 + 502) * Math.max(1, H - shoreY(px) - 8));
+      if (py >= H) continue;
+      v.fillStyle = rnd(i * 7 + 503) < 0.5 ? '#e3c88c' : '#f8e8bc';
+      v.fillRect(px, py, 1 + Math.floor(rnd(i * 5 + 504) * 2), 1);
+    }
+    const leafTree = (px, py) => {   // 圆冠小树
+      v.fillStyle = '#5c3c28'; v.fillRect(px, py - 4, 2, 5);
+      ell(px + 1, py - 9, 7, 6, '#2f7f45');
+      ell(px, py - 10, 5, 4, '#3f9b52');
+      ell(px - 1, py - 11, 3, 2, '#67c46a');
+    };
+    // 沙滩上的椰子树 + 圆冠树 + 灌木 / 草丛
+    palm(30, 398, 14, 2); palm(48, 410, 12, -2); palm(22, 414, 10, 1);
+    palm(436, 404, 15, -3); palm(456, 392, 12, 2); palm(444, 418, 11, 1);
+    leafTree(38, 400); leafTree(450, 408);
+    for (const [bx, by, br] of [[24, 376, 4], [54, 372, 3], [44, 386, 3], [430, 378, 4], [460, 384, 4], [446, 392, 3], [456, 416, 4], [34, 408, 4]]) {
+      ell(bx, by, br, Math.max(2, br - 1), '#3f9b52');
+      ell(bx - 1, by - 1, Math.max(1, br - 2), 1, '#67c46a');
+    }
     return c;
   }
 
@@ -1147,24 +1177,25 @@
         if (lfN !== T_CAVE_PIT) x.fillRect(px, py, 2, T);
         if (rtN !== T_CAVE_PIT) x.fillRect(px + T - 2, py, 2, T);
         if (upN !== T_CAVE_PIT) {
-          // 最北侧的深坑格：画一面朝南的棕色山崖（顶缘高光 → 崖沿暗线 → 岩体块面明暗 + 裂纹，一直铺到格子底边，最下方不画棕色线）；
+          // 最北侧的深坑格：画一面朝南的棕色山崖（顶缘高光 → 崖沿暗线 → 岩体块面明暗 + 裂纹；高度为原来的 2/3 = 减少 1/3，崖底以下露出深灰坑体）；
           // 山崖紧挨两侧坑沿（缩进 2px，正好是坑沿的厚度），所以比整排深坑窄一点、和坑沿之间不留黑缝（不是把缝填成棕色，而是山崖本身加宽到坑沿内侧）
+          const CH = Math.round((T * 2) / 3);
           let x0 = px + (lfN !== T_CAVE_PIT ? 2 : 0), x1 = px + T - (rtN !== T_CAVE_PIT ? 2 : 0);
           if (x1 - x0 < 8) { x0 = px + 2; x1 = px + T - 2; }
           const cw = x1 - x0;
-          x.fillStyle = '#9a6844'; x.fillRect(x0, py, cw, T);
+          x.fillStyle = '#9a6844'; x.fillRect(x0, py, cw, CH);
           x.fillStyle = '#e3b081'; x.fillRect(x0, py, cw, 1);
           x.fillStyle = '#6b4630'; x.fillRect(x0, py + 1, cw, 1);
           x.fillStyle = '#7a5033';
           for (let i = 0; i < 3; i++) {
-            const bw2 = 3 + ((Math.random() * 4) | 0), bh2 = 3 + ((Math.random() * 4) | 0);
-            if (cw > bw2 + 2) x.fillRect(x0 + ((Math.random() * (cw - bw2 + 1)) | 0), py + 3 + ((Math.random() * (T - 11)) | 0), bw2, bh2);
+            const bw2 = 3 + ((Math.random() * 4) | 0), bh2 = 2 + ((Math.random() * 2) | 0);
+            if (cw > bw2 + 2) x.fillRect(x0 + ((Math.random() * (cw - bw2 + 1)) | 0), py + 3 + ((Math.random() * Math.max(1, CH - 4 - bh2)) | 0), bw2, bh2);
           }
           x.fillStyle = '#b5835a';
           const nHi = Math.max(1, Math.round(cw / 18));
-          for (let i = 0; i < nHi; i++) x.fillRect(x0 + ((Math.random() * Math.max(1, cw - 2)) | 0), py + 2 + ((Math.random() * 4) | 0), 2, 1 + ((Math.random() * 2) | 0));
+          for (let i = 0; i < nHi; i++) x.fillRect(x0 + ((Math.random() * Math.max(1, cw - 2)) | 0), py + 2 + ((Math.random() * 3) | 0), 2, 1 + ((Math.random() * 1) | 0));
           x.fillStyle = '#553524';
-          for (let i = 0; i < 2; i++) if (cw > 6) x.fillRect(x0 + 1 + ((Math.random() * Math.max(1, cw - 3)) | 0), py + 3 + ((Math.random() * 5) | 0), 1, 4 + ((Math.random() * 4) | 0));
+          for (let i = 0; i < 2; i++) if (cw > 6) x.fillRect(x0 + 1 + ((Math.random() * Math.max(1, cw - 3)) | 0), py + 2 + ((Math.random() * 3) | 0), 1, 3 + ((Math.random() * 2) | 0));
         }
       }
     }
@@ -1907,7 +1938,7 @@
   let PLAT_TILES = null;
   function platTiles() {
     if (PLAT_TILES) return PLAT_TILES;
-    const mk = (fn) => { const c = document.createElement('canvas'); c.width = T; c.height = T; fn(c.getContext('2d')); return c; };
+    const mk = (fn, hh) => { const c = document.createElement('canvas'); c.width = T; c.height = hh || T; fn(c.getContext('2d')); return c; };
     const floor = mk((x) => {
       x.fillStyle = '#5e4331'; x.fillRect(0, 0, T, T);
       for (let i = 0; i < 7; i++) {
@@ -1930,20 +1961,22 @@
         }
       }
     });
+    // 朝南山崖贴图：高度为原来的 2/3（减少 1/3），贴在平台最南一排正下方（崖顶高光紧贴平台底边，崖底以下露出深坑坑体）
+    const CH = Math.round((T * 2) / 3);
     const cliff = mk((x) => {
-      x.fillStyle = '#9a6844'; x.fillRect(0, 0, T, T);
+      x.fillStyle = '#9a6844'; x.fillRect(0, 0, T, CH);
       x.fillStyle = '#e3b081'; x.fillRect(0, 0, T, 1);
       x.fillStyle = '#6b4630'; x.fillRect(0, 1, T, 1);
       x.fillStyle = '#7a5033';
       for (let i = 0; i < 3; i++) {
-        const bw = 3 + ((Math.random() * 4) | 0), bh = 3 + ((Math.random() * 4) | 0);
-        x.fillRect((Math.random() * (T - bw + 1)) | 0, 3 + ((Math.random() * (T - 11)) | 0), bw, bh);
+        const bw = 3 + ((Math.random() * 4) | 0), bh = 2 + ((Math.random() * 2) | 0);
+        x.fillRect((Math.random() * (T - bw + 1)) | 0, 3 + ((Math.random() * Math.max(1, CH - 4 - bh)) | 0), bw, bh);
       }
       x.fillStyle = '#b5835a';
-      for (let i = 0; i < 2; i++) x.fillRect((Math.random() * (T - 2)) | 0, 2 + ((Math.random() * 4) | 0), 2, 1 + ((Math.random() * 2) | 0));
+      for (let i = 0; i < 2; i++) x.fillRect((Math.random() * (T - 2)) | 0, 2 + ((Math.random() * 3) | 0), 2, 1 + ((Math.random() * 1) | 0));
       x.fillStyle = '#553524';
-      for (let i = 0; i < 2; i++) x.fillRect(1 + ((Math.random() * (T - 3)) | 0), 3 + ((Math.random() * 5) | 0), 1, 4 + ((Math.random() * 4) | 0));
-    });
+      for (let i = 0; i < 2; i++) x.fillRect(1 + ((Math.random() * (T - 3)) | 0), 2 + ((Math.random() * 3) | 0), 1, 3 + ((Math.random() * 2) | 0));
+    }, CH);
     PLAT_TILES = { floor: floor, cliff: cliff };
     return PLAT_TILES;
   }
@@ -1959,11 +1992,25 @@
       up: !set.has(c.tx + ',' + (c.ty - 1)), dn: !set.has(c.tx + ',' + (c.ty + 1)),
       lf: !set.has((c.tx - 1) + ',' + c.ty), rt: !set.has((c.tx + 1) + ',' + c.ty)
     }));
-    // 先画往南伸出的山崖（最南一排的下一排）：只有平台南侧那格是洞穴深坑时才画；南侧是洞穴地面 / 其它地形（不是深坑）时不画这块悬空的南山崖
+    // 先画往南伸出的山崖（最南一排的下一排，贴图高度是原来的 2/3）：只在「山崖下面那格是洞穴深坑」的地方露出来——
+    // 底下是洞穴地面等其它地形时被它挡住（不画）；遮挡按像素算，随平台的连续位置变化，平台移动时山崖一点一点被挡住 / 露出来，而不是整格突然消失
     for (const c of occ) {
       if (!c.dn) continue;
-      if (tileAt(Math.round(c.x), Math.round(c.y) + 1) !== T_CAVE_PIT) continue;
-      ctx.drawImage(tiles.cliff, Math.round(c.x * T - cam.x), Math.round((c.y + 1) * T - cam.y));
+      const wx = c.x * T, wy = (c.y + 1) * T;
+      const sx = Math.round(wx - cam.x), sy = Math.round(wy - cam.y);
+      const img = tiles.cliff, ch = img.height;
+      for (let iy = 0; iy < ch; iy++) {
+        const ty2 = Math.floor((wy + iy) / T);
+        let run = -1;
+        for (let ix = 0; ix <= T; ix++) {
+          const vis = ix < T && tileAt(Math.floor((wx + ix) / T), ty2) === T_CAVE_PIT;
+          if (vis && run < 0) run = ix;
+          else if (!vis && run >= 0) {
+            ctx.drawImage(img, run, iy, ix - run, 1, sx + run, sy + iy, ix - run, 1);
+            run = -1;
+          }
+        }
+      }
     }
     occ.sort((a, b) => a.y - b.y || a.x - b.x);
     for (const c of occ) {

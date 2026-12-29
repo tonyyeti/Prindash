@@ -649,11 +649,11 @@
       if (g[y][x - 1] !== 'p') ctx.fillRect(px, py, 2, S);
       if (g[y][x + 1] !== 'p') ctx.fillRect(px + S - 2, py, 2, S);
       if (g[y - 1][x] !== 'p') {
-        // 最北侧一格：朝南山崖紧挨两侧坑沿（缩进 2px = 坑沿厚度），比整排深坑窄一点、中间不留缝
+        // 最北侧一格：朝南山崖紧挨两侧坑沿（缩进 2px = 坑沿厚度），比整排深坑窄一点、中间不留缝；山崖高度是格子的 2/3（减少 1/3）
         let x0 = px + (g[y][x - 1] !== 'p' ? 2 : 0), x1 = px + S - (g[y][x + 1] !== 'p' ? 2 : 0);
         if (x1 - x0 < 5) { x0 = px + 2; x1 = px + S - 2; }
-        const cw = x1 - x0;
-        ctx.fillStyle = '#9a6844'; ctx.fillRect(x0, py, cw, S);
+        const cw = x1 - x0, CH = Math.round(S * 2 / 3);
+        ctx.fillStyle = '#9a6844'; ctx.fillRect(x0, py, cw, CH);
         ctx.fillStyle = '#e3b081'; ctx.fillRect(x0, py, cw, 1);
         ctx.fillStyle = '#6b4630'; ctx.fillRect(x0, py + 1, cw, 1);
         ctx.fillStyle = '#7a5033'; ctx.fillRect(x0 + 2, py + 4, Math.max(1, cw - 4), 2);
@@ -766,14 +766,15 @@
       ctx.textBaseline = 'middle';
       ctx.fillText(ch, px + S / 2, py + S / 2 + 1);
     }
-    // 浮动平台最南一排的再往南一格：画朝南山崖贴图（盖在该格上，和游戏里一致）
+    // 浮动平台最南一排的再往南一格：画朝南山崖贴图（盖在该格上，和游戏里一致；高度是格子的 2/3）
     if (ch !== 'u' && g[y - 1] && g[y - 1][x] === 'u') {
-      ctx.fillStyle = '#9a6844'; ctx.fillRect(px, py, S, S);
+      const CH = Math.round(S * 2 / 3);
+      ctx.fillStyle = '#9a6844'; ctx.fillRect(px, py, S, CH);
       ctx.fillStyle = '#e3b081'; ctx.fillRect(px, py, S, 1);
       ctx.fillStyle = '#6b4630'; ctx.fillRect(px, py + 1, S, 1);
-      ctx.fillStyle = '#7a5033'; ctx.fillRect(px + 1, py + 4, 5, 2); ctx.fillRect(px + 7, py + 7, 4, 2);
-      ctx.fillStyle = '#b5835a'; ctx.fillRect(px + 6, py + 3, 2, 1); ctx.fillRect(px + 2, py + 7, 1, 2);
-      ctx.fillStyle = '#553524'; ctx.fillRect(px + 4, py + 3, 1, 4); ctx.fillRect(px + 9, py + 4, 1, 4);
+      ctx.fillStyle = '#7a5033'; ctx.fillRect(px + 1, py + 3, 5, 2); ctx.fillRect(px + 7, py + 5, 4, 2);
+      ctx.fillStyle = '#b5835a'; ctx.fillRect(px + 6, py + 2, 2, 1); ctx.fillRect(px + 2, py + 5, 1, 2);
+      ctx.fillStyle = '#553524'; ctx.fillRect(px + 4, py + 3, 1, 3); ctx.fillRect(px + 9, py + 3, 1, 3);
     }
   }
 
