@@ -25,6 +25,7 @@
   const T_PUSHROCK = 21;       // r 圆石（可推动的圆石，阻挡，动态 y 排序；主角从上下左右推它移动一格，推进洞穴深坑 / 水里会掉下去）
   const T_PLATFORM = 22;       // 浮动平台当前占的格子（可走；平台沿设定路线来回移动，离开后还原成脚下地形，u 格的脚下默认是洞穴深坑）
   const T_STAIRS = 23;         // s 楼梯（画在洞穴岩壁 / 山地 / 高台等上的台阶：阻挡，主角从南侧朝北走就爬上去、从北侧朝南走就爬下去，攀爬时背对镜头、不能攻击/冲刺/跳跃）
+  const T_SUMMIT_SKY = 24;     // 山顶远景（map1.11 的留空格 '.'：不画草地，改成晴朗天空 + 海面 + 海岛沙滩的俯瞰远景；阻挡，角色站在山顶上俯瞰）
   // 放在高台上的地面地标（篝火 B / 出生点 S / 商人 M / 铁匠 F / 铁砧 a / 铁块 i / 试炼碑 T / 宝箱 c / 怪物营地 0-9）：
   // 上下左右至少有 2 格是 '^' 时，地标脚下那格仍算高台顶面（不在高台中间留出一个坑）；放在平地上就保持普通地面
   const HIGH_MARKS = 'BSMFaicTnjyPZ0123456789';
@@ -62,12 +63,13 @@
       GRASS: T_GRASS, ROCK: T_ROCK, WATER: T_WATER, HIGH: T_HIGH, SAND: T_SAND, TREE: T_TREE, BOULDER: T_BOULDER, DOCK: T_DOCK,
       ANCIENT_TREE: T_ANCIENT_TREE, MOSS: T_MOSS, CAVE_WALL: T_CAVE_WALL, CAVE_FLOOR: T_CAVE_FLOOR,
       DUNGEON_WALL: T_DUNGEON_WALL, DUNGEON_FLOOR: T_DUNGEON_FLOOR, SNOW_PEAK: T_SNOW_PEAK, SNOW: T_SNOW,
-      MOUNTAIN: T_MOUNTAIN, CAVE_CEIL: T_CAVE_CEIL, CAVE_PIT: T_CAVE_PIT, STATUE: T_STATUE, STATUE_BROKEN: T_STATUE_BROKEN, PUSHROCK: T_PUSHROCK, PLATFORM: T_PLATFORM, STAIRS: T_STAIRS
+      MOUNTAIN: T_MOUNTAIN, CAVE_CEIL: T_CAVE_CEIL, CAVE_PIT: T_CAVE_PIT, STATUE: T_STATUE, STATUE_BROKEN: T_STATUE_BROKEN, PUSHROCK: T_PUSHROCK, PLATFORM: T_PLATFORM, STAIRS: T_STAIRS, SUMMIT_SKY: T_SUMMIT_SKY
     },
     start: null, camps: [], saves: [], portals: [], npcs: [], trials: [], boats: [], trees: [], boulders: [], rocks: [], pickups: [], houses: [],
     castles: [], ancientTrees: [], peaks: [], abbeys: [], fortresses: [], darkCastles: [], spear: null, chests: [], necklaces: [], torches: [], ceilings: [], caveOpenCells: new Set(), lockedCaves: [], statues: [], pushStones: [], platforms: [],
     hiddenStairs: new Set(), stairCells: [], pillars: new Set(),   // 楼梯格列表；hiddenStairs 里的梯子（Boss 战前隐藏）烘焙成岩壁、不能爬，revealStair 才一格一格露出来；pillars = 地图里的独立小柱子格（Boss 冲刺撞到才会晕）
     mapIndex: 0, name: '', tag: '', template: '',
+    summit: false, dashStatue: null,   // 山顶远景地图（map1.11）：. 留空格画成天空下俯瞰海岛；dashStatue = 山顶带光球的鸟人石像（接触后授予冲刺）
   });
   world.mapCount = () => MAPS.length;
 
@@ -124,6 +126,8 @@
     world.name = M.name || ('地图 ' + (i + 1));
     world.tag = M.tag || ('CHAPTER ' + (i + 1));
     world.template = M.template || '';   // 用哪个地图模板生成的（'cave' 山洞模板的地图整体压暗一点）
+    world.summit = String(M.id) === '1.11';   // 山顶俯瞰海岛（map1.11）：. 留空格渲染成天空 / 海 / 海岛沙滩远景，且不套山洞压暗
+    world.dashStatue = null;
     MW = G.MW = M.width || 68;
     MH = G.MH = M.height || 40;
     W = MW * T;
@@ -322,6 +326,8 @@
               shadow() {},
               draw(cam) { world.drawStatue(G.ctx, Math.round(tx * T - cam.x), Math.round(ty * T - cam.y), broken); }
             });
+            // 山顶（map1.11）的鸟人石像（14,12）：头顶浮着光球，公主接触后授予冲刺（光球 / 授予演出在 game.js）
+            if (world.summit && !broken && tx === 14 && ty === 12) world.dashStatue = world.statues[world.statues.length - 1];
           }
         }
         else if (ch === 'm') t = T_MOSS;
@@ -415,6 +421,8 @@
             types: (types[ci] && types[ci].length) ? types[ci] : ['slime']
           });
         }
+        // 山顶地图（map1.11）的留空格（.）：不画草地，烘焙时替换成晴朗天空下俯瞰海岛 / 沙滩的远景（阻挡，走不过去）
+        if (ch === '.' && world.summit) t = T_SUMMIT_SKY;
         // 放在高台上的地面地标（篝火 / 出生点 / 商人 / 铁匠 / 铁砧 / 试炼碑等）：脚下仍铺高台顶面，不会凹下去
         if (t !== T_HIGH && HIGH_MARKS.indexOf(ch) >= 0 && onHighGrid(grid, tx, ty)) t = T_HIGH;
         // 高台顶面边缘上的路口格也算高台顶面（土路画在高台顶上）
@@ -676,7 +684,7 @@
     // 洞穴顶部 d / 洞穴深坑 p 也不贡献底土：按周围地面推断（坑底下 / 洞顶下的底土和周围一致，再由它们自己盖在上面）
     const isBlocker = (t) => t === T_ROCK || t === T_BOULDER || t === T_TREE || t === T_ANCIENT_TREE ||
       t === T_CAVE_WALL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_CAVE_CEIL || t === T_CAVE_PIT ||
-      t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS;
+      t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS || t === T_SUMMIT_SKY;
     const borderCell = (tx, ty) => tx === 0 || ty === 0 || tx === MW - 1 || ty === MH - 1;
     const ground = new Int8Array(MW * MH).fill(-1);
     for (let ty = 0; ty < MH; ty++) {
@@ -768,7 +776,43 @@
     world.hiddenStairs = new Set();
     world.stairCells = stairCells.map((c) => ({ tx: c.tx, ty: c.ty }));
     const hideKeys = [];
-    if (opts && opts.hideStairs) for (const c of stairCells) hideKeys.push(c.ty * MW + c.tx);
+    if (opts && opts.hideStairs) {
+      // 只隐藏离 Boss 出生点（Z）最近的那一组楼梯（Boss 背后藏起来、击败后才出现的梯子）；地图里其它楼梯一直可见、不播出现动画。没有 Z 的老地图退回隐藏全部楼梯
+      const groups = [];
+      const seenS = new Set();
+      for (const c of stairCells) {
+        const k0 = c.ty * MW + c.tx;
+        if (seenS.has(k0)) continue;
+        const q = [k0];
+        seenS.add(k0);
+        const g = [];
+        while (q.length) {
+          const k = q.shift();
+          const cx = k % MW, cy = (k / MW) | 0;
+          g.push({ tx: cx, ty: cy });
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nx = cx + dx, ny = cy + dy;
+            if (nx < 0 || ny < 0 || nx >= MW || ny >= MH) continue;
+            const nk = ny * MW + nx;
+            if (!seenS.has(nk) && tileAt(nx, ny) === T_STAIRS) { seenS.add(nk); q.push(nk); }
+          }
+        }
+        groups.push(g);
+      }
+      let pick = stairCells;
+      if (world.bossSpawn && groups.length) {
+        let best = 0, bd = Infinity;
+        for (let gi = 0; gi < groups.length; gi++) {
+          for (const c of groups[gi]) {
+            const dx = (c.tx + 0.5) * T - world.bossSpawn.x, dy = (c.ty + 0.5) * T - world.bossSpawn.y;
+            const d = dx * dx + dy * dy;
+            if (d < bd) { bd = d; best = gi; }
+          }
+        }
+        pick = groups[best];
+      }
+      for (const c of pick) hideKeys.push(c.ty * MW + c.tx);
+    }
     if (hideKeys.length) {
       for (const kk of hideKeys) { world.tiles[kk] = T_CAVE_WALL; world.hiddenStairs.add(kk); }
       bake();
@@ -804,6 +848,115 @@
     c.fillStyle = '#5a6580'; c.fillRect(x0 + 1, y0 + PH - 5, 2, 4); c.fillRect(x0 + width - 3, y0 + PH - 5, 2, 4);
     c.fillStyle = '#2a3040'; c.fillRect(x0 + halfW - halfIn, y0 + PH - 4, halfIn * 2, 1);
     c.fillStyle = 'rgba(0,0,0,0.4)'; c.fillRect(x0 + halfW - halfIn + 1, y0 + PH - 1, Math.max(1, halfIn * 2 - 2), 1);
+  }
+
+  // 山顶俯瞰海岛远景（map1.11 的留空格 T_SUMMIT_SKY）：晴朗天空 + 太阳 / 云 / 飞鸟 + 海平线与波光 + 海面上的海岛与沙滩（按整张地图尺寸画一次，烘焙时按格贴到留空格上，跨格无缝）
+  function summitVista() {
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const v = c.getContext('2d');
+    const rnd = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+    const HZ = 10 * T;   // 海平线（第 10 行顶）
+    // 1) 天空 / 海面底色（逐行渐变：顶部深蓝 → 海平线浅蓝；海面靠近海平线亮、越往下越深）
+    for (let y = 0; y < H; y++) {
+      let r, g, b;
+      if (y < HZ) {
+        const k = Math.pow(y / HZ, 1.45);
+        r = Math.round(56 + (170 - 56) * k); g = Math.round(136 + (221 - 136) * k); b = Math.round(220 + (247 - 220) * k);
+      } else {
+        const k = Math.min(1, (y - HZ) / 170);
+        r = Math.round(118 + (24 - 118) * k); g = Math.round(202 + (84 - 202) * k); b = Math.round(236 + (152 - 236) * k);
+      }
+      v.fillStyle = 'rgb(' + r + ',' + g + ',' + b + ')';
+      v.fillRect(0, y, W, 1);
+    }
+    // 2) 太阳 + 光晕（右上，落在山顶北侧看出去的天空带里）与海面上的日光倒影
+    const sunX = 344, sunY = 112;
+    const halo = v.createRadialGradient(sunX, sunY, 8, sunX, sunY, 52);
+    halo.addColorStop(0, 'rgba(255,246,200,0.9)');
+    halo.addColorStop(0.4, 'rgba(255,232,150,0.32)');
+    halo.addColorStop(1, 'rgba(255,232,150,0)');
+    v.fillStyle = halo; v.fillRect(sunX - 54, sunY - 54, 108, 108);
+    const disc = (cx, cy, rad, col) => {
+      v.fillStyle = col;
+      for (let dy = -rad; dy <= rad; dy++) {
+        const w = Math.floor(Math.sqrt(rad * rad - dy * dy));
+        v.fillRect(cx - w, cy + dy, w * 2 + 1, 1);
+      }
+    };
+    disc(sunX, sunY, 15, '#ffe7a0');
+    disc(sunX, sunY, 11, '#fff3c4');
+    disc(sunX, sunY, 7, '#fffdf0');
+    for (let i = 0; i < 16; i++) {
+      const yy = HZ + 2 + i * 4;
+      const w = Math.max(2, 10 - Math.floor(i * 0.6));
+      const ox = Math.round((rnd(i * 5 + 1) - 0.5) * 8);
+      v.fillStyle = 'rgba(255,248,214,' + Math.max(0.12, 0.62 - i * 0.035).toFixed(3) + ')';
+      v.fillRect(sunX - w + ox, yy, w * 2, 1);
+    }
+    // 3) 云朵（白色积云 + 底部淡蓝阴影）与飞鸟
+    const cloud = (cx, cy, sc, al) => {
+      const blobs = [[-16, 1, 10, 4], [-5, -3, 12, 6], [8, 0, 11, 5], [19, 2, 7, 3], [1, 4, 24, 4]];
+      v.fillStyle = 'rgba(255,255,255,' + (0.95 * al).toFixed(3) + ')';
+      for (const bl of blobs) v.fillRect(Math.round(cx + (bl[0] - bl[2]) * sc), Math.round(cy + (bl[1] - bl[3]) * sc), Math.round(bl[2] * 2 * sc), Math.round(bl[3] * 2 * sc));
+      v.fillStyle = 'rgba(176,214,240,' + (0.85 * al).toFixed(3) + ')';
+      v.fillRect(Math.round(cx - 26 * sc), Math.round(cy + 7 * sc), Math.round(52 * sc), Math.max(1, Math.round(2 * sc)));
+    };
+    cloud(64, 104, 1.15, 1); cloud(190, 114, 0.85, 0.92); cloud(296, 132, 1.0, 0.95); cloud(448, 136, 0.8, 0.9); cloud(22, 140, 0.7, 0.85);
+    v.fillStyle = '#35597a';
+    for (const b of [[148, 126], [160, 118], [238, 100], [330, 106], [342, 100]]) { v.fillRect(b[0], b[1], 1, 1); v.fillRect(b[0] - 1, b[1] - 1, 1, 1); v.fillRect(b[0] + 1, b[1] - 1, 1, 1); }
+    // 4) 海平线亮边 + 海面波纹
+    v.fillStyle = 'rgba(240,253,255,0.85)'; v.fillRect(0, HZ, W, 1);
+    v.fillStyle = 'rgba(214,245,255,0.5)'; v.fillRect(0, HZ + 1, W, 1);
+    for (let i = 0; i < 300; i++) {
+      const yy = HZ + 4 + Math.floor(rnd(i * 3 + 1) * (H - HZ - 6));
+      const xx = Math.floor(rnd(i * 3 + 2) * W);
+      const len = 3 + Math.floor(rnd(i * 3 + 3) * 9);
+      const dk = (yy - HZ) / (H - HZ);
+      v.fillStyle = dk < 0.22 ? 'rgba(232,251,255,0.7)' : (dk < 0.55 ? 'rgba(170,228,248,0.5)' : 'rgba(128,204,240,0.38)');
+      v.fillRect(xx, yy, len, 1);
+      if (rnd(i * 7 + 5) < 0.3) v.fillRect(xx + 1, yy + 1, Math.max(1, len - 2), 1);
+    }
+    // 5) 海岛 + 沙滩 + 椰子树
+    const ell = (ex, ey, erx, ery, col) => {
+      v.fillStyle = col;
+      for (let dy = -ery; dy <= ery; dy++) {
+        const w = Math.floor(erx * Math.sqrt(Math.max(0, 1 - (dy * dy) / (ery * ery))));
+        v.fillRect(ex - w, ey + dy, w * 2 + 1, 1);
+      }
+    };
+    const palm = (px, py, ph, lean) => {
+      for (let i = 0; i < ph; i++) {
+        v.fillStyle = i % 3 === 2 ? '#5c3c28' : '#7a4e33';
+        v.fillRect(px + Math.round((lean * i) / ph), py - i, 2, 1);
+      }
+      const tx = px + lean, ty = py - ph;
+      v.fillStyle = '#2f9e57';
+      for (const [dx, dy, w] of [[-7, 0, 7], [2, 0, 6], [-5, 2, 4], [3, 2, 4], [-4, -2, 4], [1, -2, 4]]) v.fillRect(tx + dx, ty + dy, w, 1);
+      v.fillStyle = '#1e6e3e';
+      for (const [dx, dy, w] of [[-8, 1, 3], [6, 1, 3], [-3, -3, 3], [2, -3, 3]]) v.fillRect(tx + dx, ty + dy, w, 1);
+      v.fillStyle = '#6fd46f'; v.fillRect(tx - 1, ty - 1, 2, 1);
+    };
+    const island = (cx, cy, rx, ry, palms, seed) => {
+      ell(cx, cy + 2, rx + 4, Math.max(2, ry + 2), 'rgba(232,251,255,0.62)');   // 浪花圈
+      ell(cx, cy + 1, rx, ry, '#c9a869');                                        // 湿沙
+      ell(cx, cy - 1, rx, ry, '#efd9a2');                                        // 沙滩
+      ell(cx - Math.round(rx * 0.22), cy - Math.max(1, Math.round(ry * 0.35)), Math.max(2, Math.round(rx * 0.5)), Math.max(1, Math.round(ry * 0.4)), '#f8e8bc');
+      ell(cx + Math.round(rx * 0.06), cy - Math.max(2, Math.round(ry * 0.62)), Math.max(2, Math.round(rx * 0.6)), Math.max(2, Math.round(ry * 0.72)), '#3f9b52');
+      ell(cx - Math.round(rx * 0.08), cy - Math.max(3, Math.round(ry * 0.85)), Math.max(1, Math.round(rx * 0.38)), Math.max(1, Math.round(ry * 0.42)), '#67c46a');
+      for (let j = 0; j < palms; j++) {
+        const ox = Math.round((rnd(seed + j * 3 + 1) - 0.5) * rx * 0.9);
+        const oy = Math.round(cy - ry * 0.55 + (rnd(seed + j * 3 + 2) - 0.5) * ry * 0.4);
+        palm(Math.round(cx + ox), oy, 6 + Math.round(rnd(seed + j * 3 + 3) * 4), Math.round((rnd(seed + j * 7 + 4) - 0.5) * 4));
+      }
+    };
+    island(128, HZ + 4, 36, 9, 2, 11);     // 海平线上的小岛（山顶北侧缺口正对着它）
+    island(350, HZ + 6, 22, 6, 1, 23);
+    island(40, 300, 50, 24, 3, 37);        // 左下方的大岛（西侧崖壁下）
+    island(448, 356, 48, 22, 3, 51);       // 右下方的大岛（东侧崖壁下）
+    island(28, 432, 30, 13, 1, 67);        // 左下角的小沙洲
+    island(470, 210, 16, 6, 0, 79);
+    return c;
   }
 
   function bake() {
@@ -1396,6 +1549,16 @@
         if (world.tiles[c.ty * MW + c.tx] === T_HIGH) paintHighEdges(c.tx, c.ty, T_HIGH, true);
       }
     }
+    // 5.5) 山顶远景（map1.11）：. 留空格不画草地，改贴一整张「晴朗天空 + 海面 + 海岛沙滩」的俯瞰远景（按整图坐标生成，跨格无缝；被山顶 / 崖壁盖住的部分自然看不到）
+    if (world.summit) {
+      const vc = summitVista();
+      for (let ty = 0; ty < MH; ty++) {
+        for (let tx = 0; tx < MW; tx++) {
+          if (world.tiles[ty * MW + tx] !== T_SUMMIT_SKY) continue;
+          x.drawImage(vc, tx * T, ty * T, T, T, tx * T, ty * T, T, T);
+        }
+      }
+    }
     // 6) 外圈边界格：不绘制任何地形，整圈涂黑
     x.fillStyle = '#000000';
     x.fillRect(0, 0, W, T);
@@ -1403,7 +1566,8 @@
     x.fillRect(0, 0, T, H);
     x.fillRect(W - T, 0, T, H);
     // 山洞模板生成的地图（M.template === 'cave'）：整体亮度压暗一点（只压烘焙的底图，火把 / 洞口的光和角色保持原亮度，在暗处更突出）
-    if (world.template === 'cave') {
+    // 山顶远景地图（map1.11）是户外晴天，不压暗
+    if (world.template === 'cave' && !world.summit) {
       x.fillStyle = 'rgba(8,6,14,0.30)';
       x.fillRect(0, 0, W, H);
       // 洞口快照是在压暗之前拍的，这里补上同样的压暗，之后贴回地图画布时与周围一致
@@ -1795,9 +1959,10 @@
       up: !set.has(c.tx + ',' + (c.ty - 1)), dn: !set.has(c.tx + ',' + (c.ty + 1)),
       lf: !set.has((c.tx - 1) + ',' + c.ty), rt: !set.has((c.tx + 1) + ',' + c.ty)
     }));
-    // 先画往南伸出的山崖（最南一排的下一排）
+    // 先画往南伸出的山崖（最南一排的下一排）：只有平台南侧那格是洞穴深坑时才画；南侧是洞穴地面 / 其它地形（不是深坑）时不画这块悬空的南山崖
     for (const c of occ) {
       if (!c.dn) continue;
+      if (tileAt(Math.round(c.x), Math.round(c.y) + 1) !== T_CAVE_PIT) continue;
       ctx.drawImage(tiles.cliff, Math.round(c.x * T - cam.x), Math.round((c.y + 1) * T - cam.y));
     }
     occ.sort((a, b) => a.y - b.y || a.x - b.x);
@@ -3269,7 +3434,7 @@
     for (let ty = y0; ty <= y1; ty++) {
       for (let tx = x0; tx <= x1; tx++) {
         const t = tileAt(tx, ty);
-        if (t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS) return true;   // 树 / 巨岩 / 古树 / 洞壁 / 洞穴顶部 / 地牢墙 / 雪峰 / 山地 / 鸟人石像 / 圆石 / 楼梯：任何高度都挡（跳/空中冲刺也过不去；楼梯只能通过攀爬穿过）
+        if (t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS || t === T_SUMMIT_SKY) return true;   // 树 / 巨岩 / 古树 / 洞壁 / 洞穴顶部 / 地牢墙 / 雪峰 / 山地 / 鸟人石像 / 圆石 / 楼梯 / 山顶远景：任何高度都挡（跳/空中冲刺也过不去；楼梯只能通过攀爬穿过）
         if (world.chestTiles && world.chestTiles.has(ty * MW + tx)) return true;   // 宝箱：实心（主角贴着它就能打开，不会站上去把宝箱挡在身后）
         if (t === T_ROCK && !(e.dashT > 0 && e.air)) return true;    // 普通岩石：只有空中冲刺能越过（跳跃 / 地面冲刺都过不去）
         if (t === T_HIGH && z < CLIFF_H - 2) return true;
@@ -3358,7 +3523,7 @@
     for (const fo of world.fortresses) if (tx >= fo.tx0 && tx <= fo.tx1 && ty >= fo.ty0 && ty <= fo.ty1) return true;
     for (const dc of world.darkCastles) if (tx >= dc.tx0 && tx <= dc.tx1 && ty >= dc.ty0 && ty <= dc.ty1) return true;
     const t = tileAt(tx, ty);
-    if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS) return true;
+    if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS || t === T_SUMMIT_SKY) return true;
     return t === T_HIGH && (z || 0) < CLIFF_H;
   };
 
@@ -3370,7 +3535,7 @@
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
         const t = tileAt(tx, ty);
-        if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS) rects.push([tx * T, ty * T, tx * T + T, ty * T + T]);
+        if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS || t === T_SUMMIT_SKY) rects.push([tx * T, ty * T, tx * T + T, ty * T + T]);
       }
     }
     for (const hs of world.houses) {

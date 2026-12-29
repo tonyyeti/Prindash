@@ -14,6 +14,7 @@
     npcTalked: {},                                           // 曾对话过的 NPC：键为 "地图下标:NPC序号"（随存档保存，进出地图 / 读档后对话段不重置）
     unlockedCaves: {},                                       // 已解锁的上锁山洞（L）：键为 "地图下标:L序号"（随存档保存）
     energy: 0, dashOk: false, trial: null, trialTr: null, shopStock: {},   // shopStock：商人有限量货物的剩余数量（货物 id → 剩余件数，随存档保存）
+    dashSeq: null,   // 冲刺石像授予冲刺的演出（光球飞向公主 → 提示四条冲刺说明）
     slot: -1, selSlot: 0, slots: [null, null, null], menu: 'main', mainSel: 0, hero: 0,
     pendingSlot: -1,
     mapSel: 0, resetMap: 0,                         // DEV MODE 选角后选的地图（MAPS 下标）；resetMap = 本局起始地图（没存过档时阵亡回到这里）
@@ -83,6 +84,9 @@
 
   // ================= 装备系统：7 个部位、装备目录、属性结算 =================
   const ENERGY_MAX = 10;          // 冲刺能量上限
+  // 冲刺石像（map1.11 山顶的鸟人石像）授予冲刺：光球飞到公主身上后显示「获得能力：冲刺」，再依次提示这四条（点击翻到下一条）
+  const DASH_TIPS = ['使用鼠标右键冲刺。', '在地面、在空中都可以冲刺。', '冲刺时可以对敌人造成伤害。', '冲刺消灭敌人，可以获得冲刺能量。'];
+  const STATUE_ORB_T = 0.85;      // 光球从石像头顶飞到公主身上的时长（秒）
   const SLOTS = [
     { id: 'head', name: '头饰' },
     { id: 'dress', name: '长裙' },
@@ -1021,6 +1025,42 @@
     game.bannerText = 'TRIAL START';
     G.audio.charge();
   }
+  // 冲刺石像（map1.11 山顶的鸟人石像）：公主接触 → 对话「石像：试炼者，你证明了自己的勇气，请接受这份力量吧。」→ 石像头顶的光球飞到公主身上
+  // → 横幅「获得能力：冲刺」→ 依次提示四条冲刺说明（点击翻到下一条）
+  function startDashStatue(p) {
+    G.audio.talk();
+    // 右侧立绘用鸟人族的立绘（鸟人石像），名字显示「石像」
+    talkDialog({ id: 'birdman', name: '石像', tmpl: 'birdman' }, [
+      { who: 'npc', text: '“试炼者，你证明了自己的勇气，请接受这份力量吧。”' }
+    ], null, () => {
+      const pl = game.player, ds = G.world.dashStatue;
+      if (!pl || !ds) return;
+      game.dashSeq = { phase: 'fly', t: 0, fx: ds.x, fy: ds.y - 19, tx: pl.x, ty: pl.y - 8 };
+      game.playerLocked = true;   // 光球飞行期间不能操作
+      game.tip = null;
+      G.audio.charge();
+    });
+  }
+  // 每帧推进冲刺石像演出：光球飞向公主（跟随公主当前位置，带一点上抛弧线）→ 到达后解锁冲刺 + 横幅 + 第一条提示
+  function updateDashSeq(dt, p) {
+    const sq = game.dashSeq;
+    if (!sq) return;
+    if (sq.phase === 'fly') {
+      sq.t += dt;
+      sq.tx = p.x; sq.ty = p.y - 8;
+      if (sq.t >= STATUE_ORB_T) {
+        game.dashOk = true;
+        p.canDash = true;
+        game.playerLocked = false;
+        G.audio.chest(); G.audio.heal();
+        G.particles.burst(p.x, p.y - 6, 30, { speed: 100, life: 0.6, color: [PAL.y, '#fff6d0', PAL.w, '#8fd8ff'], size: 2 });
+        game.banner = 2.0;
+        game.bannerText = '获得能力：冲刺';
+        sq.phase = 'tips'; sq.tip = 0;
+        showTip(DASH_TIPS[0], 'dashtip');
+      }
+    }
+  }
   function updateUI(inp) {
     if (game.ui === 'dialog') {
       // Enter / J / Space：翻到下一页；最后一页有主按钮就按主按钮（进入商店 / 把材料交给他），否则关闭；Esc 关闭
@@ -1213,10 +1253,10 @@
         talkDialog({ id: 'boss_say', name: '', tmpl: 'princess', solo: true }, [
           { who: 'player', text: '“这个洞穴非常空旷。”' },
           { who: 'player', text: '“感觉怪怪的。”' }
-        ], null, () => { if (game.boss === B && B.phase === 'say') { B.phase = 'mark'; B.t = 0; if (G.world.setCaveGateClosed) G.world.setCaveGateClosed(true); } });
+        ], null, () => { if (game.boss === B && B.phase === 'say') { B.phase = 'mark'; B.t = 0; } });
       }
     } else if (B.phase === 'say') {
-      if (!game.ui) { B.phase = 'mark'; B.t = 0; if (G.world.setCaveGateClosed) G.world.setCaveGateClosed(true); }
+      if (!game.ui) { B.phase = 'mark'; B.t = 0; }
     } else if (B.phase === 'mark') {
       B.t += dt;
       if (B.t >= 0.85) { B.phase = 'drop'; B.t = 0; G.audio.roar(); }
@@ -1299,8 +1339,8 @@
         B.pendingLadder = null;
         B.phase = 'defeated'; B.t = 0;
         if (L && L.cells.length) {
-          const cf = G.world.caveGateFocus ? G.world.caveGateFocus() : null;   // 之后镜头切过去看「南侧山洞重新开门」的位置
-          game.ladderReveal = { cells: L.cells, idx: 0, t: 0.8, hold: 0, stage: 'ladder', cx: L.cx, cy: L.cy, gx: cf ? cf.x : null, gy: cf ? cf.y : null, opened: false, t2: 0 };
+          // 只播梯子（Boss 背后的那一组）逐格出现的动画；不切镜头看山洞门（门的灯光关闭 / 重新出现动画已取消），梯子出现完直接镜头回主角并恢复通行
+          game.ladderReveal = { cells: L.cells, idx: 0, t: 0.8, hold: 0, stage: 'ladder', cx: L.cx, cy: L.cy, gx: null, gy: null, opened: false, t2: 0 };
         } else {
           game.portalLock = false;
           if (G.world.setCaveGateClosed) G.world.setCaveGateClosed(false);
@@ -1328,6 +1368,7 @@
     G.particles.list.length = 0;
     game.trial = null;
     game.tip = null;
+    game.dashSeq = null;
     spawnAll();
     setupBossMap(i, def, killed);
   }
@@ -1353,6 +1394,14 @@
     const tip = game.tip;
     if (!tip || game.state !== 'play') return;
     game.tip = null;
+    // 冲刺石像的提示按顺序翻页：点击后显示下一条，最后一条点完结束
+    const sq = game.dashSeq;
+    if (sq && sq.phase === 'tips' && tip.tag === 'dashtip') {
+      sq.tip++;
+      if (sq.tip < DASH_TIPS.length) { showTip(DASH_TIPS[sq.tip], 'dashtip'); return; }
+      game.dashSeq = null;
+      return;
+    }
     const tut = game.tutorial;
     if (!tut) return;
     if (tip.tag === 'got' && tut.phase === 'got') {
@@ -1449,6 +1498,7 @@
     game.tutorial = null;
     game.tip = null;
     game.trans = null;
+    game.dashSeq = null;
     game.shopStock = {};
     enterMap(mi);
     game.player = makePlayer(G.world.start.x, G.world.start.y, game.hero);
@@ -1815,6 +1865,7 @@
     }
     // Boss 战演出 & 梯子逐格出现（对话暂停由上面的 game.ui 分支处理）
     if (game.boss || game.ladderReveal) updateBossScript(dt, p);
+    if (game.dashSeq) updateDashSeq(dt, p);
     // 动态地形：圆石（推动 / 下沉动画）与浮动平台（往返移动、载人）
     if (G.world.updatePushStones) G.world.updatePushStones(dt);
     if (G.world.updatePlatforms) G.world.updatePlatforms(dt, p);
@@ -2025,6 +2076,21 @@
         } else if (!near && (Math.abs(p.x - tr.x) > 22 || Math.abs(p.y - tr.y) > 20)) {
           tr.cool = false;
         }
+      }
+    }
+
+    // 冲刺石像（map1.11 山顶的鸟人石像，头顶浮着光球）：尚未解锁冲刺的公主靠近即触发（对话 → 光球飞向公主 → 获得能力：冲刺 + 四条提示）
+    const ds0 = G.world.dashStatue;
+    if (ds0 && !game.ui && !game.trial && !game.dashSeq && !game.trans) {
+      const dsy = (ds0.ty + 0.5) * G.TILE;
+      const near = onGround(p) && Math.abs(p.x - ds0.x) < 18 && Math.abs(p.y - dsy) < 17;
+      if (near && !ds0.cool) {
+        if (p.tmpl === 'princess' && !p.canDash) {
+          ds0.cool = true;
+          startDashStatue(p);
+        }
+      } else if (!near && (Math.abs(p.x - ds0.x) > 26 || Math.abs(p.y - dsy) > 24)) {
+        ds0.cool = false;
       }
     }
 
@@ -2440,6 +2506,31 @@
     }
   }
 
+  // 冲刺石像头顶的光球（金白色光晕 + 内核 + 绕圈闪烁的小星点）
+  function drawLightOrb(sx, sy, t) {
+    const pulse = 0.86 + 0.14 * Math.sin(t * 4.2);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const R = Math.round(22 * pulse);
+    const gr = ctx.createRadialGradient(sx, sy, 1, sx, sy, R);
+    gr.addColorStop(0, 'rgba(255,246,208,0.85)');
+    gr.addColorStop(0.4, 'rgba(255,213,120,0.32)');
+    gr.addColorStop(1, 'rgba(255,200,90,0)');
+    ctx.fillStyle = gr;
+    ctx.fillRect(sx - R, sy - R, R * 2, R * 2);
+    ctx.restore();
+    const r = Math.round(4 * pulse);
+    G.px(sx - r, sy - r, r * 2 + 1, r * 2 + 1, '#ffd166');
+    G.px(sx - r + 1, sy - r + 1, r * 2 - 1, r * 2 - 1, '#ffe7a0');
+    G.px(sx - 1, sy - 2, 3, 3, '#fff6d0');
+    G.px(sx, sy - 1, 1, 1, '#ffffff');
+    for (let i = 0; i < 3; i++) {
+      const a = t * 1.6 + i * 2.094;
+      const px = Math.round(sx + Math.cos(a) * 7), py = Math.round(sy + Math.sin(a) * 5);
+      if (((t * 6 + i) | 0) % 2 === 0) G.px(px, py, 1, 1, '#fff6d0');
+    }
+  }
+
   function draw() {
     syncTip();
     if (game.state === 'intro') {
@@ -2680,6 +2771,23 @@
     for (const e of list) e.shadow(c);
     for (const e of list) e.draw(c);
     if (waking) drawWaking(c);
+    // 冲刺石像头顶的光球：未解锁冲刺的公主可见（石像上方轻轻浮动）；授予时从石像头顶沿弧线飞到公主身上
+    {
+      const p0 = game.player;
+      const sq = game.dashSeq;
+      if (sq && sq.phase === 'fly') {
+        const k = Math.min(1, sq.t / STATUE_ORB_T);
+        const e = k * k * (3 - 2 * k);
+        const ox0 = sq.fx + (sq.tx - sq.fx) * e, oy0 = sq.fy + (sq.ty - sq.fy) * e - Math.sin(k * Math.PI) * 10;
+        drawLightOrb(Math.round(ox0 - c.x), Math.round(oy0 - c.y), game.time);
+      } else {
+        const dsd = G.world.dashStatue;
+        if (dsd && p0 && p0.tmpl === 'princess' && !game.dashOk && game.state === 'play') {
+          const bob = Math.round(Math.sin(game.time * 3) * 1.5);
+          drawLightOrb(Math.round(dsd.x - c.x), Math.round(dsd.y - 19 - c.y + bob), game.time);
+        }
+      }
+    }
     // Boss 登场前：主角头顶弹出感叹号
     if (game.boss && game.boss.phase === 'mark') {
       const pl = game.player;
