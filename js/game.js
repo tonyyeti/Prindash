@@ -1194,7 +1194,7 @@
     game.portalLock = false;
     if (G.world.setCaveGateClosed) G.world.setCaveGateClosed(false);   // 山洞口的北侧光恢复（门开着）
     if (!def || killed) return;
-    game.portalLock = true;   // Boss 战期间：Boss 房里所有路口 / 山洞 / 锁洞均不可通行（击败后梯子出现、再切镜头看南侧山洞重新开门才恢复）
+    game.portalLock = true;   // Boss 战期间：Boss 房里所有路口 / 山洞 / 锁洞均不可通行（感叹号时山洞门的灯熄灭、击败后梯子出现完静默恢复通行，不播开门动画）
     const T = G.TILE;
     const sp = G.world.bossSpawn;   // 地图上的 Z 标记（Boss 出生点）；没放 Z 的旧 Boss 图退回地图中间
     const landX = sp ? sp.x : (G.MW * T) / 2, landY = sp ? sp.y : (G.MH * T) / 2;
@@ -1211,7 +1211,7 @@
   // wait（等转场结束）→ say（主角独白，对话暂停游戏）→ mark（主角头顶感叹号）→ drop（Boss 从上方掉到地图中间，镜头跟过去）→
   // banner（横幅显示 Boss 名字）→ fight（Boss 加入敌人列表 + 下方血条出现）→ defeated（记录击败、背后隐藏的梯子一格一格出现）
   function updateBossScript(dt, p) {
-    // 击败 Boss 后：隐藏的梯子逐格出现 → 镜头给南侧山洞（光回来、门恢复通行）→ 镜头回主角；全程锁定主角输入
+    // 击败 Boss 后：隐藏的梯子逐格出现 → 静默恢复门的灯和通行 → 镜头回主角；全程锁定主角输入（不切镜头看门、不播开门动画）
     if (game.ladderReveal) {
       const lr = game.ladderReveal;
       if (lr.stage === 'ladder') {
@@ -1271,10 +1271,10 @@
         talkDialog({ id: 'boss_say', name: '', tmpl: 'princess', solo: true }, [
           { who: 'player', text: '“这个洞穴非常空旷。”' },
           { who: 'player', text: '“感觉怪怪的。”' }
-        ], null, () => { if (game.boss === B && B.phase === 'say') { B.phase = 'mark'; B.t = 0; } });
+        ], null, () => { if (game.boss === B && B.phase === 'say') { B.phase = 'mark'; B.t = 0; if (G.world.setCaveGateClosed) G.world.setCaveGateClosed(true); } });
       }
     } else if (B.phase === 'say') {
-      if (!game.ui) { B.phase = 'mark'; B.t = 0; }
+      if (!game.ui) { B.phase = 'mark'; B.t = 0; if (G.world.setCaveGateClosed) G.world.setCaveGateClosed(true); }
     } else if (B.phase === 'mark') {
       B.t += dt;
       if (B.t >= 0.85) { B.phase = 'drop'; B.t = 0; G.audio.roar(); }
@@ -1358,7 +1358,7 @@
         B.pendingLadder = null;
         B.phase = 'defeated'; B.t = 0;
         if (L && L.cells.length) {
-          // 只播梯子（Boss 背后的那一组）逐格出现的动画；不切镜头看山洞门（门的灯光关闭 / 重新出现动画已取消），梯子出现完直接镜头回主角并恢复通行
+          // 只播梯子（Boss 背后的那一组）逐格出现的动画；山洞门的灯在感叹号时已经关掉（Boss 战期间不亮），梯子出现完静默开灯 / 恢复通行并切回镜头看主角，不再播开门的镜头动画
           game.ladderReveal = { cells: L.cells, idx: 0, t: 0.8, hold: 0, stage: 'ladder', cx: L.cx, cy: L.cy, gx: null, gy: null, opened: false, t2: 0 };
         } else {
           game.portalLock = false;
