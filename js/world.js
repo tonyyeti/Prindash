@@ -45,6 +45,13 @@
       for (let i = 0; i < 4; i++) if (nb[i] === ch) n++;
       if (n >= 2) return FLOOR_FOR[ch];
     }
+    // 上下左右都被挡住（例：宝箱夹在石像、圆石与岩壁之间）时看四个斜角：至少 3 个是同一种新地面就跟着铺
+    const dg = [up[tx - 1], up[tx + 1], dn[tx - 1], dn[tx + 1]];
+    for (const ch in FLOOR_FOR) {
+      let n = 0;
+      for (let i = 0; i < 4; i++) if (dg[i] === ch) n++;
+      if (n >= 3) return FLOOR_FOR[ch];
+    }
     return T_GRASS;
   }
 
@@ -1583,7 +1590,8 @@
   let PUSH_STONE_SPR = null;
   function pushStoneSprite() {
     if (!PUSH_STONE_SPR) {
-      PUSH_STONE_SPR = G.bake([
+      // 棕色圆石（和灰蓝色的普通岩石区分开）：k 轮廓 / s 亮面 / S 边缘 / e 纹路 / E 暗面
+      const rows = [
         '................',
         '.....kkkkkk.....',
         '...kkSSSSSSkk...',
@@ -1600,7 +1608,20 @@
         '..kkEEEEEEEEkk..',
         '....kkkkkkkk....',
         '................'
-      ], false);
+      ];
+      const col = { k: '#2a1810', S: '#a06a44', s: '#c48e5e', e: '#96613c', E: '#6b4530' };
+      const c = document.createElement('canvas');
+      c.width = 16; c.height = 16;
+      const x = c.getContext('2d');
+      for (let j = 0; j < 16; j++) {
+        for (let i = 0; i < 16; i++) {
+          const ch = rows[j][i];
+          if (ch === '.') continue;
+          x.fillStyle = col[ch];
+          x.fillRect(i, j, 1, 1);
+        }
+      }
+      PUSH_STONE_SPR = c;
     }
     return PUSH_STONE_SPR;
   }

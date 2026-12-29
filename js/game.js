@@ -1067,7 +1067,7 @@
   // 当前地图的宝箱（world 'c' 地形）：按地图上的顺序建列表；已打开的状态记在 game.chestGot（"地图下标:序号"）
   function buildChests() {
     const mi = game.mapIdx;
-    game.chests = G.world.chests.map((c, k) => ({ x: c.x, y: c.y, id: c.id, key: mi + ':' + k, opened: !!game.chestGot[mi + ':' + k] }));
+    game.chests = G.world.chests.map((c, k) => ({ x: c.x, y: c.y, tx: c.tx, ty: c.ty, id: c.id, key: mi + ':' + k, opened: !!game.chestGot[mi + ':' + k] }));
   }
   // 打开宝箱：给装备（进背包，不加自动穿戴）或道具（进道具格）；装备弹居中横幅「获得装备：名字」，道具弹左下角小提示「获得名字」
   function openChest(c, p) {
@@ -1908,10 +1908,15 @@
       if (s.life <= 0) game.thrown.splice(i, 1);
     }
 
-    // 宝箱（地图上的 'c' 地形）：实心障碍，贴着它（相邻格）即打开，获得装备或道具（只触发一次，状态记在 game.chestGot）
+    // 宝箱（地图上的 'c' 地形）：实心障碍，站在上下左右相邻的格子里贴上去才打开（斜对角 / 隔着圆石够不到），获得装备或道具（只触发一次，状态记在 game.chestGot）
     for (const c of game.chests) {
-      if (c.opened) continue;
-      if (onGround(p) && Math.abs(p.x - c.x) < 15 && Math.abs(p.y - c.y) < 14) openChest(c, p);
+      if (c.opened || !onGround(p)) continue;
+      const ptx = Math.floor(p.x / G.TILE), pty = Math.floor(p.y / G.TILE);
+      const ddx = ptx - c.tx, ddy = pty - c.ty;
+      if (Math.abs(ddx) + Math.abs(ddy) !== 1) continue;   // 必须在正相邻的那一格（斜角不算）
+      if (G.world.tileAt(ptx, pty) === G.world.T.PUSHROCK) continue;   // 那一格被圆石占着：隔着圆石打不开
+      const near = ddx ? Math.abs(p.x - c.x) <= 14.5 : Math.abs(p.y - c.y) <= 13.5;
+      if (near) openChest(c, p);
     }
 
     // 皇家项链（地图上的 'n' 特殊交互物品）：走上去（贴近）即拾取，获得装备「皇家项链」（拾取状态记在 game.chestGot，随存档保存）

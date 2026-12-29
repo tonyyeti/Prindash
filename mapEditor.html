@@ -494,16 +494,16 @@
       if (!U(x - 1, y)) ctx.fillRect(px, py, 2, S);
       if (!U(x + 1, y)) ctx.fillRect(px + S - 2, py, 2, S);
     } else if (ch === 'r') {
-      // 圆石（可推动）：圆滚滚的灰蓝色石头 + 阴影
+      // 圆石（可推动）：圆滚滚的棕色石头 + 阴影（和灰蓝色的普通岩石区分开）
       ctx.fillStyle = 'rgba(0,0,0,0.3)';
       ctx.beginPath(); ctx.ellipse(px + S / 2, py + S - 2, 4.5, 1.6, 0, 0, 6.3); ctx.fill();
-      ctx.fillStyle = '#181425';
+      ctx.fillStyle = '#2a1810';
       ctx.beginPath(); ctx.arc(px + S / 2, py + S / 2, 5.2, 0, 6.3); ctx.fill();
-      ctx.fillStyle = '#94b0c2';
+      ctx.fillStyle = '#c48e5e';
       ctx.beginPath(); ctx.arc(px + S / 2 - 0.5, py + S / 2 - 0.5, 4, 0, 6.3); ctx.fill();
-      ctx.fillStyle = '#566c86';
+      ctx.fillStyle = '#6b4530';
       ctx.beginPath(); ctx.arc(px + S / 2 + 1.5, py + S / 2 + 1.5, 2.6, 0, 6.3); ctx.fill();
-      ctx.fillStyle = '#c0cbdc'; ctx.fillRect(px + 3, py + 3, 2, 1);
+      ctx.fillStyle = '#e3b081'; ctx.fillRect(px + 3, py + 3, 2, 1);
     } else if (ch === '#') {
       ctx.fillStyle = '#8b9bb4';
       ctx.fillRect(px + 2, py + 2, S - 4, S - 5);
