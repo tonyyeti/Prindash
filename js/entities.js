@@ -1806,6 +1806,11 @@
       const lift = (this.state === 'sweepWind' || this.state === 'sweep') ? 2 : 0;
       G.draw(this.flash > 0 ? s.white : s.img, ox - s.w / 2 + jx, oy + this.h / 2 - s.h - lift);
 
+      // 攻击特效（瞄准线 / 扫荡扇形与弧光 / 晕眩星）裁剪在地图内部区域，不画到最外圈黑色边界上（靠近南侧山洞 / 洞顶时不会漏到黑边外）
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(G.TILE - cam.x, G.TILE - cam.y, (G.MW - 2) * G.TILE, (G.MH - 2) * G.TILE);
+      ctx.clip();
       if (this.state === 'lungeWind') {
         // 冲刺瞄准线（闪烁的虚线，从正面延伸出去）
         const fl = ((t * 24) | 0) % 2 === 0 ? PAL.r : PAL.w;
@@ -1868,6 +1873,7 @@
           G.px(sx, sy, 1, 1, PAL.w);
         }
       }
+      ctx.restore();
     }
   }
 

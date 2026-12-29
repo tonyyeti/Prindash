@@ -500,41 +500,6 @@
         }
       }
     }
-    // 洞穴顶部（d）连通块：整块按 y 排序动态绘制（前景层，和树一样）——不可通过；角色站在洞顶北侧（紧贴其上沿）时，北侧屋檐会遮住角色下半身
-    {
-      const seen = new Set();
-      for (let ty = 1; ty < MH - 1; ty++) {
-        for (let tx = 1; tx < MW - 1; tx++) {
-          const k0 = ty * MW + tx;
-          if (seen.has(k0) || world.tiles[k0] !== T_CAVE_CEIL) continue;
-          const q = [k0];
-          seen.add(k0);
-          const cells = [];
-          let c0 = tx, c1 = tx, r0 = ty, r1 = ty;
-          while (q.length) {
-            const k = q.shift();
-            const cx = k % MW, cy = (k / MW) | 0;
-            cells.push({ tx: cx, ty: cy });
-            if (cx < c0) c0 = cx;
-            if (cx > c1) c1 = cx;
-            if (cy < r0) r0 = cy;
-            if (cy > r1) r1 = cy;
-            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-              const nx = cx + dx, ny = cy + dy;
-              if (nx < 0 || ny < 0 || nx >= MW || ny >= MH) continue;
-              const nk = ny * MW + nx;
-              if (!seen.has(nk) && world.tiles[nk] === T_CAVE_CEIL) { seen.add(nk); q.push(nk); }
-            }
-          }
-          const comp = { c0: c0, c1: c1, r0: r0, r1: r1, cells: cells };
-          world.ceilings.push({
-            x: ((c0 + c1 + 1) / 2) * T, y: (r1 + 1) * T - 3,
-            shadow() {},
-            draw(cam) { world.drawCaveCeiling(G.ctx, Math.round(c0 * T - cam.x), Math.round(r0 * T - cam.y), comp); }
-          });
-        }
-      }
-    }
     // 路口分组：上下左右连成一片的同种标记（E 路口 / G 山洞）算同一个路口，整体作为一个连接单位。
     // 每组按「先按 x 再按 y」排序，多格路口与目标路口按格序号（第 1 格对第 1 格…）对应落脚点；目标路口必须与它长度相同。
     {
@@ -591,6 +556,42 @@
           world.lockedCaves.push({ c0: lc0, c1: lc1, r0: lr0, r1: lr1, horn: (lc1 - lc0 + 1) >= 2 && (lr1 - lr0 + 1) >= 2, portal: pt });
         }
         world.portals.push(pt);
+      }
+    }
+    // 洞穴顶部（d）连通块（在路口分组之后收集：嵌在洞顶里、带北侧光的山洞 G 格此时也已被改成 T_CAVE_CEIL，一起并进洞顶前景层，
+    // 这样 Boss 等画在实体层的特效不会从洞口格/边界条里漏出来）：整块按 y 排序动态绘制（前景层，和树一样）——不可通过；角色站在洞顶北侧（紧贴其上沿）时，北侧屋檐会遮住角色下半身
+    {
+      const seen = new Set();
+      for (let ty = 1; ty < MH - 1; ty++) {
+        for (let tx = 1; tx < MW - 1; tx++) {
+          const k0 = ty * MW + tx;
+          if (seen.has(k0) || world.tiles[k0] !== T_CAVE_CEIL) continue;
+          const q = [k0];
+          seen.add(k0);
+          const cells = [];
+          let c0 = tx, c1 = tx, r0 = ty, r1 = ty;
+          while (q.length) {
+            const k = q.shift();
+            const cx = k % MW, cy = (k / MW) | 0;
+            cells.push({ tx: cx, ty: cy });
+            if (cx < c0) c0 = cx;
+            if (cx > c1) c1 = cx;
+            if (cy < r0) r0 = cy;
+            if (cy > r1) r1 = cy;
+            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+              const nx = cx + dx, ny = cy + dy;
+              if (nx < 0 || ny < 0 || nx >= MW || ny >= MH) continue;
+              const nk = ny * MW + nx;
+              if (!seen.has(nk) && world.tiles[nk] === T_CAVE_CEIL) { seen.add(nk); q.push(nk); }
+            }
+          }
+          const comp = { c0: c0, c1: c1, r0: r0, r1: r1, cells: cells };
+          world.ceilings.push({
+            x: ((c0 + c1 + 1) / 2) * T, y: (r1 + 1) * T - 3,
+            shadow() {},
+            draw(cam) { world.drawCaveCeiling(G.ctx, Math.round(c0 * T - cam.x), Math.round(r0 * T - cam.y), comp); }
+          });
+        }
       }
     }
     // 站在沙滩上的地标（出生点 / 石碑 / 篝火 / 路口 / NPC / 任务道具）脚下也铺成沙滩，避免沙滩中间出现一块草地
@@ -1324,8 +1325,9 @@
         // 拍两张快照：洞口主体画好、北侧光还没画（关着 / 门锁上） & 画完北侧光（开着 / 门打开）
         let minTx = MW, maxTx = 0, minTy = MH, maxTy = 0;
         for (const cc of pt.cells) { if (cc.tx < minTx) minTx = cc.tx; if (cc.tx > maxTx) maxTx = cc.tx; if (cc.ty < minTy) minTy = cc.ty; if (cc.ty > maxTy) maxTy = cc.ty; }
-        const rx0 = Math.max(0, minTx * T - 12), rx1 = Math.min(W, (maxTx + 1) * T + 12);
-        const ry0 = Math.max(0, minTy * T - 42), ry1 = Math.min(H, (maxTy + 1) * T + 2);
+        // 只拍地图内部区域（不含最外圈边界：边界是烘焙最后才涂黑的，连边界拍进去会把未涂黑的绿色草地贴到最南 / 最边缘）
+        const rx0 = Math.max(T, minTx * T - 12), rx1 = Math.min(W - T, (maxTx + 1) * T + 12);
+        const ry0 = Math.max(T, minTy * T - 42), ry1 = Math.min(H - T, (maxTy + 1) * T + 2);
         const grab = () => {
           const cv = document.createElement('canvas');
           cv.width = rx1 - rx0; cv.height = ry1 - ry0;
@@ -1947,10 +1949,12 @@
       const [ox, oy] = cellXY(c);
       ctx.fillStyle = '#07070b';
       ctx.fillRect(ox, oy, T, T);
+      // 带北侧光的山洞洞口格（openRuns G）在烘焙里已经画过黑体 + 北侧棕色线，这里只补黑体盖住下方特效，不再描侧/底边（保持原来烘焙的外观）
+      const openG = world.caveOpenCells && world.caveOpenCells.has(c.ty * MW + c.tx);
       const rimTop = lipOf(c) ? oy - 5 : oy;
-      if (rimD(c)) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox, oy + T - 2, T, 2); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox, oy + T - 3, T, 1); }
-      if (rimL(c)) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox, rimTop, 2, oy + T - rimTop); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox + 2, rimTop, 1, oy + T - rimTop); }
-      if (rimR(c)) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox + T - 2, rimTop, 2, oy + T - rimTop); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox + T - 3, rimTop, 1, oy + T - rimTop); }
+      if (!openG && rimD(c)) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox, oy + T - 2, T, 2); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox, oy + T - 3, T, 1); }
+      if (!openG && rimL(c)) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox, rimTop, 2, oy + T - rimTop); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox + 2, rimTop, 1, oy + T - rimTop); }
+      if (!openG && rimR(c)) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox + T - 2, rimTop, 2, oy + T - rimTop); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox + T - 3, rimTop, 1, oy + T - rimTop); }
     }
     // 2) 北侧：黑色主体向北多伸出 5px（像树冠一样能遮住紧贴在洞顶北侧的角色下半身）+ 最外面一道 2px 棕色线（在所有洞顶/边线之后统一画，保证盖住下面相邻洞顶竖边伸到底线以下的尾巴）
     for (const c of comp.cells) {
@@ -1963,6 +1967,7 @@
     // 3) 拐角接合：北侧有伸出的格子的西/东竖边在伸出那 5px 里再补一遍棕色，和北侧棕色线接成一体（拐角不留黑色缺口）
     for (const c of comp.cells) {
       if (!lipOf(c)) continue;
+      if (world.caveOpenCells && world.caveOpenCells.has(c.ty * MW + c.tx)) continue;
       const [ox, oy] = cellXY(c);
       if (rimL(c)) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox, oy - 5, 2, 5); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox + 2, oy - 5, 1, 5); }
       if (rimR(c)) { ctx.fillStyle = '#4a3324'; ctx.fillRect(ox + T - 2, oy - 5, 2, 5); ctx.fillStyle = '#3a291c'; ctx.fillRect(ox + T - 3, oy - 5, 1, 5); }
