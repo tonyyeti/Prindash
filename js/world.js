@@ -148,6 +148,7 @@
     world.torches = [];
     world.ceilings = [];
     world.caveOpenCells = new Set();   // 在可走地面南侧、嵌在岩壁里的山洞格（渲染成洞穴顶部，和 d 洞顶连成一片）
+    world.caveOpenGates = [];          // 带北侧光的山洞洞口（G）快照：{ cx, cy, closed: 去掉光的图, open: 开着（带光）的图, shut }，Boss 战锁门 / 开门时切换
     world.lockedCaves = [];            // 上锁的山洞（L）各组：{ c0, c1, r0, r1, horn, portal }，游戏里动态画木门 / 解锁后的洞口
     world.pushStones = [];             // 圆石（r）：{ tx, ty, x, y(中心), pushT, fallT, ... }，主角贴着推会滑到相邻一格
     world.platRawCells = [];           // 浮动平台（u）的初始格，解析完后按连通块分组成为 world.platforms
@@ -1250,7 +1251,7 @@
 
     // （洞穴顶部 d 不烘焙：整块作为前景层按 y 排序动态绘制，见 world.drawCaveCeiling —— 角色走到它下面时会被遮住）
     // 山洞在可走地面南侧（嵌在岩壁里、只朝北开口）：山洞格本身渲染成洞穴顶部（黑色主体 + 洞壁色边缘，北侧只一道棕色线），不画拱门，只在北侧画亮光
-    function paintCaveOpening(pt, runs) {
+    function paintCaveOpening(pt, runs, afterBody) {
       const set = new Set();
       for (const cc of pt.cells) set.add(cc.ty * MW + cc.tx);
       const ceilLike = (tx, ty) => (tx <= 0 || ty <= 0 || tx >= MW - 1 || ty >= MH - 1) || tileAt(tx, ty) === T_CAVE_CEIL || set.has(ty * MW + tx);
@@ -1264,6 +1265,7 @@
           x.fillStyle = '#573e2c'; x.fillRect(px - exL, py - 7, T + exL + exR, 2);
         }
       }
+      if (afterBody) afterBody();   // 拍快照用：洞口主体画好、北侧光还没画
       // 2) 北侧的亮光：从洞顶棕色线的北侧（py-8）开始渲染
       for (const r of runs) {
         const ox = r.x0 * T, oy = r.ty * T, ow = r.n * T;
@@ -1319,7 +1321,21 @@
       const opRuns = caveOpeningRuns(pt.cells);
       if (opRuns) {
         for (const cc of pt.cells) world.caveOpenCells.add(cc.ty * MW + cc.tx);   // 这些格按洞顶渲染，邻近洞顶不再朝它们描边
-        paintCaveOpening(pt, opRuns);
+        // 拍两张快照：洞口主体画好、北侧光还没画（关着 / 门锁上） & 画完北侧光（开着 / 门打开）
+        let minTx = MW, maxTx = 0, minTy = MH, maxTy = 0;
+        for (const cc of pt.cells) { if (cc.tx < minTx) minTx = cc.tx; if (cc.tx > maxTx) maxTx = cc.tx; if (cc.ty < minTy) minTy = cc.ty; if (cc.ty > maxTy) maxTy = cc.ty; }
+        const rx0 = Math.max(0, minTx * T - 12), rx1 = Math.min(W, (maxTx + 1) * T + 12);
+        const ry0 = Math.max(0, minTy * T - 42), ry1 = Math.min(H, (maxTy + 1) * T + 2);
+        const grab = () => {
+          const cv = document.createElement('canvas');
+          cv.width = rx1 - rx0; cv.height = ry1 - ry0;
+          cv.getContext('2d').drawImage(c, rx0, ry0, rx1 - rx0, ry1 - ry0, 0, 0, rx1 - rx0, ry1 - ry0);
+          return { x: rx0, y: ry0, w: rx1 - rx0, h: ry1 - ry0, img: cv };
+        };
+        let closedSnap = null;
+        paintCaveOpening(pt, opRuns, () => { closedSnap = grab(); });
+        const openSnap = grab();
+        world.caveOpenGates.push({ cx: ((minTx + maxTx + 1) / 2) * T, cy: minTy * T - 6, closed: closedSnap, open: openSnap, shut: false });
         continue;
       }
       const byRow = new Map();
@@ -1381,9 +1397,32 @@
     if (world.template === 'cave') {
       x.fillStyle = 'rgba(8,6,14,0.30)';
       x.fillRect(0, 0, W, H);
+      // 洞口快照是在压暗之前拍的，这里补上同样的压暗，之后贴回地图画布时与周围一致
+      for (const g of world.caveOpenGates) {
+        for (const s of [g.closed, g.open]) {
+          const sx = s.img.getContext('2d');
+          sx.fillStyle = 'rgba(8,6,14,0.30)'; sx.fillRect(0, 0, s.w, s.h);
+        }
+      }
     }
     world.canvas = c;
   }
+  // Boss 战锁门效果：把带北侧光的山洞洞口（嵌在洞顶里的 G）切换成「关着」（去掉北侧光）/「打开」（恢复原样含光）
+  world.setCaveGateClosed = function (closed) {
+    if (!world.caveOpenGates || !world.caveOpenGates.length || !world.canvas) return;
+    const x2 = world.canvas.getContext('2d');
+    for (const g of world.caveOpenGates) {
+      if (g.shut === !!closed) continue;
+      g.shut = !!closed;
+      const s = closed ? g.closed : g.open;
+      x2.drawImage(s.img, s.x, s.y);
+    }
+  };
+  // 锁门演出时镜头看的目标点（第一个带光的洞口中心）
+  world.caveGateFocus = function () {
+    const g = world.caveOpenGates && world.caveOpenGates[0];
+    return g ? { x: g.cx, y: g.cy } : null;
+  };
 
   // 树不烘焙进底图，而是每帧按 y 排序和角色/敌人一起绘制：站在树北侧时会被树冠挡住，南侧时在树前
   function blob(ctx, cx, cy, r, col) {

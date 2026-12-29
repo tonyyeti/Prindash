@@ -19,7 +19,7 @@
     mapSel: 0, resetMap: 0,                         // DEV MODE 选角后选的地图（MAPS 下标）；resetMap = 本局起始地图（没存过档时阵亡回到这里）
     saveFx: -1, ui: null,
     tutorial: null, tip: null, trans: null,         // 第一章开场教学（醒来 → 拾取破损的铁枪 → 学会攻击）；tip = 底部提示条；trans = 路口转场状态
-    bossKilled: {}, boss: null, ladderReveal: null, playerLocked: false, bossFx: null, // Boss 击败记录（地图 id → 1，随存档保存）；当前 Boss 战状态；击败后梯子逐格出现的进度；过场期间锁定主角输入；Boss 死亡白烟特效
+    bossKilled: {}, boss: null, ladderReveal: null, playerLocked: false, bossFx: null, portalLock: false, // Boss 击败记录（地图 id → 1，随存档保存）；当前 Boss 战状态；击败后梯子逐格出现的进度；过场期间锁定主角输入；Boss 死亡白烟特效；Boss 战期间锁住地图里所有路口 / 山洞 / 锁洞
     banner: 0, bannerText: '', toast: null, stopT: 0, shakeAmt: 0
   });
 
@@ -1133,7 +1133,10 @@
     game.ladderReveal = null;
     game.playerLocked = false;
     game.bossFx = null;
+    game.portalLock = false;
+    if (G.world.setCaveGateClosed) G.world.setCaveGateClosed(false);   // 山洞口的北侧光恢复（门开着）
     if (!def || killed) return;
+    game.portalLock = true;   // Boss 战期间：Boss 房里所有路口 / 山洞 / 锁洞均不可通行（击败后梯子出现、再切镜头看南侧山洞重新开门才恢复）
     const T = G.TILE;
     const sp = G.world.bossSpawn;   // 地图上的 Z 标记（Boss 出生点）；没放 Z 的旧 Boss 图退回地图中间
     const landX = sp ? sp.x : (G.MW * T) / 2, landY = sp ? sp.y : (G.MH * T) / 2;
@@ -1150,10 +1153,10 @@
   // wait（等转场结束）→ say（主角独白，对话暂停游戏）→ mark（主角头顶感叹号）→ drop（Boss 从上方掉到地图中间，镜头跟过去）→
   // banner（横幅显示 Boss 名字）→ fight（Boss 加入敌人列表 + 下方血条出现）→ defeated（记录击败、背后隐藏的梯子一格一格出现）
   function updateBossScript(dt, p) {
-    // 击败 Boss 后：隐藏的梯子逐格出现；期间镜头移到梯子那边、主角不能移动；全部出现并停留一下后镜头移回主角，到位才解锁
+    // 击败 Boss 后：隐藏的梯子逐格出现 → 镜头给南侧山洞（光回来、门恢复通行）→ 镜头回主角；全程锁定主角输入
     if (game.ladderReveal) {
       const lr = game.ladderReveal;
-      if (!lr.returning) {
+      if (lr.stage === 'ladder') {
         lr.t -= dt;
         while (lr.t <= 0 && lr.idx < lr.cells.length) {
           const c = lr.cells[lr.idx++];
@@ -1164,7 +1167,30 @@
         }
         if (lr.idx >= lr.cells.length) {
           lr.hold += dt;
-          if (lr.hold >= 0.5) lr.returning = true;
+          if (lr.hold >= 0.5) { lr.stage = 'cave'; lr.t2 = 0; }
+        }
+      } else if (lr.stage === 'cave') {
+        if (lr.gx != null) {
+          // 镜头移到南侧山洞（update 里相机目标用 lr.gx/lr.gy）；到达后光重新出现、门恢复通行，停留片刻再回主角
+          const cw = G.world.canvas ? G.world.canvas.width : 0, chh = G.world.canvas ? G.world.canvas.height : 0;
+          const txc = Math.max(0, Math.min(cw - G.W, lr.gx - G.W / 2)), tyc = Math.max(0, Math.min(chh - G.H, lr.gy - G.H / 2));
+          if (!lr.opened) {
+            if (Math.abs(G.world.cam.x - txc) < 2.5 && Math.abs(G.world.cam.y - tyc) < 2.5) {
+              lr.opened = true;
+              if (G.world.setCaveGateClosed) G.world.setCaveGateClosed(false);   // 北侧的光重新出现（像门又开了）
+              game.portalLock = false;                                          // 门恢复通行
+              G.audio.chest(); G.audio.talk();
+              G.particles.burst(lr.gx, lr.gy + 6, 16, { speed: 60, life: 0.5, color: ['#fff6d0', PAL.y, PAL.w], size: 2 });
+              lr.t2 = 0;
+            }
+          } else {
+            lr.t2 += dt;
+            if (lr.t2 >= 0.75) lr.stage = 'return';
+          }
+        } else {
+          // 地图里没有带光的山洞洞口：直接恢复通行并回主角
+          if (!lr.opened) { lr.opened = true; game.portalLock = false; if (G.world.setCaveGateClosed) G.world.setCaveGateClosed(false); }
+          lr.stage = 'return';
         }
       } else {
         const p2 = game.player;
@@ -1187,10 +1213,10 @@
         talkDialog({ id: 'boss_say', name: '', tmpl: 'princess', solo: true }, [
           { who: 'player', text: '“这个洞穴非常空旷。”' },
           { who: 'player', text: '“感觉怪怪的。”' }
-        ], null, () => { if (game.boss === B && B.phase === 'say') { B.phase = 'mark'; B.t = 0; } });
+        ], null, () => { if (game.boss === B && B.phase === 'say') { B.phase = 'mark'; B.t = 0; if (G.world.setCaveGateClosed) G.world.setCaveGateClosed(true); } });
       }
     } else if (B.phase === 'say') {
-      if (!game.ui) { B.phase = 'mark'; B.t = 0; }
+      if (!game.ui) { B.phase = 'mark'; B.t = 0; if (G.world.setCaveGateClosed) G.world.setCaveGateClosed(true); }
     } else if (B.phase === 'mark') {
       B.t += dt;
       if (B.t >= 0.85) { B.phase = 'drop'; B.t = 0; G.audio.roar(); }
@@ -1273,8 +1299,11 @@
         B.pendingLadder = null;
         B.phase = 'defeated'; B.t = 0;
         if (L && L.cells.length) {
-          game.ladderReveal = { cells: L.cells, idx: 0, t: 0.8, hold: 0, returning: false, cx: L.cx, cy: L.cy };
+          const cf = G.world.caveGateFocus ? G.world.caveGateFocus() : null;   // 之后镜头切过去看「南侧山洞重新开门」的位置
+          game.ladderReveal = { cells: L.cells, idx: 0, t: 0.8, hold: 0, stage: 'ladder', cx: L.cx, cy: L.cy, gx: cf ? cf.x : null, gy: cf ? cf.y : null, opened: false, t2: 0 };
         } else {
+          game.portalLock = false;
+          if (G.world.setCaveGateClosed) G.world.setCaveGateClosed(false);
           game.playerLocked = false;
         }
       }
@@ -2003,6 +2032,7 @@
       }
     }
     for (const pt of G.world.portals) {
+      if (game.portalLock) break;   // Boss 战期间锁洞也不可开锁 / 通行
       if (!pt.lock || pt.unlocked || pt.openT != null) continue;
       if (!onGround(p)) continue;
       let near = false;
@@ -2020,7 +2050,8 @@
     }
 
     // 地图路口：踩上 E 格切到另一张地图（一个路口 = 一组相连的 E 格；离开整个路口后才会再次触发）；上锁山洞没解锁时不触发
-    for (let k = 0; k < G.world.portals.length; k++) {
+    // Boss 战期间（game.portalLock）Boss 房里所有路口 / 山洞 / 锁洞均不可通行
+    for (let k = 0; k < G.world.portals.length && !game.portalLock; k++) {
       const pt = G.world.portals[k];
       if (pt.lock && !pt.unlocked) continue;
       let hit = -1, far = true;
@@ -2072,7 +2103,11 @@
     const Bc = game.boss;
     if (Bc && (Bc.phase === 'drop' || Bc.phase === 'banner')) { camX = Bc.boss.x; camY = Bc.boss.y + 10; }
     if (Bc && Bc.phase === 'smoke' && game.bossFx) { camX = game.bossFx.x; camY = game.bossFx.y; }
-    if (game.ladderReveal && !game.ladderReveal.returning) { camX = game.ladderReveal.cx; camY = game.ladderReveal.cy; }
+    if (game.ladderReveal) {
+      const lr = game.ladderReveal;
+      if (lr.stage === 'ladder') { camX = lr.cx; camY = lr.cy; }
+      else if (lr.stage === 'cave' && lr.gx != null) { camX = lr.gx; camY = lr.gy; }
+    }
     G.world.updateCam(camX, camY, dt);
     game.shakeAmt = Math.max(0, game.shakeAmt - dt * 18);
   }
