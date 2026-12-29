@@ -22,6 +22,7 @@
   .row input { flex: 1; margin: 0; }
   .row2 { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
   .row2 select { flex: 1; margin: 0; }
+  .row2 input[type=text] { flex: 1; margin: 0; min-width: 0; }
   #anchors { display: grid; grid-template-columns: repeat(3, 22px); gap: 2px; flex: none; }
   #anchors button { width: 22px; height: 22px; padding: 0; margin: 0; background: #1c2030; border: 1px solid #333c57; color: #6f7f9a; border-radius: 3px; cursor: pointer; font-size: 11px; line-height: 1; }
   #anchors button.on { background: #3b5dc9; border-color: #ffcd75; color: #fff; }
@@ -75,6 +76,11 @@
   </div>
   <div class="lab">名称</div>
   <input type="text" id="nm">
+  <div class="lab">地图编号（只能用数字和点，如 1.6；文件名 js/map编号.js，下拉菜单和游戏里都按编号排序）</div>
+  <div class="row2">
+    <input type="text" id="mid" placeholder="例如：1.6">
+    <button class="act sm" id="setid" title="修改当前地图的编号：js/map旧编号.js 改名为 js/map新编号.js，并同步改 main.html / mapEditor.html 里的 script 标签">修改编号</button>
+  </div>
   <div class="lab">进入时的提示文字（可中文，显示在画布上方）</div>
   <input type="text" id="tg">
   <div class="tools" id="tools"></div>
@@ -93,7 +99,7 @@
   <button class="act alt" id="cp">复制地图文本</button>
   <div id="savestat" class="tip" style="margin-top:4px;min-height:16px;color:#8fd8ff"></div>
   <textarea id="out" readonly></textarea>
-  <div class="tip">「地图大小」可改宽高：「旧地图内容固定在哪」的 9 宫格（默认左上角）决定新增 / 裁掉的空间落在哪几侧——旧地图整体平移到所选位置，扩大时其余方向补草地、缩小时从其余方向裁掉并提示被裁标记；外圈自动补边界。左键绘制，右键擦回草地；外圈边界不可改，也不显示地形（游戏里是黑色）：用巨岩（R）和树（t）挡路。<b>H</b> 是小屋：点击的那一格是屋子底边中间的门口格，房子实际占左中右 3 格、再往上 2 格共 3×3 格，整块不可通过（多格大建筑 H 3×3 / A 13×9 / K 15×9 / X 17×9 / C 19×9 在编辑器里直接按实际占据的格数铺出来，锚点格是底边中格的图标）。<b>E</b> 是路口：编辑器里显示方向箭头（游戏里只显示土路），可在「路口连接」里指定通往哪张地图的哪个路口（新增的路口默认连接到自己）；画布四周虚化的就是路口通往的相邻地图，鼠标移上去可看相邻地图的坐标（山洞 G / 上锁山洞 L 连接后也会按这组格子离哪条边最近，把被连接的地图虚化显示在那一边并对齐到洞口处，同一张目标地图只显示一次；同一侧多张邻图会自动错开不重叠）。<b>c</b> 是宝箱：主角接触即打开，按「宝箱内容」里的顺序（从左到右、从上到下）给出对应的装备（js/items.js 的 id，如 h_pearl）或道具（js/props.js 的 id，如 monster_essence）。<b>n</b> 是皇家项链：特殊交互物品，主角接触即拾取并直接获得装备「皇家项链」。新建的地图只在编辑器内存里：首次点<b>保存地图</b>会让你选一次项目文件夹（含 main.html、mapEditor.html、js 的那层），之后保存会直接覆盖（或新建）js/mapN.js，并自动在 mapEditor.html、main.html 里补上 &lt;script src="js/mapN.js"&gt;&lt;/script&gt;（已有则跳过）；刷新两页即可看到新地图。<b>新地形</b>：f 密林古树（不可通过）、m 苔藓地、k 洞穴岩壁 / o 洞穴地面、U 地牢石墙 / Y 地牢石砖、V 雪峰（不可通过）、z 雪地；<b>新建筑</b>（底边中格标记，不可通过）：A 修道院（13×9）、K 钢铁堡垒（15×9）、X 黑暗城堡（17×9）。放在新地面（m/o/Y/z）上的地标（S/B/营地/建筑等）脚下会自动跟随周围地面。<b>N</b> 山地：侧面同高台（棕色崖壁方块），顶部是雪顶山峰，跳跃和冲刺都过不去。<b>G</b> 山洞：画在高台 / 山地 / 雪峰的最下面一行——这一格仍算高台 / 山体（不挖掉一块），洞口拱门开在它下面的崖壁（或山脚地面）上；和 E 路口一样在「路口连接」里指定通往哪张地图的哪个路口 / 山洞，走到洞口前就切换地图。<b>h</b> 火炬：固定在洞穴岩壁上的火把（所在格仍是洞穴岩壁），照亮周围；<b>d</b> 洞穴顶部：黑色主体 + 洞穴岩壁色边缘，不可通过（站在它北侧的角色会被它遮住下半身）；<b>p</b> 洞穴深坑：深灰坑体 + 四周统一的棕色坑沿，最北侧一格画成比深坑窄一些的朝南山崖（这一排也算深坑，能踩、会掉下去）；主角走上去会有掉落动画，然后损失 1 颗心（和水面类似）。<b>j</b> 鸟人族 / <b>y</b> 人鱼族：普通 NPC（只有对话，分别用 birdman / merfolk 模板，可在 npcEditor.html 编辑）。<b>L</b> 上锁的山洞：和 G 山洞一样在「路口连接」里连接；锁着时画一扇带锁的木门、不能通过（2×2 叠放时锁上长两只牛角），背包里有对应的钥匙道具时靠近即解锁（提示“门锁打开了。”）——普通上锁山洞要小钥匙 small_key，2×2 等带牛角的大门要大钥匙 big_key——之后和山洞一样走到洞口前切换地图。<b>O</b> 鸟人石像 / <b>Q</b> 破损鸟人石像：站一格的棕色鸟人石像（鸟人族精灵的石像版），不可通过（跳跃 / 冲刺也过不去），和树 / 巨岩一样按 y 排序遮挡站在它北侧的角色；Q 是破了一只翅膀和头部的破损版。<b>P</b> 石碑：棕色石碑地形，占 2×1 格（横向两格：画的 P 格 + 右边一格，编辑器里按整块宽石碑铺出来），可走过（不阻挡），当作 NPC 处理——主角靠近即弹出对话框（台词 / 精灵在 npcEditor.html 的 stele 模板里编辑）。<b>r</b> 圆石：占一格、阻挡（跳跃 / 冲刺也过不去），主角从上下左右贴着推会滑到相邻一格（主角和圆石同步滑动的推的动画）；凡是主角不能通过的地形圆石也过不去，推进洞穴深坑 / 水里会下沉消失（不填坑）。<b>u</b> 浮动平台：连成一片的 u 是一块平台，表面是洞穴地面、四周一圈棕色边，最南一排的再往南一排（往南伸出一格）是和深坑北侧一致的朝南山崖贴图，离开后脚下默认是洞穴深坑；在「浮动平台路线」里给每组设移动方向（right/left/up/down）和格数，平台沿路线来回移动并带着站在上面的主角一起走（路线导出为 platRoutes）。<b>s</b> 楼梯（梯子）：画在洞穴岩壁 / 山地 / 高台 / 地牢墙等上（整格，按四周宿主地形取底色，中间画一架木梯：两侧立柱 + 横档），本身阻挡；主角贴着一列连续楼梯格的南端朝上走 / 北端朝下走就进入楼梯，之后按 W/S 手动上下爬（速度和地面行走一样，背对镜头，不能攻击 / 冲刺 / 跳跃）；爬到这一列楼梯尽头能站人的地面 / 高台就自然落位结束，尽头被挡住就停在最边上的楼梯格、可原路返回。<b>Z</b> Boss 出生点：整张图只放一个（再画会自动清掉旧的）；地图里有 Z 就是 Boss 战地图——进入后先播对话 / 头顶感叹号演出，Boss 从 Z 格上方掉落到 Z 格，横幅 + 血条后开打（默认是 20 血的巨型洞穴蛛），击败后地图里隐藏的梯子（s）才从下往上一格一格出现（Boss 战地图进图时 s 梯子先不显示）。<b>切换模板</b>：用下拉选中的模板重新生成当前地图地形（保留 id / 名称 / 尺寸 / 提示文字；路口连接与宝箱内容清空，营地编成换成模板自带的）；「山洞」模板以 js/map1.6.js 的布局为底（新建时尺寸跟随 map1.6；去掉宝箱 c、出生点与营地等独有标记后，在洞穴地面上重新放 S、B 和 1-5 号营地，宝箱内容与路口连接清空；洞壁 / 洞顶 / 火炬 / 雕像 / 石碑 / 山洞 G / 上锁山洞 L 等其余地形照搬，路口连接和新建后一样需要重新指定；目标尺寸不同时居中拷入、四周补洞顶 d 或裁掉四周；没加载 map1.6 时退回旧的随机洞厅）。<b>删除当前地图</b>：删掉 js/mapX.js，从 mapEditor.html / main.html 移除 script 标签，重写其余地图文件（MAPS 下标前移、路口连接修正），并同步 js/intro.js 的序章地图下标（序章地图 0.1 / 0.2 不能删）。不支持的浏览器会退回下载。</div>
+  <div class="tip">「地图大小」可改宽高：「旧地图内容固定在哪」的 9 宫格（默认左上角）决定新增 / 裁掉的空间落在哪几侧——旧地图整体平移到所选位置，扩大时其余方向补草地、缩小时从其余方向裁掉并提示被裁标记；外圈自动补边界。左键绘制，右键擦回草地；外圈边界不可改，也不显示地形（游戏里是黑色）：用巨岩（R）和树（t）挡路。<b>H</b> 是小屋：点击的那一格是屋子底边中间的门口格，房子实际占左中右 3 格、再往上 2 格共 3×3 格，整块不可通过（多格大建筑 H 3×3 / A 13×9 / K 15×9 / X 17×9 / C 19×9 在编辑器里直接按实际占据的格数铺出来，锚点格是底边中格的图标）。<b>E</b> 是路口：编辑器里显示方向箭头（游戏里只显示土路），可在「路口连接」里指定通往哪张地图的哪个路口（新增的路口默认连接到自己）；画布四周虚化的就是路口通往的相邻地图，鼠标移上去可看相邻地图的坐标（山洞 G / 上锁山洞 L 连接后也会按这组格子离哪条边最近，把被连接的地图虚化显示在那一边并对齐到洞口处，同一张目标地图只显示一次；同一侧多张邻图会自动错开不重叠）。<b>c</b> 是宝箱：主角接触即打开，按「宝箱内容」里的顺序（从左到右、从上到下）给出对应的装备（js/items.js 的 id，如 h_pearl）或道具（js/props.js 的 id，如 monster_essence）。<b>n</b> 是皇家项链：特殊交互物品，主角接触即拾取并直接获得装备「皇家项链」。新建的地图只在编辑器内存里：首次点<b>保存地图</b>会让你选一次项目文件夹（含 main.html、mapEditor.html、js 的那层），之后保存会直接覆盖（或新建）js/mapN.js，并自动在 mapEditor.html、main.html 里补上 &lt;script src="js/mapN.js"&gt;&lt;/script&gt;（已有则跳过）；刷新两页即可看到新地图。<b>新地形</b>：f 密林古树（不可通过）、m 苔藓地、k 洞穴岩壁 / o 洞穴地面、U 地牢石墙 / Y 地牢石砖、V 雪峰（不可通过）、z 雪地；<b>新建筑</b>（底边中格标记，不可通过）：A 修道院（13×9）、K 钢铁堡垒（15×9）、X 黑暗城堡（17×9）。放在新地面（m/o/Y/z）上的地标（S/B/营地/建筑等）脚下会自动跟随周围地面。<b>N</b> 山地：侧面同高台（棕色崖壁方块），顶部是雪顶山峰，跳跃和冲刺都过不去。<b>G</b> 山洞：画在高台 / 山地 / 雪峰的最下面一行——这一格仍算高台 / 山体（不挖掉一块），洞口拱门开在它下面的崖壁（或山脚地面）上；和 E 路口一样在「路口连接」里指定通往哪张地图的哪个路口 / 山洞，走到洞口前就切换地图。<b>h</b> 火炬：固定在洞穴岩壁上的火把（所在格仍是洞穴岩壁），照亮周围；<b>d</b> 洞穴顶部：黑色主体 + 洞穴岩壁色边缘，不可通过（站在它北侧的角色会被它遮住下半身）；<b>p</b> 洞穴深坑：深灰坑体 + 四周统一的棕色坑沿，最北侧一格画成比深坑窄一些的朝南山崖（这一排也算深坑，能踩、会掉下去）；主角走上去会有掉落动画，然后损失 1 颗心（和水面类似）。<b>j</b> 鸟人族 / <b>y</b> 人鱼族：普通 NPC（只有对话，分别用 birdman / merfolk 模板，可在 npcEditor.html 编辑）。<b>L</b> 上锁的山洞：和 G 山洞一样在「路口连接」里连接；锁着时画一扇带锁的木门、不能通过（2×2 叠放时锁上长两只牛角），背包里有对应的钥匙道具时靠近即解锁（提示“门锁打开了。”）——普通上锁山洞要小钥匙 small_key，2×2 等带牛角的大门要大钥匙 big_key——之后和山洞一样走到洞口前切换地图。<b>O</b> 鸟人石像 / <b>Q</b> 破损鸟人石像：站一格的棕色鸟人石像（鸟人族精灵的石像版），不可通过（跳跃 / 冲刺也过不去），和树 / 巨岩一样按 y 排序遮挡站在它北侧的角色；Q 是破了一只翅膀和头部的破损版。<b>P</b> 石碑：棕色石碑地形，占 2×1 格（横向两格：画的 P 格 + 右边一格，编辑器里按整块宽石碑铺出来），可走过（不阻挡），当作 NPC 处理——主角靠近即弹出对话框（台词 / 精灵在 npcEditor.html 的 stele 模板里编辑）。<b>r</b> 圆石：占一格、阻挡（跳跃 / 冲刺也过不去），主角从上下左右贴着推会滑到相邻一格（主角和圆石同步滑动的推的动画）；凡是主角不能通过的地形圆石也过不去，推进洞穴深坑 / 水里会下沉消失（不填坑）。<b>u</b> 浮动平台：连成一片的 u 是一块平台，表面是洞穴地面、四周一圈棕色边，最南一排的再往南一排（往南伸出一格）是和深坑北侧一致的朝南山崖贴图，离开后脚下默认是洞穴深坑；在「浮动平台路线」里给每组设移动方向（right/left/up/down）和格数，平台沿路线来回移动并带着站在上面的主角一起走（路线导出为 platRoutes）。<b>s</b> 楼梯（梯子）：画在洞穴岩壁 / 山地 / 高台 / 地牢墙等上（整格，按四周宿主地形取底色，中间画一架木梯：两侧立柱 + 横档），本身阻挡；主角贴着一列连续楼梯格的南端朝上走 / 北端朝下走就进入楼梯，之后按 W/S 手动上下爬（速度和地面行走一样，背对镜头，不能攻击 / 冲刺 / 跳跃）；爬到这一列楼梯尽头能站人的地面 / 高台就自然落位结束，尽头被挡住就停在最边上的楼梯格、可原路返回。<b>Z</b> Boss 出生点：整张图只放一个（再画会自动清掉旧的）；地图里有 Z 就是 Boss 战地图——进入后先播对话 / 头顶感叹号演出，Boss 从 Z 格上方掉落到 Z 格，横幅 + 血条后开打（默认是 20 血的巨型洞穴蛛），击败后地图里隐藏的梯子（s）才从下往上一格一格出现（Boss 战地图进图时 s 梯子先不显示）。<b>切换模板</b>：用下拉选中的模板重新生成当前地图地形（保留 id / 名称 / 尺寸 / 提示文字；路口连接与宝箱内容清空，营地编成换成模板自带的）；「山洞」模板以 js/map1.6.js 的布局为底（新建时尺寸跟随 map1.6；去掉宝箱 c、出生点与营地等独有标记后，在洞穴地面上重新放 S、B 和 1-5 号营地，宝箱内容与路口连接清空；洞壁 / 洞顶 / 火炬 / 雕像 / 石碑 / 山洞 G / 上锁山洞 L 等其余地形照搬，路口连接和新建后一样需要重新指定；目标尺寸不同时居中拷入、四周补洞顶 d 或裁掉四周；没加载 map1.6 时退回旧的随机洞厅）。<b>删除当前地图</b>：删掉 js/mapX.js，从 mapEditor.html / main.html 移除 script 标签，重写其余地图文件（MAPS 下标前移、路口连接修正），并同步 js/intro.js 的序章地图下标（序章地图 0.1 / 0.2 不能删）。<b>地图编号</b>：左上角地图下拉菜单按编号数值排列（0.1 &lt; 1.2 &lt; 1.10 &lt; 100.1）；「地图编号」输入框 + <b>修改编号</b> 可以把当前地图的 id 改掉——js/map旧编号.js 改名为 js/map新编号.js（文件里的 id 和注释同步改），mapEditor.html / main.html 里的 script 标签一起改，地图在 MAPS 里的下标不变（其它地图按 MAPS 下标记录的路口连接不受影响），下拉菜单按新编号重新排序；编号只能用数字和点，不能和别的地图重复，序章地图 0.1 / 0.2 不能改。不支持的浏览器会退回下载。</div>
 </div>
 <canvas id="cv"></canvas>
 <script src="js/map1.1.js"></script>
@@ -239,18 +245,38 @@
 
   // ---------- 地图选择 / 名称 ----------
   const chSel = document.getElementById('ch');
+  // 地图编号（id）的数值比较：按小数点分段比数字（0.1 < 0.2 < 1.1 < 1.5 < 1.10 < 100.1），和游戏里 DEV 选图菜单的排序一致
+  function mapIdCmp(a, b) {
+    const pa = String(a == null ? '' : a).split('.').map((x) => parseInt(x, 10) || 0);
+    const pb = String(b == null ? '' : b).split('.').map((x) => parseInt(x, 10) || 0);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const d = (pa[i] || 0) - (pb[i] || 0);
+      if (d) return d;
+    }
+    return 0;
+  }
+  function sortedMapIdx() {
+    return MAPS.map((m, i) => i).sort((a, b) => mapIdCmp(MAPS[a] && MAPS[a].id, MAPS[b] && MAPS[b].id) || a - b);
+  }
   function addChapterOption(m, i) {
     const o = document.createElement('option');
     o.value = i;
     o.textContent = (m.id ? m.id + '  ' : (i + 1) + '. ') + (m.name || ('地图 ' + (i + 1)));
     chSel.appendChild(o);
   }
-  MAPS.forEach((m, i) => addChapterOption(m, i));
+  // 下拉菜单按地图编号排列（option 的 value 仍是 MAPS 下标，路口连接等内部引用不受排序影响）
+  function renderChSel() {
+    chSel.innerHTML = '';
+    for (const i of sortedMapIdx()) addChapterOption(MAPS[i] || {}, i);
+    if (cur >= 0 && cur < MAPS.length) chSel.value = String(cur);
+  }
+  renderChSel();
   function updateMapLab() {
-    document.getElementById('maplab').textContent = '地图（已加载 ' + MAPS.map((m) => m.id || '?').join(' / ') + '，来自 mapEditor.html 里的 <script> 标签）';
+    const ids = sortedMapIdx().map((i) => (MAPS[i] && MAPS[i].id) || '?');
+    document.getElementById('maplab').textContent = '地图（按编号排列，已加载 ' + ids.join(' / ') + '，来自 mapEditor.html 里的 <script> 标签）';
   }
   updateMapLab();
-  const nmEl = document.getElementById('nm'), tgEl = document.getElementById('tg');
+  const nmEl = document.getElementById('nm'), tgEl = document.getElementById('tg'), midEl = document.getElementById('mid');
   nmEl.oninput = () => { refreshOut(); syncMapMeta(); };
   tgEl.oninput = () => { refreshOut(); syncMapMeta(); };
   chSel.onchange = () => loadChapter(+chSel.value);
@@ -1158,6 +1184,7 @@
       sels.forEach((sel, j) => fillMonsterSelect(sel, arr[j] || ''));
     }
     nmEl.value = m.name || ('地图 ' + (i + 1));
+    midEl.value = m.id != null ? String(m.id) : '';
     tgEl.value = m.tag || '';
     chestItemsEl.value = (Array.isArray(m.chestItems) ? m.chestItems : []).join(', ');
     if (m.template && TEMPLATES[m.template]) document.getElementById('tpl').value = m.template;   // 下拉同步成这张图用的模板
@@ -1858,9 +1885,9 @@
       campTypes: campTypes
     };
     MAPS.push(m);
-    addChapterOption(m, MAPS.length - 1);
-    chSel.value = String(MAPS.length - 1);
     loadChapter(MAPS.length - 1);
+    renderChSel();
+    chSel.value = String(cur);
   };
   // 切换模板：用当前选中的模板重新生成当前地图的地形（保留 id / 名称 / 尺寸 / 提示文字；路口连接与宝箱内容清空，营地编成换成模板自带的）
   document.getElementById('applytpl').onclick = () => {
@@ -1947,7 +1974,7 @@
   function syncMapMeta() {
     const m = MAPS[cur]; if (!m) return;
     m.name = nmEl.value; m.tag = tgEl.value;
-    const o = chSel.options[cur]; if (o) o.textContent = (m.id ? m.id + '  ' : (cur + 1) + '. ') + (m.name || '');
+    const o = [...chSel.options].find((x) => +x.value === cur); if (o) o.textContent = (m.id ? m.id + '  ' : (cur + 1) + '. ') + (m.name || '');
   }
   function refreshOut() {
     syncCampExtraHint();
@@ -2095,6 +2122,62 @@
     }
   };
 
+  // ---------- 修改编号：把当前地图的 id 改掉，js/map旧.js 改名为 js/map新.js，并同步 main.html / mapEditor.html 里的 script 标签 ----------
+  async function renameScriptTag(dir, htmlName, oldId, newId) {
+    try {
+      const fh = await dir.getFileHandle(htmlName);
+      const html = await (await fh.getFile()).text();
+      const esc = String(oldId).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp('<script src="js/map' + esc + '\\.js"></' + 'script>');
+      if (!re.test(html)) return 'none';
+      const w = await fh.createWritable();
+      await w.write(html.replace(re, '<script src="js/map' + newId + '.js"></' + 'script>'));
+      await w.close();
+      return 'renamed';
+    } catch (e) { return 'skip'; }
+  }
+  document.getElementById('setid').onclick = async () => {
+    const m = MAPS[cur] || {};
+    const oldId = String(m.id != null && m.id !== '' ? m.id : (cur + 1));
+    const newId = String(midEl.value || '').trim();
+    if (!/^\d+(\.\d+)*$/.test(newId)) { alert('地图编号只能用数字和点，例如 1.6、2.1、100.1（不能有空格、字母或其它符号）。'); return; }
+    if (newId === oldId) { setStat('编号没有变化（还是 ' + oldId + '）。'); return; }
+    if (MAPS.some((mm, i) => i !== cur && mm && String(mm.id) === newId)) { alert('编号 ' + newId + ' 已经被另一张地图占用了，换一个。'); return; }
+    if (oldId === '0.1' || oldId === '0.2') { alert('地图 ' + oldId + ' 是序幕过场（js/intro.js）用的地图，不能改编号。'); return; }
+    refreshOut();   // 先把正在编辑的内容同步进 MAPS[cur]
+    const msg = '确认把当前地图「' + (m.name || oldId) + '」的编号从 ' + oldId + ' 改成 ' + newId + '？\n\n· js/map' + oldId + '.js 改名为 js/map' + newId + '.js（文件里的 id 和注释同步改成 ' + newId + '）\n· mapEditor.html、main.html 里的 <script src="js/map' + oldId + '.js"> 改成 js/map' + newId + '.js\n· 地图在 MAPS 里的下标不变，其它地图的路口连接（按 MAPS 下标记录）不受影响\n· 下拉菜单按新编号重新排序\n\n（存档里按旧编号记的状态，如已击败的 Boss，不会跟着改名。）确定修改吗？';
+    if (!confirm(msg)) { midEl.value = oldId; return; }
+    let dir = null, dirErr = null;
+    if (typeof window.showDirectoryPicker === 'function') {
+      setStat('请选择项目文件夹…');
+      try { dir = await getDirHandle(); } catch (e) { if (e && (e.name === 'AbortError' || e.name === 'NotAllowedError')) { midEl.value = oldId; setStat('已取消修改编号'); return; } dirErr = e; }
+    }
+    m.id = newId;
+    m.chapter = m.chapter || (parseInt(newId, 10) || 1);
+    const notes = [];
+    if (dir) {
+      try {
+        const jsDir = await dir.getDirectoryHandle('js', { create: true });
+        await writeFileTo(jsDir, 'map' + newId + '.js', build());
+        notes.push('已写入 js/map' + newId + '.js');
+        try { await jsDir.removeEntry('map' + oldId + '.js'); notes.push('已删除旧文件 js/map' + oldId + '.js'); } catch (e) { notes.push('旧文件 js/map' + oldId + '.js 不存在（可能没保存过）'); }
+        const r1 = await renameScriptTag(dir, 'mapEditor.html', oldId, newId);
+        const r2 = await renameScriptTag(dir, 'main.html', oldId, newId);
+        const tn = (r) => r === 'renamed' ? '已改' : r === 'none' ? '没有它的标签（无需改动）' : '写入失败/未找到文件，请手动检查';
+        notes.push('script 标签：mapEditor.html ' + tn(r1) + '、main.html ' + tn(r2));
+      } catch (e) {
+        notes.push('写文件时出错：' + (e && e.message ? e.message : e) + '（请手动把 js/map' + oldId + '.js 改名为 js/map' + newId + '.js）');
+      }
+    } else {
+      notes.push(dirErr ? ('没能写入文件：' + (dirErr.message || dirErr)) : '浏览器不支持直接写文件', '仅改了编辑器内存：请手动把 js/map' + oldId + '.js 改名为 js/map' + newId + '.js，并改 main.html、mapEditor.html 里的 script 标签');
+    }
+    renderChSel();
+    chSel.value = String(cur);
+    updateMapLab();
+    refreshOut();
+    setStat('已把地图编号 ' + oldId + ' 改成 ' + newId + '：' + notes.join('；') + '。刷新 main.html / mapEditor.html 后生效。');
+  };
+
   // ---------- 删除当前地图：删除 js/mapX.js、从 mapEditor.html / main.html 移除 script 标签、重写其余地图文件（下标前移 / 路口连接修正）、同步 js/intro.js ----------
   // 从 html 文件里移除某张地图的 script 标签行（匹配 <script src="js/mapX.js"> 那一行）
   async function removeScriptTag(dir, htmlName, id) {
@@ -2185,8 +2268,7 @@
     }
     // 刷新界面：重建地图下拉并选中被删位置上的下一张
     cur = Math.min(k, MAPS.length - 1);
-    chSel.innerHTML = '';
-    MAPS.forEach((mm, i) => addChapterOption(mm, i));
+    renderChSel();
     chSel.value = String(cur);
     loadChapter(cur);
     updateMapLab();
