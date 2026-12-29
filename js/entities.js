@@ -1598,129 +1598,48 @@
     axisX: () => 0, axisY: () => 0, jumpPressed: () => false, attackPressed: () => false, prayHeld: () => false,
     skillEPressed: () => false, ultimatePressed: () => false, keyDash: () => false, mouseDash: () => false, aimAngle: () => null
   };
-  // 巨型洞穴蛛的精灵（70×50，两帧走路）：以小蜘蛛的精灵（14×10，两帧）为基础 5 倍放大，保留原来的轮廓 / 配色 / 白色十字纹与红色中心，再加适量细节：
-  // 身体左上加紫色受光内缘 + 少量洋红亮点、白色纹样与红色中心右下加 1px 阴影/左上亮点、腿沿原路径画成圆头粗线（黑描边 + 暗紫芯 + 关节亮紫小点）
-  const BOSS_FRAMES = [
-    [
-      '......kkk....................................................kkk......',
-      '.....kkkkkk................................................kkkkkk.....',
-      '.....kkpkkkk..............................................kkkkPkk.....',
-      '.....kkkPkkkk............................................kkkkPkkk.....',
-      '......kkkPkkkk..........................................kkkkPkkk......',
-      '......kkkkPkkkk...............pppppppppp...............kkkkPkkkk......',
-      '.......kkkkPkkkk..............pppppppppp..............kkkkPkkkk.......',
-      '........kkkkPkkkk.............pppppppppp.............kkkkpkkkk........',
-      '.........kkkPPPkkk............pppppppppp............kkkPPPkkk.........',
-      '.........kkkPPPPkkk...........pppppppppp...........kkkPPPPkkk.........',
-      '.........kkPPPPPPkkk.....kkkkkPPPPPPPPPPkkkkk.....kkkPPPPPPkk.........',
-      '.........kkPPPPPPPkkk....kkkkkPPPPPPPPPPkkkkk....kkkPPPPPPPkk.........',
-      '.........kkPPPPPPPPkkk...kkkkkPPPPPPPPPPkkkkk....kkPpPPPPPPkk.........',
-      '.........kkkPPPPPPPPkkk..kkkkkPPPPPPPPPPkkkkk....kkPPPPPPPkkk.........',
-      '..........kkkPPPPPPPPkkk.kkkkkPPPPPPPPPPkkkkk....kkPPPkkkkkk..........',
-      '...........kkkPPPPPPPPkkkPPPPPPPPPPPPPPPPPPPPkkkkkkPPPkkkkk...........',
-      '............kkkPPPPkPPPkkkPPPPPPPPPPPPPPPPPPPkkkkkkPPPkk..............',
-      '.............kkkPPPkkPPPkkPPPPPPPPPPPPPPPPPPPkkkkkkPPPkk..............',
-      '..............kkkPkkkkPkkkPPPPPPPPPPPPPPPPPPPkkkkkkkPkkk..............',
-      '......kkkkkkkk.kkkkkkkkkkPPPPPPPPPPPPPPPPPPPPkkkkkkkkkk......kkk......',
-      '.....kkkkkkkkkkPkkkPPkkkPPPPPPwwwwwwwwwePPPPPPPPPPPkkkPkkkkkkkkkk.....',
-      '....kkkPPPPPPkkkPPPPPPPPPPPPPPwwwwwwwwwePPPPPPPPPPPPPPPkkkkkkkPkkk....',
-      '...kkkPPPPPPPPkkPPPPPPPPPPPPPPwwwwwwwwwePPPPPPPPPPPPPPPkkkkkkPpPkkk...',
-      '..kkkkPPPPPPPkkkPPPPPPPPPPPPPPwwwwwwwwwePPPPPPPPPPPPPPPkkkkkkkPPkkkk..',
-      '.kkkkPkkPPPkkkkPPPPPPPPPPPPPPPssssssssssPPPPPPPPPPPPPPPkkkkkkkkkPkkkk.',
-      '.kkkPkkkkPPPkkkPPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPkkkkk.kkkkPkkk.',
-      'kkkPkkkkkkPPPkkkPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPkkkkk..kkkkPkkk',
-      'kkPkkkk.kkkPPPkkPPPPPPPPPwwwwerrsmrrrrrRwwwwePPPPPPPPPPkkkkk...kkkkPkk',
-      'kkkPkkkkkkPPPkkkPPPPPPPPPwwwwerrmmrrrrrRwwwwePPPPPPPPPPkkkkk..kkkkPkkk',
-      '.kkkPkkkkPPPkkkPPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPkkkkk.kkkkPkkk.',
-      '.kkkkPkkPPPkkkkPPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPkkkkkkkkkPkkkk.',
-      '..kkkkPPPPPPPkkkPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPkkkkkkkPPkkkk..',
-      '...kkkPpPPPPPPkkPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPkkkkkkPPPkkk...',
-      '..kkkkPPPPPPPkkkPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPkkkkkkkPPkkkk..',
-      '.kkkkPkkkkkkkkkPkkkPPPPPPsssssRRRRRRRRRRsssssPPPPPPPPPPkkkkkkkkkPkkkk.',
-      '.kkkPkkkkkkkkk.kkkkkPPPPPPPPPPwwwwwwwwwePPPPPPPPPPkkkkk......kkkkPkkk.',
-      'kkkPkkkk......kkkPkkkPPPPPPPPPwwwwwwwwwePPPPPPPPPPkkkkk.......kkkkPkkk',
-      'kkPkkkk......kkkPPPkkPPPPPPPPPwwwwwwwwwePPPPPPPPPPkkkkk........kkkkpkk',
-      'kkkkkk......kkkPPPkkkPPPPPPPPPwwwwwwwwwePPPPPPPPPPkkkkk.........kkkkkk',
-      '.kkk.......kkkPPPkkkPPPPPPPPPPssssssssssPPPPPPPPPPkkkkk.kkk.......kkk.',
-      '..........kkkPPPkkk.kkkkkPPPPPPPPPPPPPPPPPPPPkkkkk.....kkkkk..........',
-      '.........kkkPPPkkk..kkkkkPPPPPPPPPPPPPPPPPPPPkkkkk....kkkPkkk.........',
-      '........kkkPPPkkk...kkkkkPPPPPPPPPPPPPPPPPPPPkkkkk....kkPPPkkk........',
-      '.......kkkkPPkkk....kkkkkPPPPPPPPPPPPPPPPPPPPkkkkk....kkkPPkkkk.......',
-      '......kkkkPkkkk.....kkkkkPPPPPPPPPPPPPPPPPPPPkkkkk.....kkkkPkkkk......',
-      '......kkkPkkkk...........kkkkkkkkkkkkkkkkkkkk...........kkkkPkkk......',
-      '.....kkkPkkkk............kkkkkkkkkkkkkkkkkkkk............kkkkPkkk.....',
-      '.....kkpkkkk.............kkkkkkkkkkkkkkkkkkkk.............kkkkPkk.....',
-      '.....kkkkkk..............kkkkkkkkkkkkkkkkkkkk..............kkkkkk.....',
-      '......kkk................kkkkkkkkkkkkkkkkkkkk................kkk......',
-    ],
-    [
-      '......................................................................',
-      '......................................................................',
-      '......................................................................',
-      '......................................................................',
-      '......................................................................',
-      '......kkk....................................................kkk......',
-      '.....kkkkkk................................................kkkkkk.....',
-      '.....kkpkkkk..............................................kkkkPkk.....',
-      '.....kkkPkkkk............................................kkkkPkkk.....',
-      '......kkkPkkkk..........................................kkkkPkkk......',
-      '......kkkkPkkkk...............pppppppppp...............kkkkPkkkk......',
-      '.......kkkkPkkkk..............pppppppppp..............kkkkPkkkk.......',
-      '........kkkkPkkkk.............pppppppppp.............kkkkpkkkk........',
-      '.........kkkPPPkkk............pppppppppp............kkkPPPkkk.........',
-      '.........kkkPPPPkkk...........pppppppppp...........kkkPPPPkkk.........',
-      '.........kkPPPPPPkkk.....kkkkkPPPPPPPPPPkkkkk.....kkkPPPPPPkk.........',
-      '.........kkPPPPPPPkkk....kkkkkPPPPPPPPPPkkkkk....kkkPPPPPPPkk.........',
-      '.........kkPPPPPPPPkkk...kkkkkPPPPPPPPPPkkkkk....kkPpPPPPPPkk.........',
-      '.........kkkPPPPPPPPkkk..kkkkkPPPPPPPPPPkkkkk....kkPPPPPPPkkk.........',
-      '..........kkkPPPPPPPPkkk.kkkkkPPPPPPPPPPkkkkk....kkPPPkkkkkk..........',
-      '...........kkkPPPPPPPPkkkPPPPPPPPPPPPPPPPPPPPkkkkkkPPPkkkkk...........',
-      '............kkkPPPPkPPPkkkPPPPPPPPPPPPPPPPPPPkkkkkkPPPkk..............',
-      '.............kkkPPPkkPPPkkPPPPPPPPPPPPPPPPPPPkkkkkkPPPkk..............',
-      '..............kkkPkkkkPkkkPPPPPPPPPPPPPPPPPPPkkkkkkkPkkk..............',
-      '...............kkkkkkkkkkPPPPPPPPPPPPPPPPPPPPkkkkkkkkkk...............',
-      '..........kkkkkPkkkPPkkkPwwwwwwwwwwwwwwwwwwwePPPPPPkkkPkkkkk..........',
-      '..........kkkkkPPPPPPPPPPwwwwwwwwwwwwwwwwwwwePPPPPPPPPPkkkkk..........',
-      '..........kkkkkPPPPPPPPPPwwwwwwwwwwwwwwwwwwwePPPPPPPPPPkkkkk..........',
-      '..........kkkkkPPPPPPPPPPwwwwwwwwwwwwwwwwwwwePPPPPPPPPPkkkkk..........',
-      '..........kkkkkPPPPPPPPPPwwwwwsssssssssswwwwePPPPPPPPPPkkkkk..........',
-      '..........kkkkkPPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPkkkkk..........',
-      '..........kkkkkPPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPkkkkk..........',
-      '..........kkkkkPPPPPPPPPPwwwwerrsmrrrrrRwwwwePPPPPPPPPPkkkkk..........',
-      '..........kkkkkPPPPPPPPPPwwwwerrmmrrrrrRwwwwePPPPPPPPPPkkkkk..........',
-      '..........kkkkkPPPPPPPPPPsssssRRRRRRRRRRsssssPPPPPPPPPPkkkkk..........',
-      '...............kkkkkPPPPPPPPPPwwwwwwwwwePPPPPPPPPPkkkkk...............',
-      '...............kkkkkPPPPPPPPPPwwwwwwwwwePPPPPPPPPPkkkkk...............',
-      '...............kkkkkPPPPPPPPPPwwwwwwwwwePPPPPPPPPPkkkkk...............',
-      '...............kkkkkPPPPPPPPPPwwwwwwwwwePPPPPPPPPPkkkkk...............',
-      '...............kkkkkPPPPPPPPPPssssssssssPPPPPPPPPPkkkkk...............',
-      '...............kkkkkkkkkkPPPPPPPPPPPPPPPPPPPPkkkkkkkkkk...............',
-      '...............kkkkkkkkkkPPPPPPPPPPPPPPPPPPPPkkkkkkkkkk...............',
-      '...............kkkkkkkkkkPPPPPPPPPPPPPPPPPPPPkkkkkkkkkk...............',
-      '...............kkkkkkkkkkPPPPPPPPPPPPPPPPPPPPkkkkkkkkkk...............',
-      '...............kkkkkkkkkkPPPPPPPPPPPPPPPPPPPPkkkkkkkkkk...............',
-      '....................kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk....................',
-      '....................kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk....................',
-      '....................kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk....................',
-      '....................kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk....................',
-      '....................kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk....................',
-    ]
-  ];
+  // Boss 的精灵 / 参数来自 js/monsters.js 里 ai === 'boss' 的怪物条目（怪物编辑器 monsterEditor.html 可直接编辑），
+  // 运行时由 MON_SPR 按 id 取烘焙好的帧（两帧走路，或任意帧数，绘制时按帧交替）
+  function bossMonDef() {
+    const arr = window.MONSTERS || [];
+    for (const m of arr) if (m && m.ai === 'boss') return m;
+    return null;
+  }
   let BOSS_SPR = null;
   function bossSprites() {
     if (BOSS_SPR) return BOSS_SPR;
-    BOSS_SPR = BOSS_FRAMES.map((rows) => ({ img: G.bake(rows, false), white: G.bake(rows, true), w: rows[0].length, h: rows.length }));
+    const bd = bossMonDef();
+    const sp = bd && MON_SPR[bd.id];
+    if (sp && sp.length) { BOSS_SPR = sp; return BOSS_SPR; }
+    // 兜底：怪物表里没有 boss 条目时，把普通洞穴蛛放大 5 倍
+    const src2 = MON_SPR.spider || [];
+    const sc = 5;
+    BOSS_SPR = src2.map((fr) => {
+      const w = fr.w * sc, h = fr.h * sc;
+      const scale = (img) => {
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const g = c.getContext('2d');
+        g.imageSmoothingEnabled = false;
+        g.drawImage(img, 0, 0, w, h);
+        return c;
+      };
+      return { img: scale(fr.img), white: scale(fr.white), w: w, h: h };
+    });
     return BOSS_SPR;
   }
   class Boss {
     constructor(x, y, def) {
       const d = def || {};
-      this.isBoss = true; this.type = 'boss';
-      this.name = d.name || '盘踞在试炼洞穴的巨型洞穴蛛';
-      this.x = x; this.y = y; this.w = 60; this.h = 36;
-      this.z = 0; this.floor = 0; this.hz = 24;
-      this.t = { xp: 50, undead: false, air: false, dmg: 1, colors: [PAL.P, PAL.d, PAL.r, PAL.w] };   // 兼容主角攻击 / 掉落结算用的敌人字段；被击败后爆炸完喷 50 个怪物碎片
-      this.maxHp = d.hp || 20; this.hp = this.maxHp;
+      const bd = bossMonDef();
+      const P = (bd && bd.params) || {};
+      this.isBoss = true; this.type = bd ? bd.id : 'boss';
+      this.name = d.name || (bd && bd.name) || '盘踞在试炼洞穴的巨型洞穴蛛';
+      this.x = x; this.y = y; this.w = P.w || 60; this.h = P.h || 36;
+      this.z = 0; this.floor = 0; this.hz = P.hz || 24;
+      this.t = { xp: P.xp || 50, undead: !!P.undead, air: !!P.air, dmg: P.dmg != null ? P.dmg : 1, colors: [PAL.P, PAL.d, PAL.r, PAL.w] };   // 兼容主角攻击 / 掉落结算用的敌人字段；被击败后白烟完喷 xp 个怪物碎片
+      this.spd = P.speed != null ? P.speed : BOSS_CHASE_SPD;
+      this.maxHp = Math.max(1, d.hp || P.hp || 20); this.hp = this.maxHp;
       this.flash = 0; this.dead = false; this.time = Math.random() * 4;
       this.state = 'chase'; this.st = 0; this.cd = 1.1; this.hitDone = false;
       this.lastAtk = ''; this.sameCnt = 0;   // 上一次用的招式 / 连续使用次数：同一招不会连续用 3 次
@@ -1742,7 +1661,8 @@
       if (this.state === 'chase') {
         // 缓慢爬向主角；冷却好了按与主角的距离挑攻击（近身多抬脚扫荡、远了多冲刺），带随机性
         this.facing = Math.atan2(dy, dx);
-        tvx = ux * BOSS_CHASE_SPD; tvy = uy * BOSS_CHASE_SPD;
+        const spd = this.spd || BOSS_CHASE_SPD;
+        tvx = ux * spd; tvy = uy * spd;
         this.cd -= dt;
         if (this.cd <= 0 && game.boss && game.boss.phase === 'fight') {
           const pSweep = d < 70 ? 0.75 : d < 130 ? 0.45 : 0.15;
@@ -1796,7 +1716,7 @@
           const ang = Math.atan2(p.y - this.y, p.x - this.x);
           const jumpHigh = (p.z - G.world.surface(p)) > 6;   // 跳起来（离地超过 6px）可以躲过扫荡
           if (d < BOSS_SWEEP_R + p.w / 2 && Math.abs(angDiff(ang, this.facing)) <= BOSS_SWEEP_HALF && !jumpHigh) {
-            p.hurt(game, this.x, this.y, 1);
+            p.hurt(game, this.x, this.y, this.t.dmg || 1);
           }
           game.shake(3);
           const a0 = this.facing - BOSS_SWEEP_HALF, a1 = this.facing + BOSS_SWEEP_HALF;
@@ -1844,7 +1764,7 @@
       // 接触伤害（晕倒时没有；玩家无敌帧由 p.hurt 内部处理）
       if (this.state !== 'stun' && Math.abs(p.x - this.x) < (p.w + this.w) / 2 && Math.abs(p.y - this.y) < (p.h + this.h) / 2
           && (this.z + this.floor) < p.z + P_HZ && p.z < (this.z + this.floor) + this.hz) {
-        p.hurt(game, this.x, this.y, 1);
+        p.hurt(game, this.x, this.y, this.t.dmg || 1);
       }
     }
 

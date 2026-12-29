@@ -1103,8 +1103,13 @@
   }
 
   // 切换地图的 Boss 配置：地图里放了 Boss 出生点（编辑器里的 Z 标记）就是 Boss 战地图；也支持 M.boss = { name, hp } 自定义，
-  // 旧的 map1.10（还没放 Z 时）仍按地图中间作为出生点
-  const BOSS_DEFAULT = { name: '盘踞在试炼洞穴的巨型洞穴蛛', hp: 20 };
+  // 旧的 map1.10（还没放 Z 时）仍按地图中间作为出生点。
+  // 默认 Boss 的名字 / 血量来自 js/monsters.js 里 ai === 'boss' 的怪物条目（可在 monsterEditor.html 编辑）
+  const BOSS_MON = (function () { const a = window.MONSTERS || []; for (const m of a) if (m && m.ai === 'boss') return m; return null; })();
+  const BOSS_DEFAULT = {
+    name: (BOSS_MON && BOSS_MON.name) || '盘踞在试炼洞穴的巨型洞穴蛛',
+    hp: Math.max(1, (BOSS_MON && BOSS_MON.params && BOSS_MON.params.hp) || 20)
+  };
   const BOSS_MAPS = {
     '1.10': BOSS_DEFAULT
   };

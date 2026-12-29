@@ -58,13 +58,13 @@
     <div id="pinfo"></div>
     <div id="palette"></div>
     <div id="pvwrap">
-      <canvas id="pv" width="120" height="120"></canvas>
+      <canvas id="pv" width="160" height="160"></canvas>
       <div class="tip">预览：按帧循环播放<br>画布尺寸（宽 × 高，像素格）</div>
     </div>
     <div class="row" style="margin-top:6px">
       <label>尺寸</label>
-      <input type="number" id="e-sw" min="4" max="40" step="1">
-      <input type="number" id="e-sh" min="4" max="40" step="1">
+      <input type="number" id="e-sw" min="4" max="80" step="1">
+      <input type="number" id="e-sh" min="4" max="80" step="1">
       <button class="act sm" id="applySize">应用</button>
     </div>
   </div>
@@ -83,6 +83,7 @@
         <option value="lunge">lunge · 追击·蓄力突刺</option>
         <option value="bomber">bomber · 贴近·自爆</option>
         <option value="shield">shield · 举盾推进·盾击</option>
+        <option value="boss">boss · Boss 模板（Boss 战专用，如巨型洞穴蛛）</option>
       </select>
     </div>
     <div id="aidesc"></div>
@@ -105,7 +106,7 @@
     </div>
     <div class="lab">导出文本（保存时会写入 js/monsters.js）</div>
     <textarea id="out" readonly></textarea>
-    <div class="tip">保存：第一次点「保存到 js/monsters.js」会让你选择一次项目文件夹（含 main.html、js 的那层），之后直接覆盖 js/monsters.js；main.html 里没有 monsters.js 的 &lt;script&gt; 标签时会自动补上。新增怪物后，在 map 的 campTypes 里写上它的 id 即可在营地刷出。</div>
+    <div class="tip">保存：第一次点「保存到 js/monsters.js」会让你选择一次项目文件夹（含 main.html、js 的那层），之后直接覆盖 js/monsters.js；main.html 里没有 monsters.js 的 &lt;script&gt; 标签时会自动补上。新增怪物后，在 map 的 campTypes 里写上它的 id 即可在营地刷出。<br>最后一条「盘踞在试炼洞穴的巨型洞穴蛛」是 Boss（ai = boss，70×50 两帧）：不进营地，由有 Boss 出生点（地图编辑器里的 Z 标记）的地图触发 Boss 战；在这里改它的名字、精灵、生命 / 速度 / 伤害 / 怪物碎片 / 体积等会直接作用到 Boss 战。</div>
   </div>
 </div>
 <script src="js/monsters.js"></script>
@@ -125,14 +126,15 @@
     caster: '保持中距离·咏唱环形弹幕：与主角保持中距离环绕 → 蓄力（头顶出现 !，周身聚能光点）→ 向四周放射一圈慢速弹丸（贴地飞行，跳起来或冲刺无敌可躲；拉开距离等弹丸飞散）→ 收招，循环。',
     lunge: '追击·蓄力突刺：靠近后短蓄力（抖动 + 头顶 ! + 突刺方向闪烁预警线，后半段方向锁死）→ 朝锁定方向直线突刺固定一段距离（侧移或冲刺躲开；撞墙会自晕）→ 硬直，循环。',
     bomber: '贴近·自爆：快速贴近主角 → 停下点引信（抖动 + 头顶 ! + 收缩的爆炸范围预警圈，约 0.6 秒）→ 范围爆炸（跳得够高、冲刺无敌或跑出圈外可躲）→ 自身在爆炸中死亡（正常给怪物碎片）；贴近前把它打退或击杀。',
-    shield: '举盾推进·盾击：举盾缓慢逼近（正面 ±60° 受到的伤害减半，盾牌弧面显示在朝向一侧）→ 近身蓄力（!）→ 盾击（小步前压 + 弧光，比接触伤害更痛，跳起可躲）→ 收盾硬直（此时无减伤，从背后打或硬直时集火），循环。'
+    shield: '举盾推进·盾击：举盾缓慢逼近（正面 ±60° 受到的伤害减半，盾牌弧面显示在朝向一侧）→ 近身蓄力（!）→ 盾击（小步前压 + 弧光，比接触伤害更痛，跳起可躲）→ 收盾硬直（此时无减伤，从背后打或硬直时集火），循环。',
+    boss: 'Boss 模板：不会在营地刷出，由 Boss 战流程生成（地图里有 Z 出生点时触发：独白→感叹号→从上方掉落→横幅→血条）。使用本模板的怪物精灵 / 名称 / hp / speed(爬行速度) / dmg / xp(击败后碎片数) / w,h,hz(碰撞受击框) 会应用到 Boss；全身可打，冲刺撞到独立小柱子会晕眩，抬脚扫前方扇形可跳过。'
   };
   const PX = 20;                    // 像素画放大倍数
   const items = (window.MONSTERS || []).map(toEdit);   // 全部怪物（编辑模型）
   let cur = 0, fr = 0, brush = 'k', pvFr = 0;
 
   function toEdit(d) {
-    const sw = Math.max(4, Math.min(40, d.sw || 12)), sh = Math.max(4, Math.min(40, d.sh || 12));
+    const sw = Math.max(4, Math.min(80, d.sw || 12)), sh = Math.max(4, Math.min(80, d.sh || 12));
     const raw = (d.frames && d.frames.length) ? d.frames : [Array(sh).fill('.'.repeat(sw))];
     const grids = raw.map((rows) => {
       const g = [];
@@ -207,36 +209,39 @@
   function drawPx() {
     const e = E();
     const w = e.sw, h = e.sh;
-    if (pc.width !== w * PX) pc.width = w * PX;
-    if (pc.height !== h * PX) pc.height = h * PX;
+    // 大画布（如 70×50 的 Boss）自动缩小每格像素，保证整个画面在侧栏里放得下
+    const cs = Math.max(3, Math.min(PX, Math.floor(340 / w), Math.floor(340 / h)));
+    const pad = cs >= 10 ? 1 : 0;
+    if (pc.width !== w * cs) pc.width = w * cs;
+    if (pc.height !== h * cs) pc.height = h * cs;
     // 棋盘格底（表示透明）
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       pctx.fillStyle = (x + y) % 2 ? '#1a1c2c' : '#22253a';
-      pctx.fillRect(x * PX, y * PX, PX, PX);
+      pctx.fillRect(x * cs, y * cs, cs, cs);
     }
     const g = e.grids[fr] || e.grids[0];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const ch = g[y][x];
       if (ch === '.' || !PAL[ch]) continue;
       pctx.fillStyle = PAL[ch];
-      pctx.fillRect(x * PX + 1, y * PX + 1, PX - 2, PX - 2);
+      pctx.fillRect(x * cs + pad, y * cs + pad, cs - pad * 2, cs - pad * 2);
     }
     pctx.strokeStyle = 'rgba(0,0,0,0.35)';
     pctx.lineWidth = 1;
-    for (let x = 0; x <= w; x++) { pctx.beginPath(); pctx.moveTo(x * PX + 0.5, 0); pctx.lineTo(x * PX + 0.5, h * PX); pctx.stroke(); }
-    for (let y = 0; y <= h; y++) { pctx.beginPath(); pctx.moveTo(0, y * PX + 0.5); pctx.lineTo(w * PX, y * PX + 0.5); pctx.stroke(); }
+    for (let x = 0; x <= w; x++) { pctx.beginPath(); pctx.moveTo(x * cs + 0.5, 0); pctx.lineTo(x * cs + 0.5, h * cs); pctx.stroke(); }
+    for (let y = 0; y <= h; y++) { pctx.beginPath(); pctx.moveTo(0, y * cs + 0.5); pctx.lineTo(w * cs, y * cs + 0.5); pctx.stroke(); }
   }
   function drawPreview() {
     const e = E();
     vctx.imageSmoothingEnabled = false;
     vctx.fillStyle = '#1d2133';
     vctx.fillRect(0, 0, pv.width, pv.height);
+    const g = e.grids[pvFr % e.grids.length];
+    const sc = Math.max(1, Math.min(4, Math.floor((pv.width - 8) / e.sw), Math.floor((pv.height - 8) / e.sh)));   // 预览放大（大精灵自动缩小）
+    const ox = Math.round(pv.width / 2 - (e.sw * sc) / 2), oy = Math.round(pv.height / 2 - (e.sh * sc) / 2);
     // 地面阴影
     vctx.fillStyle = 'rgba(0,0,0,0.35)';
-    vctx.fillRect(pv.width / 2 - 14, pv.height / 2 + e.sh * 2 + 2, 28, 4);
-    const g = e.grids[pvFr % e.grids.length];
-    const sc = 4;   // 预览放大
-    const ox = Math.round(pv.width / 2 - (e.sw * sc) / 2), oy = Math.round(pv.height / 2 - (e.sh * sc) / 2);
+    vctx.fillRect(pv.width / 2 - 14, oy + e.sh * sc - 2, 28, 4);
     for (let y = 0; y < e.sh; y++) for (let x = 0; x < e.sw; x++) {
       const ch = g[y][x];
       if (ch === '.' || !PAL[ch]) continue;
@@ -306,7 +311,7 @@
     document.getElementById('applySize').onclick = () => {
       const e = E();
       const nw = Math.round(+f.sw.value), nh = Math.round(+f.sh.value);
-      if (!(nw >= 4 && nw <= 40 && nh >= 4 && nh <= 40)) { alert('画布尺寸范围：4~40'); return; }
+      if (!(nw >= 4 && nw <= 80 && nh >= 4 && nh <= 80)) { alert('画布尺寸范围：4~80'); return; }
       e.grids = e.grids.map((g) => {
         const ng = [];
         for (let y = 0; y < nh; y++) {
@@ -347,7 +352,7 @@
     out.push('// window.MONSTERS：怪物数组，每个怪物：');
     out.push("//   id      唯一标识（地图 campTypes 里写的就是它）");
     out.push("//   name    显示名");
-    out.push("//   ai      行为模板：'hop' 追击·蹦跳  /  'brute' 追击·蓄力冲撞  /  'wasp' 悬停·蓄力俯冲  /  'eye' 保持距离·远程弹幕  /  'knight' 追击·蓄力挥砍  /  'caster' 保持中距离·咏唱环形弹幕  /  'lunge' 追击·蓄力突刺  /  'bomber' 贴近·自爆  /  'shield' 举盾推进·盾击");
+    out.push("//   ai      行为模板：'hop' 追击·蹦跳  /  'brute' 追击·蓄力冲撞  /  'wasp' 悬停·蓄力俯冲  /  'eye' 保持距离·远程弹幕  /  'knight' 追击·蓄力挥砍  /  'caster' 保持中距离·咏唱环形弹幕  /  'lunge' 追击·蓄力突刺  /  'bomber' 贴近·自爆  /  'shield' 举盾推进·盾击  /  'boss' Boss 战（巨型洞穴蛛：不进营地，由带 Z 出生点的地图触发 Boss 战）");
     out.push('//   sw, sh  精灵画布尺寸（宽 × 高，像素格）；frames 里每帧都是 sw × sh 的字符网格');
     out.push("//   frames  动画帧：字符对应 gfx.js 的调色板（k 黑 w 白 l 肤 s 银 S 灰 b 蓝 … '.' 透明）");
     out.push('//   params  参数：hp 生命 / speed 速度 / dmg 接触伤害 / kb 被击退系数 / hz 身体 z 区间高度 /');
