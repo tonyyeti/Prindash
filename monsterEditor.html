@@ -15,7 +15,7 @@
   .act.danger { background: #73303f; }
   #stat { color: #8fd8ff; font-size: 12px; }
   #main { display: flex; gap: 18px; align-items: flex-start; }
-  #left { flex: none; width: 360px; }
+  #left { flex: none; width: auto; min-width: 360px; }
   #right { flex: 1; min-width: 340px; max-width: 560px; }
   .lab { color: #8b9bb4; font-size: 12px; margin: 8px 0 4px; }
   .frameBar { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; align-items: center; }
@@ -209,8 +209,8 @@
   function drawPx() {
     const e = E();
     const w = e.sw, h = e.sh;
-    // 大画布（如 70×50 的 Boss）自动缩小每格像素，保证整个画面在侧栏里放得下
-    const cs = Math.max(3, Math.min(PX, Math.floor(340 / w), Math.floor(340 / h)));
+    // 大画布（如 70×50 的 Boss）自动缩小每格像素，保证整个画面放得下；上限 560px（Boss 70×50 → 每格 8px，画布 560×400）
+    const cs = Math.max(3, Math.min(PX, Math.floor(560 / w), Math.floor(560 / h)));
     const pad = cs >= 10 ? 1 : 0;
     if (pc.width !== w * cs) pc.width = w * cs;
     if (pc.height !== h * cs) pc.height = h * cs;
