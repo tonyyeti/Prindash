@@ -1994,6 +1994,17 @@
     }));
     // 先画往南伸出的山崖（最南一排的下一排，贴图高度是原来的 2/3）：只在「山崖下面那格是洞穴深坑」的地方露出来——
     // 底下是洞穴地面等其它地形时被它挡住（不画）；遮挡按像素算，随平台的连续位置变化，平台移动时山崖一点一点被挡住 / 露出来，而不是整格突然消失
+    // 注意：平台自己的逻辑占格（T_PLATFORM，按 Math.round(o) 一格一格跳）要是脚下本来就是深坑，也算深坑——
+    // 否则竖直移动时逻辑占格比贴图先跳半格，山崖压在平台自己刚占的那格上会被误遮掉，看起来一闪一闪
+    const pitOwn = new Set();
+    for (const c of pf.cells) {
+      const k = (c.ty + pf.dy * pf.shift) * MW + (c.tx + pf.dx * pf.shift);
+      if ((pf.under[k] != null ? pf.under[k] : T_CAVE_PIT) === T_CAVE_PIT) pitOwn.add(k);
+    }
+    const pitAt = (tx, ty) => {
+      const t = tileAt(tx, ty);
+      return t === T_CAVE_PIT || (t === T_PLATFORM && pitOwn.has(ty * MW + tx));
+    };
     for (const c of occ) {
       if (!c.dn) continue;
       const wx = c.x * T, wy = (c.y + 1) * T;
@@ -2003,7 +2014,7 @@
         const ty2 = Math.floor((wy + iy) / T);
         let run = -1;
         for (let ix = 0; ix <= T; ix++) {
-          const vis = ix < T && tileAt(Math.floor((wx + ix) / T), ty2) === T_CAVE_PIT;
+          const vis = ix < T && pitAt(Math.floor((wx + ix) / T), ty2);
           if (vis && run < 0) run = ix;
           else if (!vis && run >= 0) {
             ctx.drawImage(img, run, iy, ix - run, 1, sx + run, sy + iy, ix - run, 1);
