@@ -670,9 +670,10 @@
     if (!dlg) return;
     const pg = dlg.pages[dlg.i] || dlg.pages[0];
     const playerTalk = dlg.solo || pg.who === 'player';
+    const midPor = dlg.tmpl === 'stele';   // 石碑：立绘放在画面中间（.por.mid），不占右侧
     const html = '<div class="dlg"><div class="dlg-stage">' +
       '<img class="por left' + (playerTalk ? '' : ' off') + '" width="48" height="60" alt="" src="' + portraitUrl(playerPortraitKey()) + '">' +
-      (dlg.solo ? '' : '<img class="por right' + (playerTalk ? ' off' : '') + '" width="48" height="60" alt="" src="' + portraitUrl(npcPortraitKey(dlg)) + '">') + '</div>' +
+      (dlg.solo ? '' : '<img class="por ' + (midPor ? 'mid' : 'right') + (playerTalk ? ' off' : '') + '" width="48" height="60" alt="" src="' + portraitUrl(npcPortraitKey(dlg)) + '">') + '</div>' +
       '<div class="dlg-box" id="dlg-box"><div class="dlg-head">' +
       '<span class="dlg-name">' + (playerTalk ? playerTitle() : dlg.name) + '</span></div>' +
       '<div class="dlg-text">' + pg.text + '</div></div></div>';
@@ -1047,8 +1048,8 @@
   // → 横幅「获得能力：冲刺」→ 依次提示四条冲刺说明（点击翻到下一条）
   function startDashStatue(p) {
     G.audio.talk();
-    // 右侧立绘用鸟人族的立绘（鸟人石像），名字显示「石像」
-    talkDialog({ id: 'birdman', name: '石像', tmpl: 'birdman' }, [
+    // 右侧立绘用鸟人石像的棕色石像立绘（entities.js 里由鸟人族立绘重上色成石材），名字显示「石像」
+    talkDialog({ id: 'birdman_stone', name: '石像', tmpl: 'birdman' }, [
       { who: 'npc', text: '“试炼者，你证明了自己的勇气，请接受这份力量吧。”' }
     ], null, () => {
       const pl = game.player, ds = G.world.dashStatue;

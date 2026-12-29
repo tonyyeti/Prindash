@@ -39,6 +39,88 @@
     const pr = d.portrait;
     if (Array.isArray(pr) && pr.length && pr[0]) S.portraitNpc[d.id] = { img: G.bake(pr, false), white: G.bake(pr, true), w: pr[0].length, h: pr.length };
   }
+  // 石碑的立绘（48×60 棕色石碑：圆顶碑身 + 顶部鸟人徽记 + 刻满鸟人族文字 + 发光的金色符文 + 裂纹 / 青苔）；仅在 npcs.js 里石碑没画立绘（空白）时使用
+  function makeStelePortraitRows() {
+    const W = 48, H = 60, g = [];
+    for (let y = 0; y < H; y++) g.push(new Array(W).fill('.'));
+    const put = (x, y, ch) => { if (x >= 0 && x < W && y >= 0 && y < H) g[y][x] = ch; };
+    for (let y = 2; y < H; y++) {
+      const hw = y < 21 ? 16.5 * Math.sqrt(Math.max(0, 1 - ((21 - y) / 19) * ((21 - y) / 19))) : 16.5;
+      const x0 = Math.round(23.5 - hw), x1 = Math.round(23.5 + hw);
+      for (let x = x0; x <= x1; x++) put(x, y, (x === x0 || x === x1) ? 'k' : 'T');
+    }
+    for (let y = 2; y < H; y++) for (let x = 0; x < W; x++) {   // 受光倒角：内侧紧挨轮廓 / 空白的上、左边缘一格换成 t
+      if (g[y][x] !== 'T') continue;
+      const up = g[y - 1] && g[y - 1][x], lf = g[y][x - 1];
+      if ((up !== 't' && up !== 'T') || (lf !== 't' && lf !== 'T')) put(x, y, 't');
+    }
+    const emblem = [
+      '.....kkkkkk.....', '...kkTTTTTTkk...', '..kTTTTTTTTTTk..', '..kTTTkoookTTk..', '..kTTkoyyokTTk..',
+      '..kTTTkoookTTk..', '..kTTTTTTTTTTk..', '...kkTTTTTTkk...', '.....kkkkkk.....'
+    ];
+    for (let r = 0; r < emblem.length; r++) for (let i = 0; i < 16; i++) if (emblem[r][i] !== '.') put(16 + i, 11 + r, emblem[r][i]);
+    const glyph = [
+      'tTkTkTTTTTkkTTTTTkTkTTk', 'tTTTTTTTTkTTkTTTTTTTTTk', 'tTTkTkTTkTTTTkTTkTkTTTk',
+      'tTTTTTTTTkTTkTTTTTTTTTk', 'tTkTkTTTTTkkTTTTTkTkTTk', 'tTTkTkTTTTTTTTTTkTkTTTk'
+    ];
+    let gi = 0;
+    for (let by = 25; by + 1 < H - 1; by += 6) {
+      for (let r = 0; r < 2; r++) {
+        const row = glyph[(gi + r) % glyph.length];
+        for (let i = 0; i < row.length; i++) put(9 + i, by + r, row[i]);
+      }
+      gi += 2;
+    }
+    for (const [x, y, ch] of [[13, 26, 'y'], [17, 27, 'o'], [21, 32, 'y'], [24, 33, 'o'], [31, 38, 'y'], [29, 39, 'o'], [15, 44, 'y'], [19, 45, 'o'], [26, 50, 'y'], [22, 51, 'o'], [32, 56, 'y'], [28, 57, 'o']]) put(x, y, ch);
+    for (const [x, y] of [[30, 22], [31, 23], [31, 24], [32, 24], [12, 39], [13, 40], [13, 41], [14, 41], [14, 42], [37, 47], [36, 48], [36, 49], [35, 49]]) put(x, y, 'k');
+    for (const [x, y] of [[10, 58], [11, 57], [12, 58], [11, 59], [37, 57], [38, 58], [36, 59]]) put(x, y, 'G');
+    for (const [x, y] of [[10, 30], [10, 46]]) put(x, y, 'l');
+    return g.map((r) => r.join(''));
+  }
+  // 鸟人石像的对话立绘（棕色石像）：取鸟人族立绘的字符网格，按世界里的鸟人石像同一套棕色石材配色重上色 + 石纹 / 裂纹 / 上亮下暗
+  function makeBirdmanStonePortrait() {
+    const bm = (window.NPCS || []).find((n) => n.id === 'birdman');
+    const src = bm && Array.isArray(bm.portrait) ? bm.portrait : [];
+    if (!src.length) return null;
+    const H = src.length, W = src[0].length;
+    const col = { k: [38, 28, 21], w: [212, 200, 174], l: [198, 184, 156], n: [188, 162, 128], y: [172, 142, 104], t: [156, 124, 92], g: [140, 114, 86], o: [120, 94, 68], T: [112, 86, 62], G: [94, 74, 54] };
+    const crack = new Set(['30,8', '31,9', '31,10', '32,11', '32,12', '33,13', '14,30', '15,31', '15,32', '16,33', '16,34', '17,35', '38,44', '37,45', '37,46', '24,50', '25,51', '25,52']);
+    const mk = (white) => {
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const x = c.getContext('2d');
+      const isFill = (xx, yy) => yy >= 0 && yy < H && xx >= 0 && xx < W && src[yy][xx] !== '.' && src[yy][xx] !== 'k';
+      for (let yy = 0; yy < H; yy++) {
+        for (let xx = 0; xx < W; xx++) {
+          const ch = src[yy][xx], base = col[ch];
+          if (!base) continue;
+          if (white) { x.fillStyle = '#ffffff'; x.fillRect(xx, yy, 1, 1); continue; }
+          let r = base[0], g = base[1], b = base[2];
+          if (ch !== 'k') {
+            if (!isFill(xx, yy - 1)) { r += 18; g += 16; b += 14; }
+            if (!isFill(xx, yy + 1)) { r -= 16; g -= 14; b -= 12; }
+            const hs = ((xx * 37 + yy * 91 + xx * yy * 13) % 11) - 5;
+            r += hs; g += hs; b += hs;
+            if (crack.has(xx + ',' + yy)) { r -= 44; g -= 38; b -= 32; }
+          }
+          x.fillStyle = 'rgb(' + Math.max(0, Math.min(255, r)) + ',' + Math.max(0, Math.min(255, g)) + ',' + Math.max(0, Math.min(255, b)) + ')';
+          x.fillRect(xx, yy, 1, 1);
+        }
+      }
+      return c;
+    };
+    return { img: mk(false), white: mk(true), w: W, h: H };
+  }
+  {
+    const st = (window.NPCS || []).find((n) => n.id === 'stele');
+    const pr = st && Array.isArray(st.portrait) ? st.portrait : null;
+    const blank = !pr || !pr.length || pr.every((r) => !/[^.]/.test(r || ''));
+    if (blank) {
+      const rows = makeStelePortraitRows();
+      S.portraitNpc.stele = { img: G.bake(rows, false), white: G.bake(rows, true), w: rows[0].length, h: rows.length };
+    }
+    const stone = makeBirdmanStonePortrait();
+    if (stone) S.portraitNpc.birdman_stone = stone;
+  }
   // 装备图标来自 js/items.js 的 window.ITEMS（可用 equipEditor.html 可视化编辑）：G.SPR.itemIcon[id] = { img, white, w, h }
   S.itemIcon = {};
   for (const d of (window.ITEMS || [])) {
