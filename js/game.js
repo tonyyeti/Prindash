@@ -26,6 +26,23 @@
 
   // ================= 存档：每个档位一份（localStorage + 真实文件） =================
   const SAVE_KEY = 'dashblade.save.';
+  // 已击败的 Boss（地图 id → 1）：击败瞬间就单独记一份（不依赖篝火存档）——之后返回标题 / 刷新页面 / DEV 再次进入该房间，
+  // 都不再播 Boss 登场对话、Boss 不会复活，只显示地图名字横幅；只有 NEW GAME 开新游戏时才清空
+  const BOSS_KILL_KEY = 'dashblade.bosskill';
+  function bossKillStoreLoad() {
+    const o = {};
+    try {
+      const s = JSON.parse(localStorage.getItem(BOSS_KILL_KEY) || '{}');
+      if (s && typeof s === 'object') for (const k in s) if (s[k]) o[k] = 1;
+    } catch (e) { /* 存储不可用时忽略 */ }
+    return o;
+  }
+  function bossKillStoreAdd(key) {
+    const o = bossKillStoreLoad();
+    if (o[key]) return;
+    o[key] = 1;
+    try { localStorage.setItem(BOSS_KILL_KEY, JSON.stringify(o)); } catch (e) { /* 存储不可用时忽略 */ }
+  }
   const MAIN_Y0 = 92, MAIN_STEP = 22;   // 标题主菜单两行的位置
   const SLOT_Y0 = 104, SLOT_STEP = 14;  // 选档/删档子菜单 3 个档位行的位置
   const CHAR_Y0 = 98, CHAR_STEP = 36;   // 选角色子菜单两行的位置
@@ -292,6 +309,7 @@
     game.saveIdx = (s.saveIdx | 0) >= 0 ? (s.saveIdx | 0) : -1;
     game.bossKilled = {};
     if (s.bossKilled && typeof s.bossKilled === 'object') for (const k in s.bossKilled) if (s.bossKilled[k]) game.bossKilled[k] = 1;
+    { const bk = bossKillStoreLoad(); for (const k in bk) game.bossKilled[k] = 1; }   // 击败后立刻记下的 Boss（存档可能是在击败之前存的）
     enterMap(game.saveMap);
     if (game.saveIdx >= game.saves.length) game.saveIdx = -1;
     if (game.saveIdx >= 0) game.saves[game.saveIdx].lit = true;
@@ -401,7 +419,7 @@
     game.slot = free;
     game.menu = 'main';
     game.mainSel = 0;
-    reset(game.mapSel);
+    reset(game.mapSel, true);   // DEV 沿用已击败的 Boss 记录：击败后再进 Boss 房不再播登场对话
     const p = game.player;
     if (p.tmpl === 'princess') {
       for (const it of ITEMS) if (p.bag.indexOf(it.id) < 0) p.bag.push(it.id);
@@ -1290,6 +1308,7 @@
         // Boss 死亡：先原地冒几缕白烟（镜头看它）→ 再喷出 50 个怪物碎片被主角吸收（镜头回主角）→ 然后切镜头去梯子逐格出现 → 回主角前全程锁定主角
         B.phase = 'smoke'; B.t = 0;
         game.bossKilled[B.key] = 1;
+        bossKillStoreAdd(B.key);   // 立刻记下已击败（刷新页面 / 返回标题再进该房间也不再播登场对话）
         const ei = game.enemies.indexOf(b);
         if (ei >= 0) game.enemies.splice(ei, 1);
         // 4 个冒白烟的位置（围绕 Boss 身体错开，位置 / 起烟延迟 / 大小带点随机）
@@ -1478,7 +1497,8 @@
     }
   }
 
-  function reset(startMap) {
+  // keepBoss = true（DEV 模式）：沿用已击败的 Boss 记录；NEW GAME（默认）清空记录，开新游戏从头打
+  function reset(startMap, keepBoss) {
     const mi = Math.max(0, Math.min(Math.max(0, (window.MAPS || []).length - 1), startMap | 0));
     game.resetMap = mi;
     game.saveMap = 0;
@@ -1492,6 +1512,8 @@
     game.npcTalked = {};
     game.unlockedCaves = {};
     game.bossKilled = {};
+    if (keepBoss) game.bossKilled = bossKillStoreLoad();
+    else { try { localStorage.removeItem(BOSS_KILL_KEY); } catch (e) { /* 存储不可用时忽略 */ } }
     game.boss = null;
     game.ladderReveal = null;
     game.trial = null;
