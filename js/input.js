@@ -87,6 +87,10 @@
     menuConfirm() {
       return !!(pressed.Enter || pressed.Space || pressed.KeyJ);
     },
+    // 刚按下方向键 / WASD（只认新按下的一下，按住不算）：开场教学里用来跳过醒来演出、翻页独白
+    dirPressed() {
+      return !!(pressed.ArrowUp || pressed.ArrowDown || pressed.ArrowLeft || pressed.ArrowRight || pressed.KeyW || pressed.KeyA || pressed.KeyS || pressed.KeyD);
+    },
     menuBack() {
       return !!(pressed.Escape || pressed.Backspace);
     },
