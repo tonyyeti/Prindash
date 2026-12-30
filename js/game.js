@@ -2619,9 +2619,8 @@
       const x = ((cl.x0 + 110 + cl.v * T) % spanC + spanC) % spanC - 110;
       titleCloud(ctx, x, cl.y, cl.sc, cl.lit, cl.mid, cl.shade);
     }
-    // ---- 闪电：平时是一道较暗的闪电；每 5.2 秒劈一次（亮一下 → 暗一下 → 再亮 → 余闪），同时整屏天空被照亮、分叉电弧闪现 ----
-    const bolt = [[150, 30], [162, 56], [150, 60], [171, 84], [157, 87], [178, 114]];
-    const tc = T % 5.2;
+    // ---- 闪电：每 5.2 秒劈一次（亮一下 → 暗一下 → 再亮 → 余闪），只在闪的瞬间出现；每次落点与折线走向随机 ----
+    const tc = ((T % 5.2) + 5.2) % 5.2;
     let br = 0;
     if (tc < 0.08) br = 1;
     else if (tc < 0.14) br = 0.18;
@@ -2629,18 +2628,40 @@
     else if (tc < 0.34) br = 0.12;
     else if (tc < 0.46) br = 0.45;
     else if (tc < 0.56) br = 0.05;
-    if (br > 0.02) {
-      ctx.fillStyle = 'rgba(200,220,255,' + (0.10 * br).toFixed(3) + ')';
-      ctx.fillRect(0, 0, W, H);
-    }
-    glowDisc(160, 58, 24 + Math.round(br * 22), 'rgba(148,176,194,' + (0.10 + 0.20 * br).toFixed(3) + ')');
-    for (let i = 0; i < bolt.length - 1; i++) tLine(ctx, bolt[i][0], bolt[i][1], bolt[i + 1][0], bolt[i + 1][1], 'rgba(192,203,220,' + (0.22 + 0.45 * br).toFixed(3) + ')', 5 + Math.round(br * 3));
-    for (let j = 0; j < bolt.length - 1; j++) tLine(ctx, bolt[j][0], bolt[j][1], bolt[j + 1][0], bolt[j + 1][1], PAL.w, 2 + Math.round(br));
-    if (br > 0.3) {
-      tLine(ctx, 162, 56, 151, 70, 'rgba(192,203,220,' + (0.5 * br).toFixed(3) + ')', 3);
-      tLine(ctx, 162, 56, 151, 70, PAL.w, 1);
-      tLine(ctx, 171, 84, 185, 96, 'rgba(192,203,220,' + (0.5 * br).toFixed(3) + ')', 3);
-      tLine(ctx, 171, 84, 185, 96, PAL.w, 1);
+    if (br > 0) {
+      // 按本次闪电的序号生成折线与分叉（同一次闪电的各帧保持相同形状）
+      const ci = Math.floor(T / 5.2);
+      const rb = titleRng(ci * 977 + 31);
+      const segs = 5;
+      const top = [70 + rb() * 160, 20 + rb() * 10];
+      const byEnd = 96 + rb() * 22;
+      const bolt = [top];
+      let bx = top[0];
+      for (let i = 0; i < segs; i++) {
+        bx = Math.max(44, Math.min(276, bx + (rb() * 2 - 1) * (8 + rb() * 10)));
+        const frac = (i + 1) / segs;
+        bolt.push([bx, top[1] + (byEnd - top[1]) * frac + (i < segs - 1 ? (rb() * 2 - 1) * 4 : 0)]);
+      }
+      const branches = [];
+      for (let i = 0; i < 2; i++) {
+        const k = 1 + ((rb() * segs) | 0);
+        const src = bolt[k];
+        branches.push([src[0], src[1], src[0] + (rb() < 0.5 ? -1 : 1) * (8 + rb() * 9), src[1] + 8 + rb() * 9]);
+      }
+      if (br > 0.02) {
+        ctx.fillStyle = 'rgba(200,220,255,' + (0.10 * br).toFixed(3) + ')';
+        ctx.fillRect(0, 0, W, H);
+      }
+      const mid = bolt[2];
+      glowDisc(mid[0], mid[1], 24 + Math.round(br * 22), 'rgba(148,176,194,' + (0.10 + 0.20 * br).toFixed(3) + ')');
+      for (let i = 0; i < bolt.length - 1; i++) tLine(ctx, bolt[i][0], bolt[i][1], bolt[i + 1][0], bolt[i + 1][1], 'rgba(192,203,220,' + (0.22 + 0.45 * br).toFixed(3) + ')', 5 + Math.round(br * 3));
+      for (let j = 0; j < bolt.length - 1; j++) tLine(ctx, bolt[j][0], bolt[j][1], bolt[j + 1][0], bolt[j + 1][1], PAL.w, 2 + Math.round(br));
+      if (br > 0.3) {
+        for (const b of branches) {
+          tLine(ctx, b[0], b[1], b[2], b[3], 'rgba(192,203,220,' + (0.5 * br).toFixed(3) + ')', 3);
+          tLine(ctx, b[0], b[1], b[2], b[3], PAL.w, 1);
+        }
+      }
     }
     // ---- 海浪：海面上左右漂移、轻微起伏的波光短线 ----
     for (const w of fx.waves) {
