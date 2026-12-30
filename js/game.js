@@ -2460,8 +2460,161 @@
     return 'SLOT ' + (k + 1) + '  M' + mid + '  ' + fmtTime(s.played);
   }
 
+  // ================= 标题画面背景（方案 7「雷雨城堡」）：320×180 像素画，首次进标题时画一次并缓存 =================
+  // 序幕的雷雨之夜：厚重乌云 + 闪电劈向悬崖上的黑暗城堡（几扇窗户燃着火）、斜雨、暗色海面；标题 / 菜单文字叠在它上面
+  let titleBgImg = null;
+  function titleBg() {
+    if (titleBgImg) return titleBgImg;
+    const cv = document.createElement('canvas');
+    cv.width = G.W; cv.height = G.H;
+    paintTitleBg(cv.getContext('2d'));
+    titleBgImg = cv;
+    return cv;
+  }
+  function paintTitleBg(c) {
+    const W = G.W, H = G.H, P = PAL;
+    const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+    const rng = (seed) => {
+      let a = seed >>> 0;
+      return () => {
+        a |= 0; a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    };
+    const px = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+    const ell = (cx, cy, rx, ry, col) => {
+      if (rx <= 0 || ry <= 0) return;
+      c.fillStyle = col;
+      const iy = Math.floor(ry);
+      for (let dy = -iy; dy <= iy; dy++) {
+        const k = 1 - (dy * dy) / (ry * ry);
+        if (k <= 0) continue;
+        const w = Math.floor(rx * Math.sqrt(k));
+        c.fillRect(Math.round(cx - w), Math.round(cy + dy), w * 2 + 1, 1);
+      }
+    };
+    const disc = (cx, cy, r, col) => ell(cx, cy, r, r, col);
+    const line = (x0, y0, x1, y1, col, w) => {
+      w = w || 1;
+      x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+      const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0);
+      const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+      let err = dx + dy;
+      c.fillStyle = col;
+      for (let n = 0; n < 900; n++) {
+        c.fillRect(x0, y0, w, w);
+        if (x0 === x1 && y0 === y1) break;
+        const e2 = 2 * err;
+        if (e2 >= dy) { err += dy; x0 += sx; }
+        if (e2 <= dx) { err += dx; y0 += sy; }
+      }
+    };
+    // 竖直线性渐变：色带之间用 4×4 Bayer 有序抖动过渡（像素画渐变）
+    const vgrad = (x0, y0, w, h, cols) => {
+      const n = cols.length;
+      for (let y = 0; y < h; y++) {
+        const t = h > 1 ? (y / (h - 1)) * (n - 1) : 0;
+        const i = Math.min(n - 1, Math.floor(t));
+        const f = t - i;
+        if (i >= n - 1) { c.fillStyle = cols[n - 1]; c.fillRect(x0, y0 + y, w, 1); continue; }
+        c.fillStyle = cols[i]; c.fillRect(x0, y0 + y, w, 1);
+        c.fillStyle = cols[i + 1];
+        const row = BAYER[(y0 + y) & 3];
+        for (let x = 0; x < w; x++) if (f > (row[(x0 + x) & 3] + 0.5) / 16) c.fillRect(x0 + x, y0 + y, 1, 1);
+      }
+    };
+    const cloud = (cx, cy, sc, lit, mid, shade) => {
+      const blobs = [[-22, 2, 10, 4], [-11, -2, 12, 6], [2, -3, 14, 7], [15, 0, 11, 5], [26, 3, 7, 3], [0, 4, 22, 4]];
+      for (const b of blobs) ell(cx + b[0] * sc, cy + b[1] * sc + 2 * sc, Math.max(2, b[2] * sc), Math.max(2, b[3] * sc), shade);
+      for (const b of blobs) ell(cx + b[0] * sc, cy + b[1] * sc, Math.max(2, b[2] * sc), Math.max(2, b[3] * sc), mid);
+      for (const b of blobs) if (b[1] <= 0) ell(cx + b[0] * sc - 2, cy + b[1] * sc - 2, Math.max(1, b[2] * sc * 0.62), Math.max(1, b[3] * sc * 0.5), lit);
+    };
+    const seaWaves = (y0, y1, cols, count, seed, x0, x1) => {
+      const r = rng(seed);
+      for (let i = 0; i < count; i++) {
+        const y = y0 + Math.floor(r() * (y1 - y0));
+        const len = 3 + Math.floor(r() * 10);
+        const x = x0 + Math.floor(r() * Math.max(1, x1 - x0 - len));
+        c.fillStyle = cols[Math.floor(r() * cols.length)];
+        c.fillRect(x, y, len, 1);
+        if (r() < 0.25 && y + 1 < y1) c.fillRect(x + 1, y + 1, Math.max(1, len - 3), 1);
+      }
+    };
+    const castleSil = (cx, baseY, col, seed, litCols) => {
+      const r = rng(seed || 5);
+      px(cx - 44, baseY - 20, 88, 20, col);
+      for (let x = cx - 44; x < cx + 44; x += 6) px(x, baseY - 23, 4, 3, col);
+      const towers = [[-44, 30, 12, 9], [-22, 44, 13, 11], [6, 50, 14, 12], [30, 34, 11, 9], [44, 22, 8, 7]];
+      for (const t of towers) {
+        const dx = t[0], h = t[1], w = t[2], rh = t[3];
+        const tx = cx + dx - w / 2;
+        px(tx, baseY - h, w, h, col);
+        for (let i = 0; i < rh; i++) {
+          const hw = Math.round((w / 2) * (i + 1) / rh);
+          c.fillStyle = col; c.fillRect(Math.round(cx + dx - hw), baseY - h - rh + i, hw * 2, 1);
+        }
+      }
+      if (litCols) {
+        for (let n = 0; n < 16; n++) {
+          const wx = cx - 40 + Math.floor(r() * 80), wy = baseY - 18 + Math.floor(r() * 15);
+          if (r() < 0.5) {
+            c.fillStyle = 'rgba(239,125,87,0.35)'; c.fillRect(wx - 1, wy - 1, 5, 5);
+            c.fillStyle = litCols[0]; c.fillRect(wx, wy, 2, 2);
+            c.fillStyle = litCols[1]; c.fillRect(wx, wy, 1, 1);
+          }
+        }
+      }
+    };
+    // ---- 天空：夜雨乌云 ----
+    vgrad(0, 0, W, 128, [P.k, '#1a2244', P.B, '#2c3a66', P.d]);
+    cloud(64, 26, 1.55, '#3c4b78', '#2c3a66', P.k);
+    cloud(186, 18, 1.85, '#33416c', '#232f55', P.k);
+    cloud(292, 34, 1.35, '#3c4b78', '#2c3a66', P.k);
+    cloud(120, 66, 1.0, '#2c3a66', '#202a4c', P.k);
+    cloud(250, 74, 0.9, '#2c3a66', '#202a4c', P.k);
+    // ---- 闪电 ----
+    const bolt = [[150, 30], [162, 56], [150, 60], [171, 84], [157, 87], [178, 114]];
+    for (let i = 0; i < bolt.length - 1; i++) line(bolt[i][0], bolt[i][1], bolt[i + 1][0], bolt[i + 1][1], 'rgba(192,203,220,0.22)', 5);
+    for (let j = 0; j < bolt.length - 1; j++) line(bolt[j][0], bolt[j][1], bolt[j + 1][0], bolt[j + 1][1], P.w, 2);
+    disc(160, 58, 24, 'rgba(148,176,194,0.10)');
+    // ---- 斜雨 ----
+    const r = rng(19);
+    for (let k = 0; k < 240; k++) {
+      const rx = Math.floor(r() * (W + 40)), ry = Math.floor(r() * H), ln = 3 + Math.floor(r() * 4);
+      c.fillStyle = r() < 0.3 ? 'rgba(192,203,220,0.42)' : 'rgba(148,176,194,0.30)';
+      for (let s = 0; s < ln; s++) c.fillRect(rx - s, ry + s, 1, 1);
+    }
+    // ---- 暗色海面（左下）----
+    vgrad(0, 132, 160, 48, ['#1b2447', '#141a36', P.k]);
+    seaWaves(136, 178, ['#3b4d7a', '#2a3560', '#5c6b8a'], 34, 46, 0, 150);
+    // ---- 悬崖 + 黑暗城堡 ----
+    for (let x = 140; x < W; x++) {
+      let yT;
+      if (x < 184) yT = Math.round(134 - (x - 140) * (16 / 44));
+      else if (x < 268) yT = 118 + (((x * 5) % 7) < 2 ? 1 : 0);
+      else yT = Math.round(118 + (x - 268) * (12 / 52));
+      px(x, yT, 1, H - yT, P.k);
+      if (x < 184 && x % 9 === 0) px(x, yT, 1, 1, '#2a2f48');
+    }
+    castleSil(212, 118, P.k, 47, [P.o, P.y]);
+    // ---- 城堡窗户火光 ----
+    const r2 = rng(48);
+    for (let w = 0; w < 5; w++) {
+      const wx = 182 + Math.floor(r2() * 58), wy = 104 + Math.floor(r2() * 12);
+      disc(wx, wy, 5, 'rgba(239,125,87,0.22)');
+      px(wx - 1, wy - 1, 3, 3, P.o);
+      px(wx, wy - 1, 1, 2, P.y);
+    }
+    // ---- 近景石头 ----
+    ell(26, 178, 34, 10, P.k);
+    ell(78, 182, 22, 8, P.k);
+  }
+
   function titleScreen() {
-    ctx.fillStyle = 'rgba(14,15,26,0.72)';
+    ctx.drawImage(titleBg(), 0, 0);
+    ctx.fillStyle = 'rgba(8,9,18,0.26)';   // 文字下垫一层薄暗色蒙版，保证标题 / 菜单文字清晰
     ctx.fillRect(0, 0, G.W, G.H);
     G.textCenter('PRINDASH', 34, PAL.y, { scale: 4, shadow: PAL.R });
     const blink = ((game.time * 3) | 0) % 2 === 0;
@@ -2615,12 +2768,12 @@
     const oy = sa > 0.3 ? Math.round((Math.random() * 2 - 1) * sa) : 0;
     const c = { x: G.world.cam.x + ox, y: G.world.cam.y + oy };
 
-    G.world.draw(ox, oy);
-
     if (game.state === 'title') {
       titleScreen();
       return;
     }
+
+    G.world.draw(ox, oy);
 
     // 上锁的山洞（L）：锁着画木门 + 锁（2×2 叠放时锁上长牛角）；解锁后播开门动画（门扇向两侧滑开），再画成打开的山洞洞口（不往南侧投光）
     for (const lc of G.world.lockedCaves) {
