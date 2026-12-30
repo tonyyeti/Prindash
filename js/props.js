@@ -44,7 +44,7 @@ window.PROPS.push({
 });
 window.PROPS.push({
   id: "monster_essence", name: "怪物精华", effect: 'heal1',
-  desc: "怪物被消灭时偶尔凝结出的精华。使用后恢复 1 颗心。",
+  desc: "怪物被消灭时偶尔凝结出的精华，虽然有些恶心，但可以恢复体力。",
   icon: [
     '............',
     '.....kk.....',
@@ -62,37 +62,37 @@ window.PROPS.push({
 });
 window.PROPS.push({
   id: "small_key", name: "小钥匙", effect: 'none',
-  desc: "一把银色的小钥匙，能打开上锁的山洞的木门（打不开有牛角的大门）。",
+  desc: "银色的小钥匙，能打开上锁的门。",
   icon: [
-    '............',
     '..kkkkk.....',
     '.kSSSSSk....',
     '.kSkkkSk....',
     '.kSkkkSk....',
     '.kSSSSSk....',
-    '..kSSSSk....',
-    '...kSSkkkkk.',
-    '....kSsssSk.',
-    '....kkkkkSk.',
-    '.........kk.',
-    '............'
+    '.kkkSkkk....',
+    '...kSk......',
+    '...kSk......',
+    '..ksSk......',
+    '...kwk......',
+    '..ksSk......',
+    '...kkk......'
   ]
 });
 window.PROPS.push({
   id: "big_key", name: "大钥匙", effect: 'none',
-  desc: "一把金色的大钥匙，钥匙头上长着两只牛角，能打开有牛角的上锁山洞（BOSS 房的大门）。",
+  desc: "金色的大钥匙，能打开沉重的大门。",
   icon: [
-    '..k....k....',
-    '.klk..klk...',
-    '..kkkkkk....',
-    '..kYkkykkkkk',
-    '..kykkykyYyk',
-    '..kyyyykyyyk',
-    '...kkkk.kyk.',
-    '........kyk.',
-    '........kyk.',
-    '........kkk.',
-    '............',
-    '............'
+    'k........k..',
+    'ykkkkkkkky..',
+    'kyyyyyyyyk..',
+    '.kkykkykk...',
+    '..kykkyk.Y..',
+    '..kyyyyk....',
+    '...kkyk.....',
+    '....kyk.....',
+    '..kylyk.....',
+    '...k.yk.....',
+    '..kylyk.....',
+    '...kkkk.....'
   ]
 });

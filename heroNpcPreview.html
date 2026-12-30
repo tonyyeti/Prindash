@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PRINDASH 主角 / NPC 精灵与立绘预览</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #0e0f18; color: #c0cbdc; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 18px 18px 48px; box-sizing: border-box; }
+  h1 { font-size: 20px; color: #ffcd75; margin: 0 0 6px; letter-spacing: 1px; }
+  .sub { font-size: 13px; color: #8b9bb4; line-height: 1.6; margin: 0 0 10px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 10px 0 18px; font-size: 13px; }
+  .bar button { background: #1d2133; border: 1px solid #333c57; color: #c0cbdc; border-radius: 3px; padding: 4px 12px; font-size: 12px; cursor: pointer; font-family: inherit; }
+  .bar button.on { border-color: #ffcd75; color: #ffcd75; background: #3b2f1d; }
+  .hint { color: #8b9bb4; font-size: 12px; }
+  h2 { font-size: 16px; color: #f3eddc; margin: 26px 0 10px; letter-spacing: 1px; border-left: 4px solid #ffcd75; padding-left: 8px; }
+  h2 span { color: #8b9bb4; font-size: 12px; font-weight: normal; margin-left: 8px; }
+  .card { background: #151726; border: 2px solid #2a2f45; border-radius: 6px; padding: 12px 14px 14px; margin-bottom: 16px; }
+  .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+  .cname { font-size: 17px; font-weight: bold; color: #f3eddc; }
+  .ename { color: #ffcd75; font-weight: bold; letter-spacing: 1px; }
+  .meta { color: #8b9bb4; font-size: 12px; }
+  .meta b { color: #c0cbdc; font-weight: normal; }
+  .body { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+  .sprites { flex: 1 1 420px; min-width: 300px; }
+  .dirrow { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+  .dirlab { width: 64px; flex: none; color: #8b9bb4; font-size: 12px; }
+  .dirrow .fr { font-size: 10px; color: #6f7f9a; margin-right: 2px; }
+  .port { flex: none; text-align: center; }
+  .port .plab { color: #8b9bb4; font-size: 12px; margin-bottom: 4px; }
+  .port .note { color: #6f7f9a; font-size: 11px; margin-top: 4px; max-width: 190px; line-height: 1.4; }
+  canvas.px { display: block; image-rendering: pixelated; image-rendering: crisp-edges; cursor: zoom-in; border-radius: 2px; }
+  .frbox { background: #1d2133; border: 1px solid #2a2f45; border-radius: 3px; padding: 2px; }
+  .chk { background: repeating-conic-gradient(#1a1c2c 0% 25%, #22253a 0% 50%) 50% / 12px 12px; }
+  .sol-dark { background: #1d2133; }
+  .sol-light { background: #ead4aa; }
+  .zoom { position: fixed; inset: 0; background: rgba(6, 7, 14, 0.9); display: none; align-items: center; justify-content: center; z-index: 10; padding: 20px; box-sizing: border-box; }
+  .zoom.on { display: flex; }
+  .zbox { text-align: center; }
+  .zbox canvas { display: block; margin: 0 auto; image-rendering: pixelated; image-rendering: crisp-edges; border: 2px solid #ffcd75; border-radius: 4px; }
+  .zcap { margin-top: 10px; color: #f3eddc; font-size: 14px; }
+  .zcap b { color: #ffcd75; margin-right: 8px; }
+  .zbtn { margin-top: 10px; background: #3b5dc9; color: #fff; border: 0; border-radius: 3px; padding: 7px 22px; font-size: 13px; cursor: pointer; font-family: inherit; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>PRINDASH 主角 / NPC 精灵与立绘预览</h1>
+  <div class="sub">直接读取 <b>js/heroes.js</b>（window.HEROES）与 <b>js/npcs.js</b>（window.NPCS）里的字符网格，用和游戏一样的调色板绘制。每行左侧 3 个是该朝向的静态帧（原尺寸放大 4 倍），右侧是循环播放的动画（放大 6 倍）；立绘 48×60 放大 3 倍显示。点任意图片可放大查看。石碑与鸟人石像的立绘是游戏里用程序生成的（npcs.js 里石碑立绘为空白），这里同样生成出来。</div>
+  <div class="bar">
+    <span>背景：</span>
+    <button data-bg="chk" class="on">棋盘格（看透明）</button>
+    <button data-bg="dark">深色</button>
+    <button data-bg="light">浅色</button>
+    <span class="hint">主角精灵 4 个朝向 × 3 帧走路；NPC 有多帧时循环播放</span>
+  </div>
+  <div id="content"></div>
+</div>
+<div class="zoom" id="zoom">
+  <div class="zbox">
+    <canvas id="zc" class="chk"></canvas>
+    <div class="zcap" id="zcap"></div>
+    <button class="zbtn" id="zclose">关闭</button>
+  </div>
+</div>
+<script src="js/heroes.js"></script>
+<script src="js/npcs.js"></script>
+<script>
+(function () {
+  'use strict';
+  // 和 js/gfx.js 的 PAL 一致
+  const PAL = {
+    k: '#181425', w: '#ffffff', l: '#ead4aa', s: '#c0cbdc', S: '#8b9bb4',
+    b: '#3b5dc9', B: '#29366f', r: '#b13e53', R: '#73172d', y: '#ffcd75',
+    o: '#ef7d57', g: '#38b764', G: '#257179', n: '#a7f070', p: '#5d275d',
+    P: '#3b1f47', m: '#b55088', e: '#94b0c2', E: '#566c86', d: '#333c57',
+    t: '#c28569', T: '#8a5a3c'
+  };
+  function bake(rows) {
+    const h = rows.length, w = rows[0].length;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    for (let j = 0; j < h; j++) {
+      for (let i = 0; i < w; i++) {
+        const ch = rows[j][i];
+        if (ch === '.' || !PAL[ch]) continue;
+        x.fillStyle = PAL[ch];
+        x.fillRect(i, j, 1, 1);
+      }
+    }
+    return c;
+  }
+  // 放大画到带边框的小方块里（静态帧）
+  function frameBox(img, sc) {
+    const box = document.createElement('div');
+    box.className = 'frbox';
+    const c = document.createElement('canvas');
+    c.className = 'px';
+    c.width = img.width * sc; c.height = img.height * sc;
+    const x = c.getContext('2d');
+    x.imageSmoothingEnabled = false;
+    x.drawImage(img, 0, 0, img.width * sc, img.height * sc);
+    box.appendChild(c);
+    return { box: box, canvas: c, img: img };
+  }
+  // 动画画布：先登记，最后统一和帧序列关联（见 link）
+  window.__anim = window.__anim || [];
+  function animCanvas(imgs, sc) {
+    const w = imgs[0].width, h = imgs[0].height;
+    const c = document.createElement('canvas');
+    c.className = 'px';
+    c.width = w * sc; c.height = h * sc;
+    const x = c.getContext('2d');
+    x.imageSmoothingEnabled = false;
+    x.drawImage(imgs[0], 0, 0, w * sc, h * sc);   // 先画第一帧，rAF 启动前也不空白
+    window.__anim.push({ c: c, imgs: imgs, sc: sc });
+    return c;
+  }
+  // ---- 自动生成立绘（与 js/entities.js 的 makeStelePortraitRows / makeBirdmanStonePortrait 一致）----
+  function makeStelePortraitRows() {
+    const W = 48, H = 60, g = [];
+    for (let y = 0; y < H; y++) g.push(new Array(W).fill('.'));
+    const put = (x, y, ch) => { if (x >= 0 && x < W && y >= 0 && y < H) g[y][x] = ch; };
+    for (let y = 2; y < H; y++) {
+      const hw = y < 21 ? 16.5 * Math.sqrt(Math.max(0, 1 - ((21 - y) / 19) * ((21 - y) / 19))) : 16.5;
+      const x0 = Math.round(23.5 - hw), x1 = Math.round(23.5 + hw);
+      for (let x = x0; x <= x1; x++) put(x, y, (x === x0 || x === x1) ? 'k' : 'T');
+    }
+    for (let y = 2; y < H; y++) for (let x = 0; x < W; x++) {
+      if (g[y][x] !== 'T') continue;
+      const up = g[y - 1] && g[y - 1][x], lf = g[y][x - 1];
+      if ((up !== 't' && up !== 'T') || (lf !== 't' && lf !== 'T')) put(x, y, 't');
+    }
+    const emblem = [
+      '.....kkkkkk.....', '...kkTTTTTTkk...', '..kTTTTTTTTTTk..', '..kTTTkoookTTk..', '..kTTkoyyokTTk..',
+      '..kTTTkoookTTk..', '..kTTTTTTTTTTk..', '...kkTTTTTTkk...', '.....kkkkkk.....'
+    ];
+    for (let r = 0; r < emblem.length; r++) for (let i = 0; i < 16; i++) if (emblem[r][i] !== '.') put(16 + i, 11 + r, emblem[r][i]);
+    const glyph = [
+      'tTkTkTTTTTkkTTTTTkTkTTk', 'tTTTTTTTTkTTkTTTTTTTTTk', 'tTTkTkTTkTTTTkTTkTkTTTk',
+      'tTTTTTTTTkTTkTTTTTTTTTk', 'tTkTkTTTTTkkTTTTTkTkTTk', 'tTTkTkTTTTTTTTTTkTkTTTk'
+    ];
+    let gi = 0;
+    for (let by = 25; by + 1 < H - 1; by += 6) {
+      for (let r = 0; r < 2; r++) {
+        const row = glyph[(gi + r) % glyph.length];
+        for (let i = 0; i < row.length; i++) put(9 + i, by + r, row[i]);
+      }
+      gi += 2;
+    }
+    for (const [x, y, ch] of [[13, 26, 'y'], [17, 27, 'o'], [21, 32, 'y'], [24, 33, 'o'], [31, 38, 'y'], [29, 39, 'o'], [15, 44, 'y'], [19, 45, 'o'], [26, 50, 'y'], [22, 51, 'o'], [32, 56, 'y'], [28, 57, 'o']]) put(x, y, ch);
+    for (const [x, y] of [[30, 22], [31, 23], [31, 24], [32, 24], [12, 39], [13, 40], [13, 41], [14, 41], [14, 42], [37, 47], [36, 48], [36, 49], [35, 49]]) put(x, y, 'k');
+    for (const [x, y] of [[10, 58], [11, 57], [12, 58], [11, 59], [37, 57], [38, 58], [36, 59]]) put(x, y, 'G');
+    for (const [x, y] of [[10, 30], [10, 46]]) put(x, y, 'l');
+    return g.map((r) => r.join(''));
+  }
+  function makeBirdmanStoneImg() {
+    const bm = (window.NPCS || []).find((n) => n.id === 'birdman');
+    const src = bm && Array.isArray(bm.portrait) ? bm.portrait : [];
+    if (!src.length) return null;
+    const H = src.length, W = src[0].length;
+    const col = { k: [38, 28, 21], w: [212, 200, 174], l: [198, 184, 156], n: [188, 162, 128], y: [172, 142, 104], t: [156, 124, 92], g: [140, 114, 86], o: [120, 94, 68], T: [112, 86, 62], G: [94, 74, 54] };
+    const crack = new Set(['30,8', '31,9', '31,10', '32,11', '32,12', '33,13', '14,30', '15,31', '15,32', '16,33', '16,34', '17,35', '38,44', '37,45', '37,46', '24,50', '25,51', '25,52']);
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d');
+    const isFill = (xx, yy) => yy >= 0 && yy < H && xx >= 0 && xx < W && src[yy][xx] !== '.' && src[yy][xx] !== 'k';
+    for (let yy = 0; yy < H; yy++) {
+      for (let xx = 0; xx < W; xx++) {
+        const ch = src[yy][xx], base = col[ch];
+        if (!base) continue;
+        let r = base[0], g = base[1], b = base[2];
+        if (ch !== 'k') {
+          if (!isFill(xx, yy - 1)) { r += 18; g += 16; b += 14; }
+          if (!isFill(xx, yy + 1)) { r -= 16; g -= 14; b -= 12; }
+          const hs = ((xx * 37 + yy * 91 + xx * yy * 13) % 11) - 5;
+          r += hs; g += hs; b += hs;
+          if (crack.has(xx + ',' + yy)) { r -= 44; g -= 38; b -= 32; }
+        }
+        x.fillStyle = 'rgb(' + Math.max(0, Math.min(255, r)) + ',' + Math.max(0, Math.min(255, g)) + ',' + Math.max(0, Math.min(255, b)) + ')';
+        x.fillRect(xx, yy, 1, 1);
+      }
+    }
+    return c;
+  }
+  // ---- 缩放查看 ----
+  const zoomEl = document.getElementById('zoom');
+  const zc = document.getElementById('zc');
+  const zcap = document.getElementById('zcap');
+  function openZoom(img, label) {
+    const maxW = Math.min(1100, window.innerWidth - 80), maxH = window.innerHeight - 180;
+    const sc = Math.max(1, Math.floor(Math.min(maxW / img.width, maxH / img.height)));
+    zc.width = img.width * sc; zc.height = img.height * sc;
+    const x = zc.getContext('2d');
+    x.imageSmoothingEnabled = false;
+    x.clearRect(0, 0, zc.width, zc.height);
+    x.drawImage(img, 0, 0, zc.width, zc.height);
+    zcap.innerHTML = '<b>' + label + '</b>' + img.width + '×' + img.height + ' · 放大 ' + sc + ' 倍';
+    zoomEl.classList.add('on');
+  }
+  document.getElementById('zclose').onclick = () => zoomEl.classList.remove('on');
+  zoomEl.onclick = (e) => { if (e.target === zoomEl) zoomEl.classList.remove('on'); };
+  window.addEventListener('keydown', (e) => { if (e.code === 'Escape') zoomEl.classList.remove('on'); });
+
+  // ---- 构建页面 ----
+  const content = document.getElementById('content');
+  const track = [];
+  function bindZoom(canvas, img, label) {
+    canvas.addEventListener('click', () => openZoom(img, label));
+  }
+  function headEl(child) {
+    const d = document.createElement('div'); d.className = 'head';
+    d.appendChild(child);
+    return d;
+  }
+  function span(cls, text) {
+    const s = document.createElement('span'); s.className = cls; s.textContent = text; return s;
+  }
+  function portraitBlock(img, label, note) {
+    const wrap = document.createElement('div'); wrap.className = 'port';
+    wrap.appendChild(span('plab', '立绘' + (note ? '（' + note + '）' : '')));
+    const box = frameBox(img, 3);
+    box.canvas.classList.add('chk');
+    wrap.appendChild(box.box);
+    bindZoom(box.canvas, img, label);
+    return wrap;
+  }
+
+  // ---- 主角 ----
+  content.appendChild((() => {
+    const h2 = document.createElement('h2');
+    h2.innerHTML = '主角 HEROES <span>js/heroes.js · window.HEROES</span>';
+    return h2;
+  })());
+  for (const h of (window.HEROES || [])) {
+    const card = document.createElement('div'); card.className = 'card';
+    const head = headEl(span('cname', h.cname || h.id));
+    head.appendChild(span('ename', h.name || ''));
+    const p = h.params || {};
+    head.appendChild(span('meta', 'id: ' + h.id + ' · 模板: ' + h.tmpl + ' · 精灵 ' + h.sw + '×' + h.sh + ' · 立绘 ' + (h.portrait[0].length + '×' + h.portrait.length) + ' · 生命 ' + (p.maxHp || 0) + ' · 攻击 ' + (p.atk || 0) + ' · 速度 ' + (p.speed || 0) + ' · 冲刺 ' + (p.dashTime || 0) + 's'));
+    card.appendChild(head);
+    const body = document.createElement('div'); body.className = 'body';
+    const sprites = document.createElement('div'); sprites.className = 'sprites';
+    const dirs = ['down', 'up', 'left', 'right'];
+    const dirNames = { down: '下 DOWN', up: '上 UP', left: '左 LEFT', right: '右 RIGHT' };
+    for (const d of dirs) {
+      const frames = (h.frames && h.frames[d]) || [];
+      if (!frames.length) continue;
+      const row = document.createElement('div'); row.className = 'dirrow';
+      row.appendChild(span('dirlab', dirNames[d]));
+      const imgs = frames.map((rows) => bake(rows));
+      imgs.forEach((img, i) => {
+        row.appendChild(span('fr', String(i + 1)));
+        const fb = frameBox(img, 4);
+        fb.canvas.classList.add('chk');
+        row.appendChild(fb.box);
+        bindZoom(fb.canvas, img, h.cname + ' · ' + dirNames[d] + ' · 第 ' + (i + 1) + ' 帧');
+      });
+      const ac = animCanvas(imgs, 6);
+      ac.classList.add('chk');
+      ac.style.marginLeft = '10px';
+      row.appendChild(ac);
+      track.push({ imgs: imgs });
+      sprites.appendChild(row);
+    }
+    body.appendChild(sprites);
+    // 立绘
+    const pimg = bake(h.portrait);
+    body.appendChild(portraitBlock(pimg, h.cname + ' · 立绘', ''));
+    card.appendChild(body);
+    content.appendChild(card);
+  }
+
+  // ---- NPC ----
+  content.appendChild((() => {
+    const h2 = document.createElement('h2');
+    h2.innerHTML = 'NPC <span>js/npcs.js · window.NPCS</span>';
+    return h2;
+  })());
+  function npcCard(n, extra) {
+    const card = document.createElement('div'); card.className = 'card';
+    const head = headEl(span('cname', n.name + (extra && extra.suffix ? '（' + extra.suffix + '）' : '')));
+    head.appendChild(span('meta', 'id: ' + n.id + ' · 模板: ' + (n.tmpl || '') + ' · 精灵 ' + n.sw + '×' + n.sh + ' · 立绘 ' + (n.portrait ? (n.portrait[0].length + '×' + n.portrait.length) : '-')));
+    card.appendChild(head);
+    const body = document.createElement('div'); body.className = 'body';
+    if (!(extra && extra.fill)) {
+      const sprites = document.createElement('div'); sprites.className = 'sprites';
+      const frames = n.frames || [];
+      if (frames.length) {
+        const row = document.createElement('div'); row.className = 'dirrow';
+        row.appendChild(span('dirlab', '精灵'));
+        const imgs = frames.map((rows) => bake(rows));
+        imgs.forEach((img, i) => {
+          row.appendChild(span('fr', String(i + 1)));
+          const fb = frameBox(img, 4);
+          fb.canvas.classList.add('chk');
+          row.appendChild(fb.box);
+          bindZoom(fb.canvas, img, n.name + ' · 精灵 · 第 ' + (i + 1) + ' 帧');
+        });
+        if (imgs.length > 1) {
+          const ac = animCanvas(imgs, 6);
+          ac.classList.add('chk');
+          ac.style.marginLeft = '10px';
+          row.appendChild(ac);
+          track.push({ imgs: imgs });
+        } else {
+          const fb2 = frameBox(imgs[0], 6);
+          fb2.canvas.classList.add('chk');
+          fb2.box.style.marginLeft = '10px';
+          row.appendChild(fb2.box);
+          bindZoom(fb2.canvas, imgs[0], n.name + ' · 精灵');
+        }
+        sprites.appendChild(row);
+      }
+      body.appendChild(sprites);
+    }
+    body.appendChild(portraitBlock(extra ? extra.img : bake(n.portrait), n.name + (extra && extra.suffix ? '（' + extra.suffix + '）' : '') + ' · 立绘', extra && extra.note ? extra.note : ''));
+    card.appendChild(body);
+    content.appendChild(card);
+  }
+  for (const n of (window.NPCS || [])) {
+    const isStele = n.id === 'stele';
+    const blank = isStele && (!n.portrait || !n.portrait.length || n.portrait.every((r) => !/[^.]/.test(r || '')));
+    if (blank) {
+      const rows = makeStelePortraitRows();
+      npcCard(n, { img: bake(rows), note: '自动生成', suffix: '' });
+    } else {
+      npcCard(n, null);
+    }
+  }
+  // 鸟人石像用的棕色石像立绘（由鸟人族立绘改色生成）
+  const stoneImg = makeBirdmanStoneImg();
+  if (stoneImg) {
+    const bm = (window.NPCS || []).find((n) => n.id === 'birdman') || { id: 'birdman', name: '鸟人族', tmpl: 'birdman', sw: 18, sh: 16, portrait: null };
+    npcCard(bm, { img: stoneImg, note: '自动生成（鸟人石像对话用）', suffix: '石像立绘', fill: true });
+  }
+
+  // ---- 动画循环 ----
+  const FR = 6; // 每秒帧数（和游戏走路节奏接近）
+  function tick(now) {
+    for (const a of window.__anim) {
+      const imgs = a.imgs;
+      const img = imgs[Math.floor(now / 1000 * FR) % imgs.length];
+      const x = a.c.getContext('2d');
+      x.imageSmoothingEnabled = false;
+      x.clearRect(0, 0, a.c.width, a.c.height);
+      x.drawImage(img, 0, 0, img.width * a.sc, img.height * a.sc);
+    }
+    requestAnimationFrame(tick);
+  }
+  window.__tick = tick;
+  requestAnimationFrame(tick);
+
+  // ---- 背景切换 ----
+  const bgCls = ['chk', 'sol-dark', 'sol-light'];
+  const bgMap = { chk: 'chk', dark: 'sol-dark', light: 'sol-light' };
+  document.querySelectorAll('.bar button[data-bg]').forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll('.bar button[data-bg]').forEach((b) => b.classList.toggle('on', b === btn));
+      const cls = bgMap[btn.dataset.bg];
+      document.querySelectorAll('.card canvas.px, #zc').forEach((c) => {
+        bgCls.forEach((x) => c.classList.remove(x));
+        c.classList.add(cls);
+      });
+    };
+  });
+})();
+</script>
+</body>
+</html>

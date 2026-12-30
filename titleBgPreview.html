@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PRINDASH 标题画面背景 · 10 个方案预览</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #0e0f18; color: #c0cbdc; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 18px 18px 40px; box-sizing: border-box; }
+  h1 { font-size: 20px; color: #ffcd75; margin: 0 0 6px; letter-spacing: 1px; }
+  .sub { font-size: 13px; color: #8b9bb4; line-height: 1.6; margin: 0 0 10px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 10px 0 16px; font-size: 13px; }
+  .bar label { cursor: pointer; user-select: none; }
+  .bar input { vertical-align: -2px; margin-right: 4px; }
+  .hint { color: #8b9bb4; font-size: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: #151726; border: 2px solid #2a2f45; border-radius: 6px; padding: 10px 10px 8px; cursor: zoom-in; transition: border-color 0.12s; }
+  .card:hover { border-color: #ffcd75; }
+  .card canvas { display: block; width: 100%; aspect-ratio: 16 / 9; image-rendering: pixelated; border-radius: 2px; background: #000; }
+  .cap { margin-top: 8px; display: flex; align-items: baseline; gap: 8px; }
+  .num { flex: none; background: #ffcd75; color: #181425; font-weight: bold; border-radius: 2px; font-size: 12px; padding: 1px 6px; }
+  .name { color: #f3eddc; font-size: 15px; font-weight: bold; }
+  .desc { color: #8b9bb4; font-size: 12px; margin-top: 3px; line-height: 1.5; }
+  .zoom { position: fixed; inset: 0; background: rgba(6, 7, 14, 0.88); display: none; align-items: center; justify-content: center; z-index: 10; padding: 20px; box-sizing: border-box; }
+  .zoom.on { display: flex; }
+  .zbox { max-width: 1280px; width: 100%; text-align: center; }
+  .zbox canvas { width: 100%; max-height: 82vh; object-fit: contain; aspect-ratio: 16 / 9; image-rendering: pixelated; border: 2px solid #ffcd75; border-radius: 4px; background: #000; }
+  .zcap { margin-top: 10px; color: #f3eddc; font-size: 15px; }
+  .zcap b { color: #ffcd75; margin-right: 8px; }
+  .zbtn { margin-top: 10px; background: #3b5dc9; color: #fff; border: 0; border-radius: 3px; padding: 7px 22px; font-size: 13px; cursor: pointer; font-family: inherit; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>PRINDASH 标题画面背景 · 10 个方案预览</h1>
+  <div class="sub">全部是 320×180 像素画（和游戏画布同尺寸、同一套调色板 PAL）。预览里按游戏现在的标题界面位置叠了「PRINDASH / NEW GAME / LOAD GAME / DEV MODE / 署名」文字（并垫了一层很薄的暗色蒙版），点任意一张可放大看。选好后告诉我方案编号（也可以混搭，例如“方案 2 的海 + 方案 6 的山”）。</div>
+  <div class="bar">
+    <label><input type="checkbox" id="withText" checked> 显示标题 / 菜单文字（游戏里的样子）</label>
+    <span class="hint">取消勾选可看纯背景</span>
+  </div>
+  <div class="grid" id="grid"></div>
+</div>
+<div class="zoom" id="zoom">
+  <div class="zbox">
+    <canvas id="zcv" width="320" height="180"></canvas>
+    <div class="zcap" id="zcap"></div>
+    <button class="zbtn" id="zclose">关闭（Esc）</button>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var W = 320, H = 180;
+
+  // ---- 与 js/gfx.js 同一套调色板 ----
+  var P = {
+    k: '#181425', w: '#ffffff', l: '#ead4aa', s: '#c0cbdc', S: '#8b9bb4', b: '#3b5dc9', B: '#29366f',
+    r: '#b13e53', R: '#73172d', y: '#ffcd75', o: '#ef7d57', g: '#38b764', G: '#257179', n: '#a7f070',
+    p: '#5d275d', P: '#3b1f47', m: '#b55088', e: '#94b0c2', E: '#566c86', d: '#333c57', t: '#c28569', T: '#8a5a3c'
+  };
+
+  // ---- 与 js/gfx.js 相同的 3x5 像素字体（标题 / 菜单叠字用） ----
+  var FONT = {
+    0: '75557', 1: '26227', 2: '71747', 3: '71717', 4: '55711', 5: '74717',
+    6: '74757', 7: '71122', 8: '75757', 9: '75717',
+    A: '25755', B: '65656', C: '34443', D: '65556', E: '77647', F: '77644',
+    G: '34553', H: '55755', I: '72227', J: '11152', K: '55655', L: '44447',
+    M: '57755', N: '65555', O: '25552', P: '65644', Q: '25573', R: '65655',
+    S: '34216', T: '72222', U: '55557', V: '55552', W: '55775', X: '55255',
+    Y: '55222', Z: '71247', ' ': '00000', '!': '22202', ':': '02020',
+    '-': '00700', '.': '00002', '/': '11244', '+': '02720', '>': '42124'
+  };
+  function glyphs(c, str, x, y, sc, color) {
+    c.fillStyle = color;
+    var cx = x;
+    str = String(str).toUpperCase();
+    for (var n = 0; n < str.length; n++) {
+      var g = FONT[str[n]];
+      if (g) {
+        for (var j = 0; j < 5; j++) {
+          var bits = +g[j];
+          for (var i = 0; i < 3; i++) if (bits & (4 >> i)) c.fillRect(cx + i * sc, y + j * sc, sc, sc);
+        }
+      }
+      cx += 4 * sc;
+    }
+  }
+  function textW(str, sc) { return (String(str).length * 4 - 1) * (sc || 1); }
+  function text(c, str, x, y, color, sc, shadow) {
+    sc = sc || 1; x = Math.round(x); y = Math.round(y);
+    if (shadow) glyphs(c, str, x + sc, y + sc, sc, shadow);
+    glyphs(c, str, x, y, sc, color);
+  }
+  function textCenter(c, str, y, color, sc, shadow) { text(c, str, (W - textW(str, sc)) / 2, y, color, sc, shadow); }
+  function drawTitleOverlay(c) {
+    // 和 game.js 的 titleScreen() 一致：标题 PRINDASH（黄字深红影）、主菜单三行、署名
+    c.fillStyle = 'rgba(8, 9, 18, 0.26)';
+    c.fillRect(0, 0, W, H);
+    textCenter(c, 'PRINDASH', 34, P.y, 4, P.R);
+    var rows = [['NEW GAME', 92, true], ['LOAD GAME', 114, false], ['DEV MODE', 136, false]];
+    for (var i = 0; i < rows.length; i++) {
+      var label = rows[i][0], y = rows[i][1], sel = rows[i][2], sc = 2;
+      textCenter(c, label, y, sel ? P.y : P.E, sc, P.k);
+      if (sel) {
+        var w = textW(label, sc);
+        text(c, '>', Math.round((W - w) / 2 - 6 - 4 * sc), y, P.y, sc, P.k);
+      }
+    }
+    textCenter(c, 'tonyyeti+deepseek', 160, P.S, 1, P.k);
+  }
+
+  // ---- 通用绘制工具 ----
+  function rng(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  var BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+  function px(c, x, y, w, h, col) { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
+  function rect(c, x, y, w, h, col) { px(c, x, y, w, h, col); }
+  function ell(c, cx, cy, rx, ry, col) {
+    if (rx <= 0 || ry <= 0) return;
+    c.fillStyle = col;
+    var iy = Math.floor(ry);
+    for (var dy = -iy; dy <= iy; dy++) {
+      var k = 1 - (dy * dy) / (ry * ry);
+      if (k <= 0) continue;
+      var w = Math.floor(rx * Math.sqrt(k));
+      c.fillRect(Math.round(cx - w), Math.round(cy + dy), w * 2 + 1, 1);
+    }
+  }
+  function disc(c, cx, cy, r, col) { ell(c, cx, cy, r, r, col); }
+  function line(c, x0, y0, x1, y1, col, w) {
+    w = w || 1;
+    x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+    var dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx + dy;
+    c.fillStyle = col;
+    for (var n = 0; n < 900; n++) {
+      c.fillRect(x0, y0, w, w);
+      if (x0 === x1 && y0 === y1) break;
+      var e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+  // 竖直线性渐变，色带之间用 4×4 Bayer 有序抖动过渡（像素画渐变）
+  function vgrad(c, x0, y0, w, h, cols) {
+    var n = cols.length;
+    for (var y = 0; y < h; y++) {
+      var t = h > 1 ? (y / (h - 1)) * (n - 1) : 0;
+      var i = Math.min(n - 1, Math.floor(t));
+      var f = t - i;
+      if (i >= n - 1) { c.fillStyle = cols[n - 1]; c.fillRect(x0, y0 + y, w, 1); continue; }
+      c.fillStyle = cols[i]; c.fillRect(x0, y0 + y, w, 1);
+      c.fillStyle = cols[i + 1];
+      var row = BAYER[(y0 + y) & 3];
+      for (var x = 0; x < w; x++) {
+        if (f > (row[(x0 + x) & 3] + 0.5) / 16) c.fillRect(x0 + x, y0 + y, 1, 1);
+      }
+    }
+  }
+  function stars(c, n, y1, seed) {
+    var r = rng(seed), cols = [P.w, P.w, P.s, P.e, P.y];
+    for (var i = 0; i < n; i++) {
+      var x = Math.floor(r() * W), y = Math.floor(r() * y1);
+      c.fillStyle = cols[Math.floor(r() * cols.length)];
+      c.fillRect(x, y, 1, 1);
+      if (r() < 0.12) { c.fillRect(x - 1, y, 3, 1); c.fillRect(x, y - 1, 1, 3); }
+    }
+  }
+  function cloud(c, cx, cy, sc, lit, mid, shade, seed) {
+    var blobs = [[-22, 2, 10, 4], [-11, -2, 12, 6], [2, -3, 14, 7], [15, 0, 11, 5], [26, 3, 7, 3], [0, 4, 22, 4]];
+    var i, b;
+    for (i = 0; i < blobs.length; i++) { b = blobs[i]; ell(c, cx + b[0] * sc, cy + b[1] * sc + 2 * sc, Math.max(2, b[2] * sc), Math.max(2, b[3] * sc), shade); }
+    for (i = 0; i < blobs.length; i++) { b = blobs[i]; ell(c, cx + b[0] * sc, cy + b[1] * sc, Math.max(2, b[2] * sc), Math.max(2, b[3] * sc), mid); }
+    for (i = 0; i < blobs.length; i++) {
+      b = blobs[i];
+      if (b[1] <= 0) ell(c, cx + b[0] * sc - 2, cy + b[1] * sc - 2, Math.max(1, b[2] * sc * 0.62), Math.max(1, b[3] * sc * 0.5), lit);
+    }
+  }
+  function seaWaves(c, y0, y1, cols, count, seed, x0, x1) {
+    if (x0 == null) x0 = 0;
+    if (x1 == null) x1 = W;
+    var r = rng(seed);
+    for (var i = 0; i < count; i++) {
+      var y = y0 + Math.floor(r() * (y1 - y0));
+      var len = 3 + Math.floor(r() * 10);
+      var x = x0 + Math.floor(r() * Math.max(1, x1 - x0 - len));
+      c.fillStyle = cols[Math.floor(r() * cols.length)];
+      c.fillRect(x, y, len, 1);
+      if (r() < 0.25 && y + 1 < y1) c.fillRect(x + 1, y + 1, Math.max(1, len - 3), 1);
+    }
+  }
+  function reflection(c, cx, y0, y1, cols, seed, spread) {
+    var r = rng(seed);
+    for (var y = y0; y < y1; y++) {
+      var k = (y - y0) / Math.max(1, y1 - y0);
+      if (r() < 0.72) {
+        var w = Math.max(1, Math.round((2 + r() * spread) * (1 - k * 0.3)));
+        var dx = Math.round((r() - 0.5) * spread * 1.3);
+        c.fillStyle = cols[Math.floor(r() * cols.length)];
+        c.fillRect(cx + dx - w, y, w * 2, 1);
+      }
+    }
+  }
+  function bird(c, x, y, col) {
+    c.fillStyle = col;
+    c.fillRect(x, y, 1, 1); c.fillRect(x - 1, y - 1, 1, 1); c.fillRect(x + 1, y - 1, 1, 1);
+    c.fillRect(x - 2, y, 1, 1); c.fillRect(x + 2, y, 1, 1);
+  }
+  // 山脊剪影：返回每列顶部 y
+  function mountains(c, peaks, baseY, col, hi) {
+    var yAt = new Array(W).fill(baseY);
+    for (var pi = 0; pi < peaks.length; pi++) {
+      var pk = peaks[pi], px0 = pk[0], ph = pk[1], pw = pk[2];
+      for (var x = Math.max(0, Math.round(px0 - pw)); x <= Math.min(W - 1, Math.round(px0 + pw)); x++) {
+        var yy = Math.round(baseY - ph * (1 - Math.abs(x - px0) / pw));
+        if (yy < yAt[x]) yAt[x] = yy;
+      }
+    }
+    for (var xx = 0; xx < W; xx++) {
+      var t = yAt[xx];
+      if (t < baseY) {
+        c.fillStyle = col; c.fillRect(xx, t, 1, baseY - t);
+        if (hi) { c.fillStyle = hi; c.fillRect(xx, t, 1, 1); }
+      }
+    }
+    return yAt;
+  }
+  function snowPeak(c, px0, baseY, ph, pw, base, snow, snowShade) {
+    for (var x = Math.max(0, Math.round(px0 - pw)); x <= Math.min(W - 1, Math.round(px0 + pw)); x++) {
+      var f = 1 - Math.abs(x - px0) / pw;
+      var top = Math.round(baseY - ph * f);
+      if (top >= baseY) continue;
+      c.fillStyle = base; c.fillRect(x, top, 1, baseY - top);
+      var capH = Math.round(ph * 0.42 * f + (((x * 13 + px0 * 5) % 4) < 2 ? 2 : -1));
+      if (capH > 0) {
+        c.fillStyle = (x < px0 - Math.round(pw * 0.12)) ? snow : snowShade;
+        c.fillRect(x, top, 1, Math.min(baseY - top, capH));
+      }
+    }
+  }
+  function palm(c, x, baseY, h, lean, col) {
+    c.fillStyle = col;
+    for (var i = 0; i < h; i++) {
+      var t = i / h;
+      c.fillRect(Math.round(x + lean * t * t), baseY - i, i < h * 0.55 ? 3 : 2, 1);
+    }
+    var tx = x + lean, ty = baseY - h;
+    var fr = [[-1, -0.5, 16, 1.7], [1, -0.5, 16, 1.7], [-1, 0.15, 13, 1.9], [1, 0.15, 13, 1.9], [-0.35, -1, 10, 1.0], [0.35, -1, 10, 1.0], [-0.7, 0.75, 10, 1.6], [0.7, 0.75, 10, 1.6]];
+    c.fillStyle = col;
+    for (var fi = 0; fi < fr.length; fi++) {
+      var f = fr[fi];
+      for (var k = 0; k <= f[2]; k++) {
+        var px2 = Math.round(tx + f[0] * k);
+        var py2 = Math.round(ty + f[1] * k * 0.62 + f[3] * k * k / f[2] * 0.55);
+        c.fillRect(px2, py2, 1, 2);
+      }
+    }
+    c.fillRect(tx - 1, ty - 1, 3, 3, col);
+  }
+  function pine(c, x, baseY, h, col, snowCol) {
+    var tw = Math.max(2, Math.round(h * 0.1));
+    rect(c, x - Math.floor(tw / 2), baseY - Math.round(h * 0.2), tw, Math.round(h * 0.2), col);
+    var tiers = 4, i, yy, w;
+    for (i = 0; i < tiers; i++) {
+      var by = baseY - Math.round(h * 0.16) - Math.round(i * h * 0.19);
+      var th = Math.round(h * 0.36);
+      var hw = Math.round(h * 0.15 + i * h * 0.09);
+      for (yy = 0; yy < th; yy++) {
+        w = Math.round(hw * (yy / th));
+        c.fillStyle = col; c.fillRect(Math.round(x - w), by - th + yy, w * 2 + 1, 1);
+        if (snowCol && yy < Math.max(2, Math.round(th * 0.3))) {
+          c.fillStyle = snowCol; c.fillRect(Math.round(x - w + 1), by - th + yy, Math.max(1, w * 2 - 1), 1);
+        }
+      }
+    }
+  }
+  function roundTree(c, x, baseY, r, col) {
+    rect(c, x - 1, baseY - Math.round(r * 0.9), 3, Math.round(r * 0.9), col);
+    ell(c, x, baseY - r * 1.15, r, r * 0.95, col);
+    ell(c, x - r * 0.55, baseY - r * 1.4, r * 0.62, r * 0.55, col);
+    ell(c, x + r * 0.55, baseY - r * 1.3, r * 0.6, r * 0.52, col);
+  }
+  function castleSil(c, cx, baseY, col, seed, litCols) {
+    var r = rng(seed || 5);
+    rect(c, cx - 44, baseY - 20, 88, 20, col);
+    for (var x = cx - 44; x < cx + 44; x += 6) rect(c, x, baseY - 23, 4, 3, col);
+    var towers = [[-44, 30, 12, 9], [-22, 44, 13, 11], [6, 50, 14, 12], [30, 34, 11, 9], [44, 22, 8, 7]];
+    for (var ti = 0; ti < towers.length; ti++) {
+      var t = towers[ti], dx = t[0], h = t[1], w = t[2], rh = t[3];
+      var tx = cx + dx - w / 2;
+      rect(c, tx, baseY - h, w, h, col);
+      for (var i = 0; i < rh; i++) {
+        var hw = Math.round((w / 2) * (i + 1) / rh);
+        c.fillStyle = col; c.fillRect(Math.round(cx + dx - hw), baseY - h - rh + i, hw * 2, 1);
+      }
+    }
+    if (litCols) {
+      for (var n = 0; n < 16; n++) {
+        var wx = cx - 40 + Math.floor(r() * 80), wy = baseY - 18 + Math.floor(r() * 15);
+        if (r() < 0.5) {
+          c.fillStyle = 'rgba(239,125,87,0.35)'; c.fillRect(wx - 1, wy - 1, 5, 5);
+          c.fillStyle = litCols[0]; c.fillRect(wx, wy, 2, 2);
+          c.fillStyle = litCols[1]; c.fillRect(wx, wy, 1, 1);
+        }
+      }
+    }
+  }
+  function birdmanStatue(c, cx, baseY, s, col, hi) {
+    rect(c, cx - 13 * s, baseY - 4 * s, 26 * s, 4 * s, col);
+    rect(c, cx - 10 * s, baseY - 7 * s, 20 * s, 3 * s, col);
+    rect(c, cx - 5 * s, baseY - 12 * s, 10 * s, 5 * s, col);
+    ell(c, cx, baseY - 16 * s, 6 * s, 6 * s, col);
+    // 展开的双翼（向上斜伸再垂下）
+    for (var i = 0; i < 17 * s; i++) {
+      var rise = Math.round(Math.sin(Math.min(1, i / (11 * s)) * Math.PI * 0.5) * 10 * s);
+      var drop = Math.round(Math.max(0, i - 11 * s) * 0.8);
+      var yTop = baseY - 21 * s - rise + drop;
+      var hh = Math.max(1, Math.round((17 * s - i) * 0.5));
+      c.fillStyle = col;
+      c.fillRect(cx - 5 * s - i, yTop, 1, hh);
+      c.fillRect(cx + 5 * s + i, yTop, 1, hh);
+      if (hi && (i % 6 === 0)) {
+        c.fillStyle = hi;
+        c.fillRect(cx - 5 * s - i, yTop, 1, 1);
+        c.fillRect(cx + 5 * s + i, yTop, 1, 1);
+      }
+    }
+    // 头 + 冠羽
+    ell(c, cx, baseY - 24 * s, 3.5 * s, 3.5 * s, col);
+    rect(c, cx - 1 * s, baseY - 30 * s, 2 * s, 4 * s, col);
+    rect(c, cx - 4 * s, baseY - 29 * s, 2 * s, 3 * s, col);
+    rect(c, cx + 2 * s, baseY - 29 * s, 2 * s, 3 * s, col);
+  }
+  function princessSil(c, x, baseY, s, col) {
+    // 长裙
+    for (var i = 0; i < 11 * s; i++) {
+      var w = Math.round((2.5 + i * 0.55) * s);
+      c.fillStyle = col;
+      c.fillRect(x - w + 2 * s, baseY - i - 1, w * 2, 1);
+    }
+    rect(c, x - 2 * s, baseY - 15 * s, 5 * s, 5 * s, col);           // 上身
+    disc(c, x + 0.5, baseY - 17.5 * s, 2.5 * s, col);                  // 头
+    for (var j = 0; j < 7 * s; j++) rect(c, x - 3 * s - Math.round(j * 0.55), baseY - 18 * s + j, 2 * s, 1, col);   // 飘动的头发
+    line(c, x + 4 * s, baseY - 6 * s, x + 11 * s, baseY - 22 * s, col, Math.max(1, s));   // 长枪
+    rect(c, x + 11 * s - 1, baseY - 25 * s, Math.max(1, 2 * s), 4 * s, col);             // 枪头
+  }
+  function web(c, cx, cy, R, a0, a1, spokes, rings, col, col2) {
+    var i, k;
+    for (i = 0; i <= spokes; i++) {
+      var a = a0 + (a1 - a0) * (i / spokes);
+      line(c, cx, cy, cx + Math.cos(a) * R, cy + Math.sin(a) * R, col, 1);
+    }
+    for (k = 1; k <= rings; k++) {
+      var r = R * k / rings;
+      for (i = 0; i < spokes; i++) {
+        var a2 = a0 + (a1 - a0) * (i / spokes), b2 = a0 + (a1 - a0) * ((i + 1) / spokes);
+        line(c, cx + Math.cos(a2) * r, cy + Math.sin(a2) * r, cx + Math.cos(b2) * r, cy + Math.sin(b2) * r, (i % 2 === 0) ? col : (col2 || col), 1);
+      }
+    }
+  }
+  // 用像素遮罩把 offscreen 场景贴进来（保持硬边像素）
+  function maskedPaste(c, maskFn, drawFn) {
+    var t = document.createElement('canvas');
+    t.width = W; t.height = H;
+    drawFn(t.getContext('2d'));
+    var src = t.getContext('2d').getImageData(0, 0, W, H).data;
+    var dstImg = c.getImageData(0, 0, W, H);
+    var d = dstImg.data;
+    for (var y = 0; y < H; y++) {
+      for (var x = 0; x < W; x++) {
+        if (!maskFn(x, y)) continue;
+        var i = (y * W + x) * 4;
+        d[i] = src[i]; d[i + 1] = src[i + 1]; d[i + 2] = src[i + 2]; d[i + 3] = src[i + 3];
+      }
+    }
+    c.putImageData(dstImg, 0, 0);
+  }
+
+  // =====================================================================
+  // 10 个标题背景方案
+  // =====================================================================
+  var SCENES = [];
+
+  // 1. 黎明海岛
+  SCENES.push({
+    name: '黎明海岛',
+    desc: '紫红→橙金的日出天空、大太阳与海面倒影；远处是城堡岛剪影，近处黑色山崖上立着椰子树。',
+    draw: function (c) {
+      vgrad(c, 0, 0, W, 108, [P.B, P.p, P.m, P.o, P.y]);
+      disc(c, 238, 108, 40, 'rgba(255,205,117,0.16)');
+      disc(c, 238, 108, 26, P.y);
+      disc(c, 238, 108, 18, P.l);
+      disc(c, 238, 108, 9, P.w);
+      cloud(c, 76, 30, 1.05, P.y, P.o, P.m, 11);
+      cloud(c, 166, 64, 0.68, P.y, P.o, P.m, 12);
+      cloud(c, 288, 44, 0.85, P.y, P.o, P.m, 13);
+      bird(c, 196, 70, P.P); bird(c, 206, 64, P.P); bird(c, 184, 60, P.P);
+      // 海
+      vgrad(c, 0, 108, W, 72, [P.o, P.m, P.p, P.P]);
+      rect(c, 0, 108, W, 1, P.y);
+      reflection(c, 238, 110, 176, [P.y, P.o, P.l, P.o], 21, 15);
+      seaWaves(c, 112, 176, [P.m, P.p, P.P, P.o], 64, 33);
+      // 远处城堡岛剪影
+      ell(c, 70, 110, 46, 7, P);
+      ell(c, 66, 108, 34, 5, P);
+      castleSil(c, 64, 108, P, 3, null);
+      palm(c, 96, 108, 10, 2, P);
+      // 前景山崖
+      for (var x = 0; x < W; x++) {
+        var t = Math.min(1, x / 190);
+        var yT = Math.round(146 + 28 * (t * t * (3 - 2 * t)));
+        px(c, x, yT, 1, H - yT, P.k);
+        if ((x % 7) === 0) px(c, x, yT - 1, 1, 1, P.k);
+        if (x % 23 === 0) px(c, x, yT, 1, 1, '#2a2338');
+      }
+      palm(c, 30, 148, 44, 10, P.k);
+      palm(c, 56, 156, 30, -7, P.k);
+      palm(c, 294, 174, 36, -9, P.k);
+    }
+  });
+
+  // 2. 月夜海滩
+  SCENES.push({
+    name: '月夜海滩',
+    desc: '深蓝夜空 + 满天星斗与圆月，月光在海上拉出一条银色光带；远处灯塔亮着灯，两侧椰树剪影。',
+    draw: function (c) {
+      vgrad(c, 0, 0, W, 112, [P.k, '#161d3d', P.B, P.b]);
+      stars(c, 120, 100, 5);
+      disc(c, 246, 38, 22, 'rgba(234,212,170,0.12)');
+      disc(c, 246, 38, 15, P.l);
+      disc(c, 244, 36, 11, P.l);
+      disc(c, 241, 33, 2, P.e); disc(c, 250, 42, 2, P.s); disc(c, 249, 31, 1, P.e); disc(c, 243, 43, 1, P.e);
+      ell(c, 150, 54, 40, 5, '#222a55'); ell(c, 120, 56, 26, 4, '#222a55');
+      ell(c, 286, 70, 30, 4, '#222a55');
+      // 海
+      vgrad(c, 0, 112, W, 68, [P.b, P.B, '#141a38', P.k]);
+      rect(c, 0, 112, W, 1, P.s);
+      reflection(c, 246, 114, 176, [P.l, P.s, P.e, P.l], 42, 10);
+      seaWaves(c, 116, 176, [P.B, P.E, P.s, P.k], 54, 43);
+      // 远处小岛 + 灯塔
+      ell(c, 272, 112, 36, 6, P.k);
+      ell(c, 268, 110, 24, 4, P.k);
+      rect(c, 266, 92, 5, 18, P.k);
+      rect(c, 264, 86, 9, 6, P.k);
+      for (var i = 0; i < 14; i++) px(c, 268 - i * 4, 87 + Math.round(i * 0.5), 4, 1, 'rgba(255,205,117,0.07)');
+      disc(c, 268, 89, 7, 'rgba(255,205,117,0.22)');
+      px(c, 267, 88, 2, 2, P.y);
+      // 前景沙滩
+      for (var x = 0; x < W; x++) {
+        var yT = Math.round(154 + Math.sin(x / 64) * 6 + Math.sin(x / 23 + 1) * 2);
+        px(c, x, yT, 1, H - yT, P.k);
+        if ((x + 3) % 11 === 0) px(c, x, yT, 1, 1, P.E);
+        if ((x * 7) % 37 === 0) px(c, x, yT + 8, 2, 1, '#221b33');
+      }
+      palm(c, 28, 156, 54, 11, P.k);
+      palm(c, 58, 160, 34, -6, P.k);
+      palm(c, 300, 170, 40, -10, P.k);
+      // 萤火/海面微光
+      var r = rng(77);
+      for (var k = 0; k < 10; k++) { var gx = 70 + Math.floor(r() * 220), gy = 120 + Math.floor(r() * 30); px(c, gx, gy, 1, 1, r() < 0.5 ? P.y : P.s); }
+    }
+  });
+
+  // 3. 白昼海岛
+  SCENES.push({
+    name: '白昼海岛',
+    desc: '晴朗蓝天、大朵积云、碧海白浪；远处的绿色小岛上有城堡，近处是深色草崖与椰树的明快剪影。',
+    draw: function (c) {
+      vgrad(c, 0, 0, W, 100, [P.B, P.b, P.e, P.s]);
+      disc(c, 272, 26, 24, 'rgba(255,255,255,0.22)');
+      disc(c, 272, 26, 11, P.y);
+      disc(c, 272, 26, 7, P.w);
+      cloud(c, 72, 42, 1.35, P.w, P.s, P.e, 21);
+      cloud(c, 206, 62, 1.0, P.w, P.s, P.e, 22);
+      cloud(c, 304, 30, 0.75, P.w, P.s, P.e, 23);
+      bird(c, 142, 40, P.B); bird(c, 152, 34, P.B); bird(c, 136, 48, P.B);
+      // 海
+      vgrad(c, 0, 100, W, 80, ['#4a7fd6', P.b, P.B, '#22306b']);
+      rect(c, 0, 100, W, 1, P.s);
+      seaWaves(c, 104, 176, [P.s, P.w, P.e, P.B], 90, 31);
+      // 远处小岛 + 小城堡 + 小帆船
+      ell(c, 86, 104, 32, 4, P.l);
+      ell(c, 86, 103, 24, 3, P.y);
+      ell(c, 84, 99, 17, 6, P.g);
+      ell(c, 78, 97, 9, 3, P.G);
+      (function tinyCastle(cc, cx, baseY, col) {
+        rect(cc, cx - 9, baseY - 6, 18, 6, col);
+        rect(cc, cx - 9, baseY - 8, 3, 3, col); rect(cc, cx - 3, baseY - 10, 3, 5, col);
+        rect(cc, cx + 1, baseY - 13, 3, 8, col); rect(cc, cx + 6, baseY - 8, 3, 3, col);
+        px(cc, cx + 1, baseY - 15, 3, 1, col); px(cc, cx + 2, baseY - 16, 1, 1, col);
+        px(cc, cx, baseY - 3, 1, 2, P.y); px(cc, cx - 5, baseY - 4, 1, 1, P.y);
+      })(c, 88, 97, P.T);
+      palm(c, 100, 99, 9, 2, P.G);
+      ell(c, 276, 105, 14, 3, P.g); ell(c, 276, 104, 9, 2, P.G);
+      // 远处小帆船
+      rect(c, 148, 107, 9, 2, P.w); rect(c, 150, 104, 1, 3, P.w); px(c, 151, 104, 3, 2, P.w);
+      // 前景草崖
+      for (var x = 0; x < W; x++) {
+        var t = Math.min(1, x / 240);
+        var yT = Math.round(152 + 20 * (t * t * (3 - 2 * t)));
+        px(c, x, yT, 1, H - yT, P.k);
+        if ((x * 5) % 13 < 3) px(c, x, yT - 2, 1, 2, P.k);
+        if ((x + 5) % 31 === 0) px(c, x, yT, 1, 1, P.G);
+      }
+      palm(c, 26, 154, 48, 10, P.k);
+      palm(c, 56, 160, 32, -7, P.k);
+      palm(c, 298, 172, 40, -10, P.k);
+    }
+  });
+
+  // 4. 洞口望海
+  SCENES.push({
+    name: '洞口望海',
+    desc: '从试炼洞穴里向外望：厚实的深色岩壁框出拱形洞口，洞外是黄昏的海、夕阳、远岛和一艘小帆船，左上岩壁插着火把。',
+    draw: function (c) {
+      var CX = 160, CY = 102, RX = 110, RY = 80;
+      // 岩壁底
+      px(c, 0, 0, W, H, '#120f16');
+      var r = rng(5);
+      for (var i = 0; i < 260; i++) {
+        px(c, Math.floor(r() * W), Math.floor(r() * H), 3 + Math.floor(r() * 6), 2 + Math.floor(r() * 4), ['#221a1c', '#2b2020', '#1a1420', '#30241f'][Math.floor(r() * 4)]);
+      }
+      var oval = function (x, y) {
+        if (y > 152) return false;
+        var dx = (x - CX) / RX, dy = (y - CY) / RY;
+        return dx * dx + dy * dy < 1;
+      };
+      maskedPaste(c, oval, function (t) {
+        vgrad(t, 0, 0, W, 100, [P.P, P.p, P.m, P.o, P.y]);
+        disc(t, 208, 100, 34, 'rgba(255,205,117,0.16)');
+        disc(t, 208, 100, 22, P.y); disc(t, 208, 100, 14, P.l); disc(t, 208, 100, 7, P.w);
+        cloud(t, 100, 30, 0.85, P.o, P.m, P.p, 51);
+        cloud(t, 246, 54, 0.6, P.o, P.m, P.p, 52);
+        bird(t, 150, 48, P.P); bird(t, 160, 42, P.P);
+        vgrad(t, 0, 100, W, 80, [P.o, P.m, P.p, P.P]);
+        rect(t, 0, 100, W, 1, P.y);
+        reflection(t, 208, 102, 176, [P.y, P.o, P.l], 53, 13);
+        seaWaves(t, 106, 176, [P.m, P.p, P.P, P.o], 56, 54);
+        // 远岛（简单山丘 + 小塔）
+        ell(t, 78, 104, 40, 5, P.P); ell(t, 70, 102, 26, 4, P.P);
+        rect(t, 86, 88, 4, 14, P.P); rect(t, 84, 86, 8, 3, P.P); px(t, 88, 94, 1, 2, P.y);
+        // 小帆船
+        rect(t, 132, 116, 16, 3, P.P); rect(t, 134, 113, 12, 3, P.P);
+        line(t, 140, 112, 140, 94, P.P, 1);
+        for (var k = 0; k < 16; k++) px(t, 141, 95 + k, Math.round(9 * (1 - k / 18)), 1, P.P);
+        px(t, 135, 121, 10, 1, P.m); px(t, 137, 123, 6, 1, P.m);
+      });
+      // 洞口内沿：左上受光的岩沿 + 右下阴影
+      for (var y = 0; y < 156; y++) {
+        for (var x = 0; x < W; x++) {
+          var e = Math.pow((x - CX) / RX, 2) + Math.pow((y - CY) / RY, 2);
+          if (e > 1 && e < 1.16) {
+            var lit = (x < CX + 20 && y < CY + 30);
+            if (lit) px(c, x, y, 1, 1, e < 1.08 ? '#3a2c22' : '#2a2019');
+            else if (e < 1.08) px(c, x, y, 1, 1, '#0c0a10');
+          }
+        }
+      }
+      // 洞顶垂下的钟乳石
+      var rs = rng(9);
+      var topAt = function (x) {
+        var dx = (x - CX) / RX;
+        if (Math.abs(dx) >= 1) return 0;
+        return Math.round(CY - RY * Math.sqrt(1 - dx * dx));
+      };
+      var sx = 46;
+      while (sx < 276) {
+        var w = 4 + Math.floor(rs() * 5);
+        var len = 14 + Math.floor(rs() * 26);
+        var tp = topAt(sx);
+        if (tp > 0 && tp < 80) {
+          for (var dx2 = -w; dx2 <= w; dx2++) {
+            var xx = sx + dx2;
+            var b = tp + Math.round(len * (1 - Math.abs(dx2) / (w + 1)));
+            if (b > tp) px(c, xx, 0, 1, b, '#0f0d14');
+            if (dx2 === -w) px(c, xx, tp, 1, Math.max(0, b - tp - 2), '#2f231c');
+            if (dx2 === 0) px(c, xx, tp, 1, Math.max(0, b - tp - 3), '#221a1c');
+          }
+        }
+        sx += 14 + Math.floor(rs() * 10);
+      }
+      // 地面
+      for (var gx = 0; gx < W; gx++) {
+        var gy = 150 + Math.round(Math.sin(gx / 37) * 2 + Math.sin(gx / 11 + 2) * 1.5);
+        px(c, gx, gy, 1, H - gy, '#0f0d14');
+        if ((gx * 3) % 17 === 0) px(c, gx, gy, 2, 1, '#2a2019');
+        if (gx % 29 === 0) px(c, gx, gy + 4, 3, 1, '#1a1420');
+      }
+      // 左侧火把
+      var tx = 25, ty = 94;
+      disc(c, tx, ty - 4, 34, 'rgba(239,125,87,0.12)');
+      disc(c, tx, ty - 4, 22, 'rgba(255,205,117,0.18)');
+      px(c, tx - 1, ty + 1, 4, 14, P.T); px(c, tx - 1, ty + 1, 1, 14, P.t);
+      px(c, tx - 4, ty + 3, 9, 2, P.k);
+      disc(c, tx + 1, ty - 5, 5, P.o); disc(c, tx + 1, ty - 6, 3, P.y); disc(c, tx + 1, ty - 6, 1, P.w);
+      px(c, tx - 1, ty - 12, 2, 4, P.o); px(c, tx, ty - 13, 1, 3, P.y);
+    }
+  });
+
+  // 5. 试炼洞窟·蛛巢
+  SCENES.push({
+    name: '试炼洞窟 · 蛛巢',
+    desc: '极暗的洞穴深处，两张巨大蛛网挂在洞顶，巨型洞穴蛛的黑色剪影从蛛丝上垂挂下来，四周有钟乳石和浮尘。',
+    draw: function (c) {
+      vgrad(c, 0, 0, W, H, [P.k, '#1d1730', '#241b39', '#1e1733', P.k]);
+      var r = rng(15);
+      for (var i = 0; i < 120; i++) {
+        var rx = Math.floor(r() * W), ry = Math.floor(r() * H);
+        px(c, rx, ry, 2 + Math.floor(r() * 5), 1 + Math.floor(r() * 3), ['#241c3b', '#2b2244', '#1a1530'][Math.floor(r() * 3)]);
+      }
+      // 钟乳石 / 石笋
+      for (var t = 0; t < 11; t++) {
+        var sx = 10 + t * 30 + Math.floor(r() * 10), w = 5 + Math.floor(r() * 5), len = 14 + Math.floor(r() * 26);
+        for (var dx = -w; dx <= w; dx++) {
+          var b = Math.round(len * (1 - Math.abs(dx) / (w + 1)));
+          px(c, sx + dx, 0, 1, b, '#0f0d1a');
+        }
+      }
+      for (var b2 = 0; b2 < 7; b2++) {
+        var bx = 12 + b2 * 46 + Math.floor(r() * 14), bw = 8 + Math.floor(r() * 8), bh = 16 + Math.floor(r() * 24);
+        for (var d2 = -bw; d2 <= bw; d2++) {
+          var hh = Math.round(bh * (1 - Math.abs(d2) / (bw + 1)));
+          px(c, bx + d2, H - hh, 1, hh, '#0f0d1a');
+        }
+      }
+      // 蛛网（左上、右上）
+      web(c, 20, 4, 150, 0.18, 1.62, 9, 6, '#5c6b8a', '#465270');
+      web(c, 304, -2, 118, 1.45, 2.95, 8, 6, '#5c6b8a', '#465270');
+      // 垂下的蛛丝
+      line(c, 264, 0, 264, 54, '#7d8db0', 1);
+      line(c, 121, 0, 118, 62, '#465270', 1);
+      line(c, 60, 30, 62, 130, '#465270', 1);
+      // 洞底
+      for (var fx = 0; fx < W; fx++) {
+        var fy = 168 + Math.round(Math.sin(fx / 29) * 3 + Math.sin(fx / 9) * 1);
+        px(c, fx, fy, 1, H - fy, '#0b0a14');
+        if ((fx * 7) % 23 === 0) px(c, fx, fy - 1, 2, 1, '#1a1530');
+      }
+      // 巨型洞穴蛛（剪影，挂在右上蛛网下；避开标题和菜单文字）
+      var SX = 264, SY = 76;
+      var hi = '#352b55';
+      // 腿（先画高光偏移再画本体）
+      for (var pass = 0; pass < 2; pass++) {
+        var col = pass === 0 ? hi : '#0b0a12';
+        var off = pass === 0 ? -1 : 0;
+        var legs = [[14, 64, 40, 40, 34, 8, 44, 20], [18, 70, 48, 50, 42, 22, 50, 34], [18, 76, 50, 66, 46, 42, 52, 56], [14, 82, 44, 82, 38, 62, 42, 76]];
+        for (var li = 0; li < 4; li++) {
+          var L = legs[li];
+          // 右
+          line(c, SX + L[0] + off, SY + (L[1] - 66) + off, SX + L[2] + off, SY + (L[3] - 66) + off, col, 2);
+          line(c, SX + L[2] + off, SY + (L[3] - 66) + off, SX + L[4] + off, SY + (L[5] - 66) + off, col, 2);
+          line(c, SX + L[4] + off, SY + (L[5] - 66) + off, SX + L[6] + off, SY + (L[7] - 66) + off, col, 2);
+          // 左（镜像）
+          line(c, SX - L[0] - off, SY + (L[1] - 66) + off, SX - L[2] - off, SY + (L[3] - 66) + off, col, 2);
+          line(c, SX - L[2] - off, SY + (L[3] - 66) + off, SX - L[4] - off, SY + (L[5] - 66) + off, col, 2);
+          line(c, SX - L[4] - off, SY + (L[5] - 66) + off, SX - L[6] - off, SY + (L[7] - 66) + off, col, 2);
+        }
+      }
+      ell(c, SX, SY + 2, 27, 23, hi);
+      ell(c, SX, SY + 2, 26, 22, '#0b0a12');
+      ell(c, SX - 0.5, SY + 24, 14, 11, hi);
+      ell(c, SX, SY + 24, 13, 10, '#0b0a12');
+      // 腹部花纹（淡淡的）
+      for (var pj = 0; pj < 3; pj++) {
+        var py0 = SY - 12 + pj * 9;
+        px(c, SX - 10 + pj * 2, py0, 20 - pj * 4, 1, '#2a2146');
+        px(c, SX - 6 + pj, py0 + 2, 12 - pj * 2, 1, '#221b3a');
+      }
+      // 浮尘
+      var rr = rng(88);
+      for (var d3 = 0; d3 < 26; d3++) { px(c, Math.floor(rr() * W), Math.floor(rr() * 130), 1, 1, rr() < 0.5 ? '#3a3158' : '#5c6b8a'); }
+    }
+  });
+
+  // 6. 山顶石像
+  SCENES.push({
+    name: '山顶石像',
+    desc: '黄昏的山顶俯瞰大海：紫橙渐变天空、低垂的太阳与海面反光；山脊剪影上立着鸟人石像（头顶光球发光），左侧山崖上站着持枪的公主剪影。',
+    draw: function (c) {
+      vgrad(c, 0, 0, W, 112, [P.P, P.p, P.m, P.o, P.y]);
+      stars(c, 20, 34, 6);
+      disc(c, 84, 108, 34, 'rgba(255,205,117,0.2)');
+      disc(c, 84, 108, 23, P.y); disc(c, 84, 108, 15, P.l); disc(c, 84, 108, 7, P.w);
+      cloud(c, 178, 30, 0.92, P.o, P.m, P.p, 31);
+      cloud(c, 268, 56, 0.66, P.o, P.m, P.p, 32);
+      bird(c, 108, 62, P.P); bird(c, 118, 56, P.P); bird(c, 98, 52, P.P);
+      vgrad(c, 0, 112, W, 68, [P.o, P.m, P.p, P.P]);
+      rect(c, 0, 112, W, 1, P.y);
+      reflection(c, 84, 114, 176, [P.y, P.o, P.l], 33, 15);
+      seaWaves(c, 116, 176, [P.m, P.p, P.P, P.o], 56, 34);
+      ell(c, 286, 112, 28, 5, P.P); ell(c, 200, 113, 14, 3, P.P);
+      // 山顶剪影
+      var yAt = mountains(c, [[214, 74, 156], [58, 26, 74]], 180, P.k, '#2f2748');
+      // 石像 + 光球
+      birdmanStatue(c, 214, 114, 1, P.k, '#332a4d');
+      disc(c, 214, 80, 11, 'rgba(255,205,117,0.22)');
+      disc(c, 214, 80, 5, P.y); disc(c, 214, 80, 3, P.l); disc(c, 214, 80, 1, P.w);
+      px(c, 200, 74, 1, 1, P.y); px(c, 228, 72, 1, 1, P.y); px(c, 208, 66, 1, 1, P.l); px(c, 219, 64, 1, 1, P.y);
+      // 左侧山崖上的公主剪影
+      princessSil(c, 62, 153, 1, P.k);
+    }
+  });
+
+  // 7. 雷雨城堡
+  SCENES.push({
+    name: '雷雨城堡',
+    desc: '序幕的雷雨之夜：乌云压顶、一道闪电劈向悬崖上的黑暗城堡，城堡几扇窗户正燃着火光；斜雨和暗色海面。',
+    draw: function (c) {
+      vgrad(c, 0, 0, W, 128, [P.k, '#1a2244', P.B, '#2c3a66', P.d]);
+      // 厚重乌云
+      cloud(c, 64, 26, 1.55, '#3c4b78', '#2c3a66', P.k, 41);
+      cloud(c, 186, 18, 1.85, '#33416c', '#232f55', P.k, 42);
+      cloud(c, 292, 34, 1.35, '#3c4b78', '#2c3a66', P.k, 43);
+      cloud(c, 120, 66, 1.0, '#2c3a66', '#202a4c', P.k, 44);
+      cloud(c, 250, 74, 0.9, '#2c3a66', '#202a4c', P.k, 45);
+      // 闪电
+      var bolt = [[150, 30], [162, 56], [150, 60], [171, 84], [157, 87], [178, 114]];
+      for (var i = 0; i < bolt.length - 1; i++) line(c, bolt[i][0], bolt[i][1], bolt[i + 1][0], bolt[i + 1][1], 'rgba(192,203,220,0.22)', 5);
+      for (var j = 0; j < bolt.length - 1; j++) line(c, bolt[j][0], bolt[j][1], bolt[j + 1][0], bolt[j + 1][1], P.w, 2);
+      disc(c, 160, 58, 24, 'rgba(148,176,194,0.10)');
+      // 雨
+      var r = rng(19);
+      for (var k = 0; k < 240; k++) {
+        var rx = Math.floor(r() * (W + 40)), ry = Math.floor(r() * H), ln = 3 + Math.floor(r() * 4);
+        c.fillStyle = r() < 0.3 ? 'rgba(192,203,220,0.42)' : 'rgba(148,176,194,0.30)';
+        for (var s = 0; s < ln; s++) c.fillRect(rx - s, ry + s, 1, 1);
+      }
+      // 海（左下）
+      vgrad(c, 0, 132, 160, 48, ['#1b2447', '#141a36', P.k]);
+      seaWaves(c, 136, 178, ['#3b4d7a', '#2a3560', '#5c6b8a'], 34, 46, 0, 150);
+      // 悬崖 + 城堡
+      for (var x = 140; x < W; x++) {
+        var yT;
+        if (x < 184) yT = Math.round(134 - (x - 140) * (16 / 44));
+        else if (x < 268) yT = 118 + (((x * 5) % 7) < 2 ? 1 : 0);
+        else yT = Math.round(118 + (x - 268) * (12 / 52));
+        px(c, x, yT, 1, H - yT, P.k);
+        if (x < 184 && x % 9 === 0) px(c, x, yT, 1, 1, '#2a2f48');
+      }
+      castleSil(c, 212, 118, P.k, 47, [P.o, P.y]);
+      // 城堡窗户火光
+      var r2 = rng(48);
+      for (var w = 0; w < 5; w++) {
+        var wx = 182 + Math.floor(r2() * 58), wy = 104 + Math.floor(r2() * 12);
+        disc(c, wx, wy, 5, 'rgba(239,125,87,0.22)');
+        px(c, wx - 1, wy - 1, 3, 3, P.o); px(c, wx, wy - 1, 1, 2, P.y);
+      }
+      // 近景石头
+      ell(c, 26, 178, 34, 10, P.k); ell(c, 78, 182, 22, 8, P.k);
+    }
+  });
+
+  // 8. 密林古树
+  SCENES.push({
+    name: '密林古树',
+    desc: '幽深的密林层层叠叠，左侧一棵巨大的古树遮天蔽日，林间有几道微光，萤火虫和发光蘑菇点缀；整体深绿，标题很醒目。',
+    draw: function (c) {
+      vgrad(c, 0, 0, W, H, ['#0d241f', '#143429', '#1b4435', '#164032', '#0e2620']);
+      // 远层树影
+      var i, x;
+      for (x = 10; x < W; x += 27) roundTree(c, x + (x % 3), 134, 15 + (x % 5), '#1f4f3e');
+      // 光柱
+      c.fillStyle = 'rgba(210,255,190,0.07)';
+      c.beginPath(); c.moveTo(118, 0); c.lineTo(150, 0); c.lineTo(104, 180); c.lineTo(58, 180); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(168, 0); c.lineTo(186, 0); c.lineTo(150, 180); c.lineTo(122, 180); c.closePath(); c.fill();
+      // 中层树影
+      for (x = -4; x < W; x += 38) {
+        var th = 40 + ((x * 7) % 20);
+        roundTree(c, x + 12, 152, 20 + th * 0.12, '#12332a');
+      }
+      // 右侧近景树
+      roundTree(c, 282, 168, 30, '#0a1c18');
+      roundTree(c, 238, 160, 22, '#0a1c18');
+      // 古树主干 + 盘根
+      rect(c, 74, 58, 27, 100, '#0a1c18');
+      for (var y = 128; y < 180; y++) {
+        var hw = 13 + Math.round((y - 128) * 0.55);
+        px(c, 87 - hw, y, hw * 2, 1, '#0a1c18');
+      }
+      for (var b = 0; b < 7; b++) px(c, 76 + b * 4, 70 + ((b * 13) % 40), 1, 12 + ((b * 7) % 14), '#143026');
+      // 古树树冠
+      ell(c, 88, 42, 76, 40, '#0a1c18');
+      ell(c, 36, 60, 30, 20, '#0a1c18');
+      ell(c, 144, 56, 32, 19, '#0a1c18');
+      ell(c, 90, 18, 54, 22, '#0a1c18');
+      ell(c, 112, 30, 22, 10, '#1f4f3e');
+      ell(c, 70, 24, 26, 9, '#1a4737');
+      ell(c, 140, 48, 16, 7, '#1a4737');
+      // 垂藤
+      for (var v = 0; v < 6; v++) {
+        var vx = 44 + v * 22, vl = 16 + ((v * 11) % 26);
+        line(c, vx, 74 + (v % 2) * 6, vx + ((v % 3) - 1) * 3, 74 + (v % 2) * 6 + vl, '#143026', 1);
+        px(c, vx + ((v % 3) - 1) * 3, 74 + (v % 2) * 6 + vl, 2, 2, '#2f6a54');
+      }
+      // 地面
+      for (x = 0; x < W; x++) {
+        var gy = 160 + Math.round(Math.sin(x / 23) * 2 + Math.sin(x / 7) * 1);
+        px(c, x, gy, 1, H - gy, '#081712');
+        if ((x * 3) % 19 === 0) px(c, x, gy - 1, 1, 2, '#0a1c18');
+      }
+      // 发光蘑菇
+      for (var m = 0; m < 3; m++) {
+        var mx = 250 + m * 16, my = 160 + (m % 2) * 4;
+        disc(c, mx, my - 4, 6, 'rgba(167,240,112,0.20)');
+        px(c, mx, my - 3, 2, 4, P.l);
+        disc(c, mx, my - 5, 3, P.n); px(c, mx - 1, my - 6, 1, 1, P.w);
+      }
+      // 萤火虫
+      var rf = rng(66);
+      for (var f = 0; f < 16; f++) {
+        var fx = 120 + Math.floor(rf() * 190), fy = 70 + Math.floor(rf() * 90);
+        disc(c, fx, fy, 2, 'rgba(167,240,112,0.16)');
+        px(c, fx, fy, 1, 1, rf() < 0.5 ? P.n : P.y);
+      }
+      // 小灌木
+      ell(c, 190, 162, 10, 6, '#0a1c18'); ell(c, 304, 164, 12, 7, '#0a1c18');
+    }
+  });
+
+  // 9. 雪峰极光
+  SCENES.push({
+    name: '雪峰极光',
+    desc: '极夜里，绿紫两色彩带状极光横过星空，远处雪山连绵、雪花飘落，前景雪地立着几棵积雪的松树。',
+    draw: function (c) {
+      vgrad(c, 0, 0, W, 124, ['#0b0f28', '#141d48', P.B, '#3a55ad']);
+      stars(c, 90, 104, 8);
+      // 极光（像素抖动带：竖向帘幕 + 向下渐淡）
+      function aurora(baseY, amp, phase, cols, seed, maxD, hh) {
+        for (var x = 0; x < W; x++) {
+          var yc = baseY + Math.sin(x * 0.026 + phase) * amp + Math.sin(x * 0.071 + phase * 2) * (amp * 0.3);
+          var cur = 0.30 + 0.70 * Math.pow(Math.abs(Math.sin(x * 0.047 + phase * 2.1)), 1.3);
+          for (var iy = 0; iy < hh; iy++) {
+            var dens = (1 - iy / hh) * cur * maxD;
+            var y = Math.round(yc) + iy;
+            if (y < 0 || y >= 112) continue;
+            if (dens > (BAYER[(x + seed) & 3][(y + iy) & 3] + 0.5) / 16) {
+              c.fillStyle = cols[Math.min(cols.length - 1, Math.floor(iy / hh * cols.length))];
+              c.fillRect(x, y, 1, 1);
+            }
+          }
+        }
+      }
+      aurora(16, 9, 0.6, [P.n, P.g, P.g, P.G, P.G], 3, 0.62, 30);
+      aurora(42, 8, 2.4, [P.m, P.m, P.p, P.p, '#3a2258'], 5, 0.40, 26);
+      disc(c, 274, 24, 18, 'rgba(234,212,170,0.14)');
+      disc(c, 274, 24, 10, P.l); disc(c, 272, 23, 8, P.l);
+      disc(c, 270, 21, 2, P.e); disc(c, 277, 26, 2, P.s);
+      // 远山
+      snowPeak(c, 22, 152, 50, 60, P.B, P.e, P.s);
+      snowPeak(c, 88, 152, 66, 74, P.B, P.e, P.s);
+      snowPeak(c, 164, 152, 56, 64, P.B, P.e, P.s);
+      snowPeak(c, 228, 152, 52, 62, P.B, P.e, P.s);
+      snowPeak(c, 292, 152, 62, 72, P.B, P.e, P.s);
+      // 近山
+      snowPeak(c, -8, 166, 62, 66, '#151c3c', P.s, P.e);
+      snowPeak(c, 66, 166, 48, 66, '#151c3c', P.s, P.e);
+      snowPeak(c, 146, 164, 68, 86, '#151c3c', P.s, P.e);
+      snowPeak(c, 232, 166, 56, 74, '#151c3c', P.s, P.e);
+      snowPeak(c, 322, 166, 84, 86, '#151c3c', P.s, P.e);
+      // 前景雪地
+      for (var x = 0; x < W; x++) {
+        var yT = 164 + Math.round(Math.sin(x / 37) * 3 + Math.sin(x / 13 + 1) * 1.5);
+        px(c, x, yT, 1, H - yT, P.s);
+        if (((x + (yT & 7)) * 5) % 23 < 2) px(c, x, yT + 4 + (x % 9), 1, 1, P.c0 || P.e);
+        if (x % 17 === 0) px(c, x, yT, 1, 2, P.w);
+      }
+      for (var d = 0; d < 3; d++) ell(c, 90 + d * 90, 176, 40, 6, P.e);
+      // 松树
+      pine(c, 32, 166, 52, P.k, P.w);
+      pine(c, 60, 162, 34, P.k, P.w);
+      pine(c, 290, 168, 46, P.k, P.w);
+      // 雪花
+      var rf = rng(91);
+      for (var fl = 0; fl < 70; fl++) {
+        var fx = Math.floor(rf() * W), fy = Math.floor(rf() * H);
+        c.fillStyle = rf() < 0.5 ? 'rgba(255,255,255,0.8)' : 'rgba(192,203,220,0.65)';
+        c.fillRect(fx, fy, rf() < 0.3 ? 2 : 1, rf() < 0.3 ? 2 : 1);
+      }
+    }
+  });
+
+  // 10. 徽章斩击
+  SCENES.push({
+    name: '徽章斩击',
+    desc: '图形化封面：深蓝放射底 + 顶部金冠徽记 + 一道白→金→橙的弧形斩击光刃，右下角斜放长枪与星点，最像“游戏 Logo 海报”。',
+    draw: function (c) {
+      px(c, 0, 0, W, H, P.k);
+      disc(c, 160, 50, 170, '#12152f');
+      disc(c, 160, 50, 136, '#181c40');
+      disc(c, 160, 50, 104, '#1f2550');
+      disc(c, 160, 50, 72, '#283064');
+      disc(c, 160, 50, 44, '#323d7c');
+      // 弧形斩击（白→金→橙→紫→深蓝拖尾）
+      for (var y = 0; y < H; y++) {
+        for (var x = 0; x < W; x++) {
+          var d1 = Math.hypot(x - 160, y - 150);
+          var d2 = Math.hypot(x - 178, y - 166);
+          if (d1 < 118 && d2 > 92) {
+            var band = d2 - 92;
+            if (x < 36 || x > 288) continue;
+            if (band >= 28) continue;
+            var col = band < 4 ? P.w : band < 9 ? P.y : band < 14 ? P.o : band < 19 ? P.r : band < 24 ? P.R : '#3a1f3a';
+            c.fillStyle = col; c.fillRect(x, y, 1, 1);
+          }
+        }
+      }
+      // 斩击碎星
+      function spark(x, y, col) { px(c, x - 1, y, 3, 1, col); px(c, x, y - 1, 1, 3, col); px(c, x, y, 1, 1, P.w); }
+      spark(52, 66, P.y); spark(274, 66, P.y); spark(34, 124, P.s); spark(290, 128, P.s); spark(240, 108, P.s);
+      var rs = rng(27);
+      for (var i = 0; i < 26; i++) px(c, Math.floor(rs() * W), Math.floor(rs() * H), 1, 1, ['#3b5dc9', '#566c86', '#5d275d'][Math.floor(rs() * 3)]);
+      // 顶部王冠徽记
+      var cx0 = 160, cy0 = 8;
+      rect(c, cx0 - 14, cy0 + 10, 28, 5, P.y);
+      rect(c, cx0 - 14, cy0 + 14, 28, 2, P.T);
+      for (var s2 = -1; s2 <= 1; s2++) {
+        var bx = cx0 + s2 * 11;
+        var tipY = cy0 + (s2 === 0 ? 0 : 3);
+        for (var yy2 = cy0 + 10; yy2 >= tipY; yy2--) {
+          var hw2 = Math.round((yy2 - tipY) * (s2 === 0 ? 0.5 : 0.42));
+          px(c, bx - hw2, yy2, hw2 * 2 + 1, 1, P.y);
+        }
+      }
+      px(c, cx0 - 7, cy0 + 11, 2, 2, P.r); px(c, cx0 - 1, cy0 + 11, 2, 2, P.b); px(c, cx0 + 5, cy0 + 11, 2, 2, P.r);
+      px(c, cx0 - 10, cy0 + 6, 1, 1, P.w); px(c, cx0, cy0 + 0, 1, 2, P.w); px(c, cx0 + 10, cy0 + 8, 1, 1, P.w);
+      // 右下长枪
+      line(c, 214, 178, 310, 104, P.k, 5);
+      line(c, 214, 178, 310, 104, P.t, 3);
+      line(c, 214, 178, 310, 104, P.T, 1);
+      // 枪头
+      line(c, 296, 114, 318, 96, P.E, 5);
+      line(c, 297, 113, 318, 96, P.s, 3);
+      px(c, 312, 94, 3, 3, P.w);
+      // 枪缨
+      px(c, 294, 116, 4, 4, P.r); px(c, 290, 120, 4, 4, P.r); px(c, 286, 124, 3, 3, P.R);
+      // 底部渐暗
+      for (var yb = 160; yb < H; yb++) {
+        c.fillStyle = 'rgba(10,8,20,' + (((yb - 160) / 20) * 0.45).toFixed(3) + ')';
+        c.fillRect(0, yb, W, 1);
+      }
+    }
+  });
+
+  // ---- 渲染 ----
+  var bases = [];
+  SCENES.forEach(function (sc, i) {
+    var b = document.createElement('canvas');
+    b.width = W; b.height = H;
+    sc.draw(b.getContext('2d'));
+    bases.push(b);
+  });
+  window.__bases = bases;
+
+  var grid = document.getElementById('grid');
+  var cards = [];
+  SCENES.forEach(function (sc, i) {
+    var card = document.createElement('div');
+    card.className = 'card';
+    var cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    card.appendChild(cv);
+    var cap = document.createElement('div');
+    cap.className = 'cap';
+    cap.innerHTML = '<span class="num">方案 ' + (i + 1) + '</span><span class="name"></span>';
+    cap.querySelector('.name').textContent = sc.name;
+    card.appendChild(cap);
+    var desc = document.createElement('div');
+    desc.className = 'desc';
+    desc.textContent = sc.desc;
+    card.appendChild(desc);
+    card.addEventListener('click', function () { openZoom(i); });
+    grid.appendChild(card);
+    cards.push(cv);
+  });
+
+  var withText = document.getElementById('withText');
+  function paint(cv, i) {
+    var c = cv.getContext('2d');
+    c.imageSmoothingEnabled = false;
+    c.clearRect(0, 0, W, H);
+    c.drawImage(bases[i], 0, 0);
+    if (withText.checked) drawTitleOverlay(c);
+  }
+  function paintAll() { cards.forEach(function (cv, i) { paint(cv, i); }); }
+  withText.addEventListener('change', function () { paintAll(); if (zoomIdx >= 0) paintZoom(zoomIdx); });
+  paintAll();
+
+  // ---- 放大查看 ----
+  var zoom = document.getElementById('zoom'), zcv = document.getElementById('zcv'), zcap = document.getElementById('zcap');
+  var zoomIdx = -1;
+  function paintZoom(i) {
+    var c = zcv.getContext('2d');
+    c.imageSmoothingEnabled = false;
+    c.drawImage(bases[i], 0, 0);
+    if (withText.checked) drawTitleOverlay(c);
+    zcap.innerHTML = '<b>方案 ' + (i + 1) + ' · ' + SCENES[i].name + '</b>' + SCENES[i].desc;
+  }
+  function openZoom(i) { zoomIdx = i; zoom.classList.add('on'); paintZoom(i); }
+  function closeZoom() { zoomIdx = -1; zoom.classList.remove('on'); }
+  document.getElementById('zclose').addEventListener('click', closeZoom);
+  zoom.addEventListener('click', function (e) { if (e.target === zoom) closeZoom(); });
+  window.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeZoom(); });
+
+  // 供外部导出：所有方案（带文字）的 dataURL 列表
+  window.__exportAll = function () {
+    return SCENES.map(function (sc, i) {
+      var cv = document.createElement('canvas');
+      cv.width = W; cv.height = H;
+      var c = cv.getContext('2d');
+      c.imageSmoothingEnabled = false;
+      c.drawImage(bases[i], 0, 0);
+      if (withText.checked) drawTitleOverlay(c);
+      return cv.toDataURL('image/png');
+    });
+  };
+})();
+</script>
+</body>
+</html>

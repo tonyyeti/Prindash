@@ -1181,6 +1181,7 @@
     }
 
     update(dt, game) {
+      if (this.dead) return;
       const p = game.player;
       const dx = p.x - this.x, dy = p.y - this.y, d = Math.hypot(dx, dy) || 1;
       this.time += dt;
@@ -1543,7 +1544,7 @@
       this.kx *= kd;
       this.ky *= kd;
 
-      if (Math.abs(p.x - this.x) < (p.w + this.w) / 2 && Math.abs(p.y - this.y) < (p.h + this.h) / 2
+      if (p.stealthT <= 0 && Math.abs(p.x - this.x) < (p.w + this.w) / 2 && Math.abs(p.y - this.y) < (p.h + this.h) / 2
           && (this.z + this.floor) < p.z + P_HZ && p.z < (this.z + this.floor) + this.hz) {
         p.hurt(game, this.x, this.y, this.t.dmg);
       }
@@ -1754,27 +1755,37 @@
       const dx = p.x - this.x, dy = p.y - this.y, d = Math.hypot(dx, dy) || 1;
       const ux = dx / d, uy = dy / d;
       let tvx = 0, tvy = 0, k = 8;
+      const hidden = p.stealthT > 0;
+      if (hidden) {
+        // 浪人潜行：Boss 同样失去目标，中止正在进行的攻击并停下；晕眩 / 硬直计时照常推进
+        if (this.state === 'lungeWind' || this.state === 'lunge' || this.state === 'sweepWind' || this.state === 'sweep') {
+          this.state = 'chase'; this.st = 0; this.hitDone = false;
+        }
+        if (this.state === 'chase') this.cd = Math.max(this.cd, 0.9);   // 现身后的短暂反应时间
+      }
       if (this.state === 'chase') {
         // 缓慢爬向主角；冷却好了按与主角的距离挑攻击（近身多抬脚扫荡、远了多冲刺），带随机性
         this.facing = Math.atan2(dy, dx);
-        const spd = this.spd || BOSS_CHASE_SPD;
-        tvx = ux * spd; tvy = uy * spd;
-        this.cd -= dt;
-        if (this.cd <= 0 && game.boss && game.boss.phase === 'fight') {
-          const pSweep = d < 70 ? 0.75 : d < 130 ? 0.45 : 0.15;
-          let useSweep = Math.random() < pSweep;
-          // 同一招不能连续用 3 次：已经连用 2 次就强制换另一招
-          if (this.lastAtk === 'sweep' && this.sameCnt >= 2) useSweep = false;
-          else if (this.lastAtk === 'lunge' && this.sameCnt >= 2) useSweep = true;
-          const atk = useSweep ? 'sweep' : 'lunge';
-          if (this.lastAtk === atk) this.sameCnt++;
-          else { this.lastAtk = atk; this.sameCnt = 1; }
-          G.audio.charge();
-          if (useSweep) {
-            this.state = 'sweepWind'; this.st = BOSS_SWEEP_WIND;
-          } else {
-            this.state = 'lungeWind'; this.st = BOSS_LUNGE_WIND;
-            this.cdx = ux; this.cdy = uy;
+        if (!hidden) {
+          const spd = this.spd || BOSS_CHASE_SPD;
+          tvx = ux * spd; tvy = uy * spd;
+          this.cd -= dt;
+          if (this.cd <= 0 && game.boss && game.boss.phase === 'fight') {
+            const pSweep = d < 70 ? 0.75 : d < 130 ? 0.45 : 0.15;
+            let useSweep = Math.random() < pSweep;
+            // 同一招不能连续用 3 次：已经连用 2 次就强制换另一招
+            if (this.lastAtk === 'sweep' && this.sameCnt >= 2) useSweep = false;
+            else if (this.lastAtk === 'lunge' && this.sameCnt >= 2) useSweep = true;
+            const atk = useSweep ? 'sweep' : 'lunge';
+            if (this.lastAtk === atk) this.sameCnt++;
+            else { this.lastAtk = atk; this.sameCnt = 1; }
+            G.audio.charge();
+            if (useSweep) {
+              this.state = 'sweepWind'; this.st = BOSS_SWEEP_WIND;
+            } else {
+              this.state = 'lungeWind'; this.st = BOSS_LUNGE_WIND;
+              this.cdx = ux; this.cdy = uy;
+            }
           }
         }
       } else if (this.state === 'lungeWind') {
@@ -1858,7 +1869,7 @@
         this.state = 'recover'; this.st = BOSS_LUNGE_REST;
       }
       // 接触伤害（晕倒时没有；玩家无敌帧由 p.hurt 内部处理）
-      if (this.state !== 'stun' && Math.abs(p.x - this.x) < (p.w + this.w) / 2 && Math.abs(p.y - this.y) < (p.h + this.h) / 2
+      if (!hidden && this.state !== 'stun' && Math.abs(p.x - this.x) < (p.w + this.w) / 2 && Math.abs(p.y - this.y) < (p.h + this.h) / 2
           && (this.z + this.floor) < p.z + P_HZ && p.z < (this.z + this.floor) + this.hz) {
         p.hurt(game, this.x, this.y, this.t.dmg || 1);
       }

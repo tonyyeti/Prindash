@@ -2,7 +2,7 @@
 // window.MONSTERS：怪物数组，每个怪物：
 //   id      唯一标识（地图 campTypes 里写的就是它）
 //   name    显示名
-//   ai      行为模板：'hop' 追击·蹦跳  /  'brute' 追击·蓄力冲撞  /  'wasp' 悬停·蓄力俯冲  /  'eye' 保持距离·远程弹幕  /  'knight' 追击·蓄力挥砍  /  'caster' 保持中距离·咏唱环形弹幕  /  'lunge' 追击·蓄力突刺  /  'bomber' 贴近·自爆  /  'shield' 举盾推进·盾击
+//   ai      行为模板：'hop' 追击·蹦跳  /  'brute' 追击·蓄力冲撞  /  'wasp' 悬停·蓄力俯冲  /  'eye' 保持距离·远程弹幕  /  'knight' 追击·蓄力挥砍  /  'caster' 保持中距离·咏唱环形弹幕  /  'lunge' 追击·蓄力突刺  /  'bomber' 贴近·自爆  /  'shield' 举盾推进·盾击  /  'boss' Boss 战（巨型洞穴蛛：不进营地，由带 Z 出生点的地图触发 Boss 战）
 //   sw, sh  精灵画布尺寸（宽 × 高，像素格）；frames 里每帧都是 sw × sh 的字符网格
 //   frames  动画帧：字符对应 gfx.js 的调色板（k 黑 w 白 l 肤 s 银 S 灰 b 蓝 … '.' 透明）
 //   params  参数：hp 生命 / speed 速度 / dmg 接触伤害 / kb 被击退系数 / hz 身体 z 区间高度 /
@@ -11,11 +11,11 @@
 (window.MONSTERS = window.MONSTERS || []);
 window.MONSTERS.length = 0;
 window.MONSTERS.push({
-  id: 'slime',
-  name: '史莱姆',
-  ai: 'hop',
+  id: "slime",
+  name: "史莱姆",
+  ai: "hop",
   sw: 14, sh: 11,
-  params: { hp: 2, speed: 34, dmg: 1, kb: 1, hz: 10, zBase: 0, air: false, aggro: 80, xp: 1, w: 12, h: 7, undead: false },
+  params: {"hp":2,"speed":34,"dmg":1,"kb":1,"hz":10,"zBase":0,"air":false,"aggro":80,"xp":1,"w":12,"h":7,"undead":false},
   frames: [
     [
       '....kkkkkk....',
@@ -46,11 +46,11 @@ window.MONSTERS.push({
   ]
 });
 window.MONSTERS.push({
-  id: 'brute',
-  name: '巨汉',
-  ai: 'brute',
+  id: "brute",
+  name: "巨汉",
+  ai: "brute",
   sw: 16, sh: 16,
-  params: { hp: 4, speed: 21, dmg: 2, kb: 0.3, hz: 18, zBase: 0, air: false, aggro: 88, xp: 4, w: 12, h: 9, undead: true },
+  params: {"hp":4,"speed":21,"dmg":2,"kb":0.3,"hz":18,"zBase":0,"air":false,"aggro":88,"xp":4,"w":12,"h":9,"undead":true},
   frames: [
     [
       '..kk........kk..',
@@ -91,11 +91,11 @@ window.MONSTERS.push({
   ]
 });
 window.MONSTERS.push({
-  id: 'wasp',
-  name: '黄蜂',
-  ai: 'wasp',
+  id: "wasp",
+  name: "黄蜂",
+  ai: "wasp",
   sw: 12, sh: 8,
-  params: { hp: 2, speed: 50, dmg: 1, kb: 1.1, hz: 8, zBase: 26, air: true, aggro: 96, xp: 2, w: 10, h: 6, undead: false },
+  params: {"hp":2,"speed":50,"dmg":1,"kb":1.1,"hz":8,"zBase":26,"air":true,"aggro":96,"xp":2,"w":10,"h":6,"undead":false},
   frames: [
     [
       '.kk......kk.',
@@ -120,11 +120,11 @@ window.MONSTERS.push({
   ]
 });
 window.MONSTERS.push({
-  id: 'eye',
-  name: '魔眼',
-  ai: 'eye',
+  id: "eye",
+  name: "魔眼",
+  ai: "eye",
   sw: 12, sh: 12,
-  params: { hp: 2, speed: 34, dmg: 1, kb: 0.8, hz: 10, zBase: 20, air: true, aggro: 100, xp: 2, w: 10, h: 8, undead: true },
+  params: {"hp":2,"speed":34,"dmg":1,"kb":0.8,"hz":10,"zBase":20,"air":true,"aggro":100,"xp":2,"w":10,"h":8,"undead":true},
   frames: [
     [
       '....kkkk....',
@@ -156,13 +156,12 @@ window.MONSTERS.push({
     ]
   ]
 });
-// —— 小岛（沙滩 / 海岸）——
 window.MONSTERS.push({
-  id: 'crab',
-  name: '寄居蟹',
-  ai: 'hop',
+  id: "crab",
+  name: "寄居蟹",
+  ai: "hop",
   sw: 16, sh: 12,
-  params: { hp: 3, speed: 30, dmg: 1, kb: 0.9, hz: 10, zBase: 0, air: false, aggro: 84, xp: 2, w: 14, h: 7, undead: false },
+  params: {"hp":3,"speed":30,"dmg":1,"kb":0.9,"hz":10,"zBase":0,"air":false,"aggro":84,"xp":2,"w":14,"h":7,"undead":false},
   frames: [
     [
       '..kk........kk..',
@@ -195,11 +194,11 @@ window.MONSTERS.push({
   ]
 });
 window.MONSTERS.push({
-  id: 'gull',
-  name: '海鸥',
-  ai: 'wasp',
+  id: "gull",
+  name: "海鸥",
+  ai: "wasp",
   sw: 16, sh: 10,
-  params: { hp: 2, speed: 52, dmg: 1, kb: 1.1, hz: 10, zBase: 28, air: true, aggro: 100, xp: 2, w: 14, h: 6, undead: false },
+  params: {"hp":3,"speed":52,"dmg":1,"kb":1.1,"hz":10,"zBase":28,"air":true,"aggro":100,"xp":2,"w":14,"h":6,"undead":false},
   frames: [
     [
       '.kk..........kk.',
@@ -227,13 +226,12 @@ window.MONSTERS.push({
     ]
   ]
 });
-// —— 森林 ——
 window.MONSTERS.push({
-  id: 'mushroom',
-  name: '毒蘑菇',
-  ai: 'hop',
+  id: "mushroom",
+  name: "毒蘑菇",
+  ai: "hop",
   sw: 14, sh: 12,
-  params: { hp: 2, speed: 32, dmg: 1, kb: 1, hz: 11, zBase: 0, air: false, aggro: 78, xp: 1, w: 12, h: 7, undead: false },
+  params: {"hp":2,"speed":32,"dmg":1,"kb":1,"hz":11,"zBase":0,"air":false,"aggro":78,"xp":1,"w":12,"h":7,"undead":false},
   frames: [
     [
       '....kkkkkk....',
@@ -266,11 +264,11 @@ window.MONSTERS.push({
   ]
 });
 window.MONSTERS.push({
-  id: 'treant',
-  name: '树精',
-  ai: 'brute',
+  id: "treant",
+  name: "树精",
+  ai: "brute",
   sw: 16, sh: 20,
-  params: { hp: 5, speed: 20, dmg: 2, kb: 0.4, hz: 20, zBase: 0, air: false, aggro: 84, xp: 5, w: 14, h: 12, undead: false },
+  params: {"hp":5,"speed":20,"dmg":2,"kb":0.4,"hz":20,"zBase":0,"air":false,"aggro":84,"xp":5,"w":14,"h":12,"undead":false},
   frames: [
     [
       '.....kkkkkk.....',
@@ -318,34 +316,33 @@ window.MONSTERS.push({
     ]
   ]
 });
-// —— 山洞 ——
 window.MONSTERS.push({
-  id: 'bat',
-  name: '蝙蝠',
-  ai: 'wasp',
+  id: "bat",
+  name: "蝙蝠",
+  ai: "wasp",
   sw: 16, sh: 10,
-  params: { hp: 2, speed: 54, dmg: 1, kb: 1.1, hz: 10, zBase: 24, air: true, aggro: 96, xp: 2, w: 14, h: 6, undead: false },
+  params: {"hp":2,"speed":54,"dmg":1,"kb":1.1,"hz":10,"zBase":24,"air":true,"aggro":96,"xp":2,"w":14,"h":6,"undead":false},
   frames: [
     [
       'kk............kk',
-      'kPk..kkkkkk..kPk',
-      'kPPk.kppppk.kPPk',
+      'kPk.kpkkkkpk.kPk',
+      'kPPk.pppppp.kPPk',
       'kPppkppppppkppPk',
       '.kPpkprpprpkPpk.',
-      '..kkkppppppkkk..',
-      '....kpwwwwpk....',
+      '..kkkppssppkkk..',
+      '....kppppppk....',
       '.....kppppk.....',
       '......kppk......',
       '......kkkk......'
     ],
     [
-      '.....kkkkkk.....',
-      '.kk..kppppk..kk.',
+      '....kpkkkkpk....',
+      '.kk..pppppp..kk.',
       'kPPkkppppppkkPPk',
       'kPpPkprpprpkPpPk',
-      '.kPpPkppppkPpPk.',
+      '.kPpPkpsspkPpPk.',
       '..kkkkppppkkkk..',
-      '....kpwwwwpk....',
+      '....kppppppk....',
       '.....kppppk.....',
       '......kppk......',
       '......kkkk......'
@@ -353,11 +350,11 @@ window.MONSTERS.push({
   ]
 });
 window.MONSTERS.push({
-  id: 'golem',
-  name: '石魔',
-  ai: 'brute',
+  id: "golem",
+  name: "石魔",
+  ai: "brute",
   sw: 16, sh: 18,
-  params: { hp: 6, speed: 18, dmg: 2, kb: 0.3, hz: 18, zBase: 0, air: false, aggro: 86, xp: 6, w: 14, h: 11, undead: false },
+  params: {"hp":6,"speed":18,"dmg":2,"kb":0.3,"hz":18,"zBase":0,"air":false,"aggro":86,"xp":6,"w":14,"h":11,"undead":false},
   frames: [
     [
       '...kkkkkkkkkk...',
@@ -401,13 +398,12 @@ window.MONSTERS.push({
     ]
   ]
 });
-// —— 修道院 ——
 window.MONSTERS.push({
-  id: 'monk',
-  name: '堕落修士',
-  ai: 'eye',
+  id: "monk",
+  name: "堕落修士",
+  ai: "eye",
   sw: 14, sh: 16,
-  params: { hp: 3, speed: 34, dmg: 1, kb: 0.8, hz: 14, zBase: 22, air: true, aggro: 100, xp: 3, w: 12, h: 10, undead: true },
+  params: {"hp":3,"speed":34,"dmg":1,"kb":0.8,"hz":14,"zBase":22,"air":true,"aggro":100,"xp":3,"w":12,"h":10,"undead":true},
   frames: [
     [
       '....kkkkkk....',
@@ -448,11 +444,11 @@ window.MONSTERS.push({
   ]
 });
 window.MONSTERS.push({
-  id: 'gargoyle',
-  name: '石像鬼',
-  ai: 'wasp',
+  id: "gargoyle",
+  name: "石像鬼",
+  ai: "wasp",
   sw: 16, sh: 12,
-  params: { hp: 4, speed: 46, dmg: 2, kb: 0.8, hz: 14, zBase: 24, air: true, aggro: 98, xp: 4, w: 14, h: 7, undead: false },
+  params: {"hp":4,"speed":46,"dmg":2,"kb":0.8,"hz":14,"zBase":24,"air":true,"aggro":98,"xp":4,"w":14,"h":7,"undead":false},
   frames: [
     [
       'kk............kk',
@@ -484,13 +480,12 @@ window.MONSTERS.push({
     ]
   ]
 });
-// —— 钢铁堡垒 ——
 window.MONSTERS.push({
-  id: 'clockwork',
-  name: '发条卫兵',
-  ai: 'hop',
+  id: "clockwork",
+  name: "发条卫兵",
+  ai: "hop",
   sw: 14, sh: 14,
-  params: { hp: 4, speed: 36, dmg: 1, kb: 0.7, hz: 13, zBase: 0, air: false, aggro: 88, xp: 3, w: 12, h: 8, undead: false },
+  params: {"hp":4,"speed":36,"dmg":1,"kb":0.7,"hz":13,"zBase":0,"air":false,"aggro":88,"xp":3,"w":12,"h":8,"undead":false},
   frames: [
     [
       '....kkkkkk....',
@@ -527,11 +522,11 @@ window.MONSTERS.push({
   ]
 });
 window.MONSTERS.push({
-  id: 'turret',
-  name: '炮台眼',
-  ai: 'eye',
+  id: "turret",
+  name: "炮台眼",
+  ai: "eye",
   sw: 16, sh: 14,
-  params: { hp: 4, speed: 26, dmg: 1, kb: 0.6, hz: 12, zBase: 22, air: true, aggro: 110, xp: 4, w: 14, h: 8, undead: false },
+  params: {"hp":4,"speed":26,"dmg":1,"kb":0.6,"hz":12,"zBase":22,"air":true,"aggro":110,"xp":4,"w":14,"h":8,"undead":false},
   frames: [
     [
       '...kkkkkkkkkk...',
@@ -567,13 +562,12 @@ window.MONSTERS.push({
     ]
   ]
 });
-// —— 黑暗城堡 ——
 window.MONSTERS.push({
-  id: 'skeleton',
-  name: '骷髅兵',
-  ai: 'hop',
+  id: "skeleton",
+  name: "骷髅兵",
+  ai: "hop",
   sw: 14, sh: 16,
-  params: { hp: 3, speed: 34, dmg: 1, kb: 0.9, hz: 15, zBase: 0, air: false, aggro: 86, xp: 2, w: 12, h: 10, undead: true },
+  params: {"hp":3,"speed":34,"dmg":1,"kb":0.9,"hz":15,"zBase":0,"air":false,"aggro":86,"xp":2,"w":12,"h":10,"undead":true},
   frames: [
     [
       '....kkkkkk....',
@@ -614,11 +608,11 @@ window.MONSTERS.push({
   ]
 });
 window.MONSTERS.push({
-  id: 'darkknight',
-  name: '黑骑士',
-  ai: 'knight',
+  id: "darkknight",
+  name: "黑骑士",
+  ai: "knight",
   sw: 14, sh: 25,
-  params: { hp: 6, speed: 24, dmg: 2, kb: 0.35, hz: 19, zBase: 0, air: false, aggro: 96, xp: 6, w: 14, h: 12, undead: true },
+  params: {"hp":6,"speed":24,"dmg":2,"kb":0.35,"hz":19,"zBase":0,"air":false,"aggro":96,"xp":6,"w":14,"h":12,"undead":true},
   frames: [
     [
       '..............',
@@ -676,13 +670,12 @@ window.MONSTERS.push({
     ]
   ]
 });
-// —— 森林 ——
 window.MONSTERS.push({
-  id: 'wolf',
-  name: '林狼',
-  ai: 'lunge',
+  id: "wolf",
+  name: "林狼",
+  ai: "lunge",
   sw: 16, sh: 12,
-  params: { hp: 3, speed: 46, dmg: 2, kb: 0.9, hz: 11, zBase: 0, air: false, aggro: 92, xp: 3, w: 14, h: 8, undead: false },
+  params: {"hp":3,"speed":46,"dmg":2,"kb":0.9,"hz":11,"zBase":0,"air":false,"aggro":92,"xp":3,"w":14,"h":8,"undead":false},
   frames: [
     [
       '..kk........kk..',
@@ -715,11 +708,11 @@ window.MONSTERS.push({
   ]
 });
 window.MONSTERS.push({
-  id: 'sporepod',
-  name: '孢囊怪',
-  ai: 'bomber',
+  id: "sporepod",
+  name: "孢囊怪",
+  ai: "bomber",
   sw: 14, sh: 12,
-  params: { hp: 2, speed: 42, dmg: 2, kb: 1, hz: 11, zBase: 0, air: false, aggro: 88, xp: 3, w: 12, h: 8, undead: false },
+  params: {"hp":2,"speed":42,"dmg":2,"kb":1,"hz":11,"zBase":0,"air":false,"aggro":88,"xp":3,"w":12,"h":8,"undead":false},
   frames: [
     [
       '....kkkkkk....',
@@ -751,23 +744,22 @@ window.MONSTERS.push({
     ]
   ]
 });
-// —— 山洞 ——
 window.MONSTERS.push({
-  id: 'spider',
-  name: '洞穴蛛',
-  ai: 'lunge',
+  id: "spider",
+  name: "洞穴蛛",
+  ai: "lunge",
   sw: 14, sh: 10,
-  params: { hp: 2, speed: 42, dmg: 1, kb: 1, hz: 9, zBase: 0, air: false, aggro: 88, xp: 2, w: 12, h: 7, undead: false },
+  params: {"hp":3,"speed":42,"dmg":1,"kb":1,"hz":9,"zBase":0,"air":false,"aggro":88,"xp":2,"w":12,"h":7,"undead":false},
   frames: [
     [
       '.k..........k.',
       '..k...pp...k..',
       '..kk.kPPk.kk..',
       '...kkPPPPkk...',
-      '..kPrPPPPrPk..',
-      '..kPPkPPkPPk..',
-      '..kPPkwwkPPk..',
-      '...kPPPPPPk...',
+      '.kkPPPwwPPPkk.',
+      'k.kPPwrrwPPk.k',
+      '.kkPPwrrwPPkk.',
+      'k..kPPwwPPk..k',
       '..k.kPPPPk.k..',
       '.k...kkkk...k.'
     ],
@@ -777,20 +769,20 @@ window.MONSTERS.push({
       '..k...pp...k..',
       '..kk.kPPk.kk..',
       '...kkPPPPkk...',
-      '..kPrPPPPrPk..',
-      '..kPPkwwkPPk..',
-      '...kPPPPPPk...',
+      '..kPPwwwwPPk..',
+      '..kPPwrrwPPk..',
+      '...kPPwwPPk...',
       '...kkPPPPkk...',
       '....kkkkkk....'
     ]
   ]
 });
 window.MONSTERS.push({
-  id: 'crystal',
-  name: '晶簇妖',
-  ai: 'caster',
+  id: "crystal",
+  name: "晶簇妖",
+  ai: "caster",
   sw: 12, sh: 14,
-  params: { hp: 3, speed: 22, dmg: 1, kb: 0.5, hz: 14, zBase: 0, air: false, aggro: 100, xp: 4, w: 12, h: 10, undead: false },
+  params: {"hp":3,"speed":22,"dmg":1,"kb":0.5,"hz":14,"zBase":0,"air":false,"aggro":100,"xp":4,"w":12,"h":10,"undead":false},
   frames: [
     [
       '.....kk.....',
@@ -826,13 +818,12 @@ window.MONSTERS.push({
     ]
   ]
 });
-// —— 修道院 ——
 window.MONSTERS.push({
-  id: 'chorister',
-  name: '唱诗幽魂',
-  ai: 'caster',
+  id: "chorister",
+  name: "唱诗幽魂",
+  ai: "caster",
   sw: 12, sh: 14,
-  params: { hp: 3, speed: 24, dmg: 1, kb: 0.7, hz: 14, zBase: 0, air: false, aggro: 104, xp: 4, w: 12, h: 10, undead: true },
+  params: {"hp":3,"speed":24,"dmg":1,"kb":0.7,"hz":14,"zBase":0,"air":false,"aggro":104,"xp":4,"w":12,"h":10,"undead":true},
   frames: [
     [
       '...kkkkkk...',
@@ -869,11 +860,11 @@ window.MONSTERS.push({
   ]
 });
 window.MONSTERS.push({
-  id: 'iconward',
-  name: '圣像盾卫',
-  ai: 'shield',
+  id: "iconward",
+  name: "圣像盾卫",
+  ai: "shield",
   sw: 16, sh: 18,
-  params: { hp: 5, speed: 20, dmg: 2, kb: 0.35, hz: 18, zBase: 0, air: false, aggro: 86, xp: 5, w: 14, h: 11, undead: false },
+  params: {"hp":5,"speed":20,"dmg":2,"kb":0.35,"hz":18,"zBase":0,"air":false,"aggro":86,"xp":5,"w":14,"h":11,"undead":false},
   frames: [
     [
       '.....kkkkkk.....',
@@ -917,13 +908,12 @@ window.MONSTERS.push({
     ]
   ]
 });
-// —— 钢铁堡垒 ——
 window.MONSTERS.push({
-  id: 'steambomb',
-  name: '蒸汽爆弹',
-  ai: 'bomber',
+  id: "steambomb",
+  name: "蒸汽爆弹",
+  ai: "bomber",
   sw: 12, sh: 12,
-  params: { hp: 2, speed: 46, dmg: 2, kb: 0.8, hz: 12, zBase: 0, air: false, aggro: 90, xp: 3, w: 12, h: 9, undead: false },
+  params: {"hp":2,"speed":46,"dmg":2,"kb":0.8,"hz":12,"zBase":0,"air":false,"aggro":90,"xp":3,"w":12,"h":9,"undead":false},
   frames: [
     [
       '....kkkk....',
@@ -956,11 +946,11 @@ window.MONSTERS.push({
   ]
 });
 window.MONSTERS.push({
-  id: 'bulwark',
-  name: '铁壁盾卫',
-  ai: 'shield',
+  id: "bulwark",
+  name: "铁壁盾卫",
+  ai: "shield",
   sw: 16, sh: 18,
-  params: { hp: 6, speed: 18, dmg: 2, kb: 0.3, hz: 19, zBase: 0, air: false, aggro: 88, xp: 6, w: 14, h: 12, undead: false },
+  params: {"hp":6,"speed":18,"dmg":2,"kb":0.3,"hz":19,"zBase":0,"air":false,"aggro":88,"xp":6,"w":14,"h":12,"undead":false},
   frames: [
     [
       '.....kkkkkk.....',
@@ -1004,13 +994,12 @@ window.MONSTERS.push({
     ]
   ]
 });
-// —— 黑暗城堡 ——
 window.MONSTERS.push({
-  id: 'necromancer',
-  name: '死灵术士',
-  ai: 'eye',
+  id: "necromancer",
+  name: "死灵术士",
+  ai: "eye",
   sw: 14, sh: 16,
-  params: { hp: 4, speed: 22, dmg: 1, kb: 0.6, hz: 15, zBase: 18, air: true, aggro: 108, xp: 5, w: 12, h: 10, undead: true },
+  params: {"hp":4,"speed":22,"dmg":1,"kb":0.6,"hz":15,"zBase":18,"air":true,"aggro":108,"xp":5,"w":12,"h":10,"undead":true},
   frames: [
     [
       '......kk......',
@@ -1051,11 +1040,11 @@ window.MONSTERS.push({
   ]
 });
 window.MONSTERS.push({
-  id: 'bonegolem',
-  name: '骸骨魔像',
-  ai: 'brute',
+  id: "bonegolem",
+  name: "骸骨魔像",
+  ai: "brute",
   sw: 16, sh: 20,
-  params: { hp: 6, speed: 17, dmg: 2, kb: 0.3, hz: 20, zBase: 0, air: false, aggro: 86, xp: 6, w: 14, h: 12, undead: true },
+  params: {"hp":6,"speed":17,"dmg":2,"kb":0.3,"hz":20,"zBase":0,"air":false,"aggro":86,"xp":6,"w":14,"h":12,"undead":true},
   frames: [
     [
       '....kkkkkkkk....',
@@ -1103,7 +1092,6 @@ window.MONSTERS.push({
     ]
   ]
 });
-
 window.MONSTERS.push({
   id: "boss_spider",
   name: "盘踞在试炼洞穴的巨型洞穴蛛",
@@ -1112,56 +1100,56 @@ window.MONSTERS.push({
   params: {"hp":20,"speed":40,"dmg":1,"kb":0,"hz":24,"zBase":0,"air":false,"aggro":999,"xp":50,"w":60,"h":36,"undead":false},
   frames: [
     [
-      '......kkk....................................................kkk......',
-      '.....kkkkkk................................................kkkkkk.....',
-      '.....kkpkkkk..............................................kkkkPkk.....',
-      '.....kkkPkkkk............................................kkkkPkkk.....',
-      '......kkkPkkkk..........................................kkkkPkkk......',
-      '......kkkkPkkkk...............pppppppppp...............kkkkPkkkk......',
-      '.......kkkkPkkkk..............pppppppppp..............kkkkPkkkk.......',
-      '........kkkkPkkkk.............pppppppppp.............kkkkpkkkk........',
-      '.........kkkPPPkkk............pppppppppp............kkkPPPkkk.........',
-      '.........kkkPPPPkkk...........pppppppppp...........kkkPPPPkkk.........',
-      '.........kkPPPPPPkkk.....kkkkkPPPPPPPPPPkkkkk.....kkkPPPPPPkk.........',
-      '.........kkPPPPPPPkkk....kkkkkPPPPPPPPPPkkkkk....kkkPPPPPPPkk.........',
-      '.........kkPPPPPPPPkkk...kkkkkPPPPPPPPPPkkkkk....kkPpPPPPPPkk.........',
-      '.........kkkPPPPPPPPkkk..kkkkkPPPPPPPPPPkkkkk....kkPPPPPPPkkk.........',
-      '..........kkkPPPPPPPPkkk.kkkkkPPPPPPPPPPkkkkk....kkPPPkkkkkk..........',
-      '...........kkkPPPPPPPPkkkPPPPPPPPPPPPPPPPPPPPkkkkkkPPPkkkkk...........',
-      '............kkkPPPPkPPPkkkPPPPPPPPPPPPPPPPPPPkkkkkkPPPkk..............',
-      '.............kkkPPPkkPPPkkPPPPPPPPPPPPPPPPPPPkkkkkkPPPkk..............',
-      '..............kkkPkkkkPkkkPPPPPPPPPPPPPPPPPPPkkkkkkkPkkk..............',
-      '......kkkkkkkk.kkkkkkkkkkPPPPPPPPPPPPPPPPPPPPkkkkkkkkkk......kkk......',
-      '.....kkkkkkkkkkPkkkPPkkkPPPPPPwwwwwwwwwePPPPPPPPPPPkkkPkkkkkkkkkk.....',
-      '....kkkPPPPPPkkkPPPPPPPPPPPPPPwwwwwwwwwePPPPPPPPPPPPPPPkkkkkkkPkkk....',
-      '...kkkPPPPPPPPkkPPPPPPPPPPPPPPwwwwwwwwwePPPPPPPPPPPPPPPkkkkkkPpPkkk...',
-      '..kkkkPPPPPPPkkkPPPPPPPPPPPPPPwwwwwwwwwePPPPPPPPPPPPPPPkkkkkkkPPkkkk..',
-      '.kkkkPkkPPPkkkkPPPPPPPPPPPPPPPssssssssssPPPPPPPPPPPPPPPkkkkkkkkkPkkkk.',
-      '.kkkPkkkkPPPkkkPPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPkkkkk.kkkkPkkk.',
-      'kkkPkkkkkkPPPkkkPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPkkkkk..kkkkPkkk',
-      'kkPkkkk.kkkPPPkkPPPPPPPPPwwwwerrsmrrrrrRwwwwePPPPPPPPPPkkkkk...kkkkPkk',
-      'kkkPkkkkkkPPPkkkPPPPPPPPPwwwwerrmmrrrrrRwwwwePPPPPPPPPPkkkkk..kkkkPkkk',
-      '.kkkPkkkkPPPkkkPPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPkkkkk.kkkkPkkk.',
-      '.kkkkPkkPPPkkkkPPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPkkkkkkkkkPkkkk.',
-      '..kkkkPPPPPPPkkkPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPkkkkkkkPPkkkk..',
-      '...kkkPpPPPPPPkkPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPkkkkkkPPPkkk...',
-      '..kkkkPPPPPPPkkkPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPkkkkkkkPPkkkk..',
-      '.kkkkPkkkkkkkkkPkkkPPPPPPsssssRRRRRRRRRRsssssPPPPPPPPPPkkkkkkkkkPkkkk.',
-      '.kkkPkkkkkkkkk.kkkkkPPPPPPPPPPwwwwwwwwwePPPPPPPPPPkkkkk......kkkkPkkk.',
-      'kkkPkkkk......kkkPkkkPPPPPPPPPwwwwwwwwwePPPPPPPPPPkkkkk.......kkkkPkkk',
-      'kkPkkkk......kkkPPPkkPPPPPPPPPwwwwwwwwwePPPPPPPPPPkkkkk........kkkkpkk',
-      'kkkkkk......kkkPPPkkkPPPPPPPPPwwwwwwwwwePPPPPPPPPPkkkkk.........kkkkkk',
-      '.kkk.......kkkPPPkkkPPPPPPPPPPssssssssssPPPPPPPPPPkkkkk.kkk.......kkk.',
-      '..........kkkPPPkkk.kkkkkPPPPPPPPPPPPPPPPPPPPkkkkk.....kkkkk..........',
-      '.........kkkPPPkkk..kkkkkPPPPPPPPPPPPPPPPPPPPkkkkk....kkkPkkk.........',
-      '........kkkPPPkkk...kkkkkPPPPPPPPPPPPPPPPPPPPkkkkk....kkPPPkkk........',
-      '.......kkkkPPkkk....kkkkkPPPPPPPPPPPPPPPPPPPPkkkkk....kkkPPkkkk.......',
-      '......kkkkPkkkk.....kkkkkPPPPPPPPPPPPPPPPPPPPkkkkk.....kkkkPkkkk......',
-      '......kkkPkkkk...........kkkkkkkkkkkkkkkkkkkk...........kkkkPkkk......',
-      '.....kkkPkkkk............kkkkkkkkkkkkkkkkkkkk............kkkkPkkk.....',
-      '.....kkpkkkk.............kkkkkkkkkkkkkkkkkkkk.............kkkkPkk.....',
-      '.....kkkkkk..............kkkkkkkkkkkkkkkkkkkk..............kkkkkk.....',
-      '......kkk................kkkkkkkkkkkkkkkkkkkk................kkk......'
+      '......................................................................',
+      '.....k.k......................................................kk......',
+      '......kpk....................................................kpk......',
+      '.......kpk..................................................kpk.......',
+      '........kpk..................kkkkkkkkkkkk..................kpk........',
+      '.........kpk.................kppppppppppk.................kpk.........',
+      '.........kkpk................kppRppppRppk................kpk..........',
+      '..........kkpk...............kppppppppppk..............kkpk...........',
+      '...........kPPkk.............kpppRRRRpppk.............kPPPk...........',
+      '...........kPPPPk............kpRpRppRpRpk............kPPPPk...........',
+      '...........kPPPPPk...........kPPPPPPPPPPk...........kPPPPPk...........',
+      '............kPPPPPk..........kpppPPPPpppk.........kkPPPPPkk...........',
+      '.............kPPPpPk.........kPPPpPPpPPPk.........kPpPPPkk............',
+      '..............kPPPPk.........kPPPpPPpPPPk.........kPPPPkk.............',
+      '...............kPPPk.....kkkkkPPPPppPPPPkkkkk.....kPPPkk..............',
+      '...............kPPPk....kPPPPPPPPPPPPPPPPPPPPk....kPPPk...............',
+      '...............kPPPPk...kppppppPPPPPPPPppppppk...kPPPPk...............',
+      '...............kPPPPPk..kPPPPPPpPPPPPPpPPPPPPk..kPPPPPk...............',
+      '................kPPPPPk.kPPPPPPPppppppPPPPPPPk.kPPPPPk................',
+      '...............kkkPPPPkkkPPPPPPPPPPPPPPPPPPPPkkkPPPPkkk...............',
+      '.......kkkkkkk.kPPPPPPPPPPPPPPwwwwwwwwwePPPPPPPPPPPPPPk.kkkkkkk.......',
+      '......kPPPPPPPkPPPPPPPPPPPPPPPwwwwwwwwwePPPPPPPPPPPPPPPkPPPPPPPk......',
+      '.....kPPPPPPPPkpppppppppppPPPPwwwwwwwwwePPPPpppppppppppkPPPPPPPPk.....',
+      '.....kPPkkkkkPPPPPPPPPPPPpppPPwwwwwwwwwePPpppPPPPPPPPPPPPkkkkkPPk.....',
+      '....kpkk.....kPPPPPPPPPPPPPPPPssssssssssPPPPPPPPPPPPPPPPkk....kkpk....',
+      '...kpk.......kkPPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPkk......kkpkk..',
+      '..kpk.........kPPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPk........kkpk..',
+      '.kpk..........kPPPPPPPPPPwwwwerrsmrrrrrRwwwwePPPPPPPPPPk.........kkpk.',
+      '.kk...........kPPPPPPPPPPwwwwerrmmrrrrrRwwwwePPPPPPPPPPk...........kk.',
+      '...........kkkkPPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPkkkkk..........',
+      '.......kkkkPPPPPPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPPPPPkkkk.......',
+      '.....kkkPPPPPPPPPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPPPPPPPPkk......',
+      '.....kPPPPPkk.kPPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPkkkkPPPPPk.....',
+      '....kkPPkkk...kPPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPk...kkkPPk.....',
+      '....kpkk......kPPPPPPPPPPsssssRRRRRRRRRRsssssPPPPPPPPPPk......kkpk....',
+      '...kpkk........kkkPPPPPPPPPPPPwwwwwwwwwePPPPPPPPPPPPkkk.........kpk...',
+      '..kpk..........kkPPPPPPPPPPPPPwwwwwwwwwePPPPPPPPPPPPPk...........kpk..',
+      '.kpk..........kkPPPPPPPPPPPPPPwwwwwwwwwePPPPPPPPPPPPPPk...........kpk.',
+      '.kk..........kkPPPkkPPPPPPPPPPwwwwwwwwwePPPPPPPPPPkkPPPk...........kk.',
+      '............kkPPPkkkPPPPPPPPPPssssssssssPPPPPPPPPPk.kPPPk.............',
+      '...........kkPPPkk..kkkkkPPPPPPPPPPPPPPPPPPPPkkkkk...kPPPk............',
+      '..........kkPPPk........kPPPPPPPPPPPPPPPPPPPPk........kPPPk...........',
+      '..........kPPPk.........kPPPPPPPPPPPPPPPPPPPPk.........kPPPk..........',
+      '.........kkPPkk.........kPPPPPPPPPPPPPPPPPPPPk..........kPPk..........',
+      '........kkpkk...........kPPPPPPPPPPPPPPPPPPPPk...........kkpk.........',
+      '.......kkpk..............kkkkkkkkkkkkkkkkkkkk..............kpk........',
+      '.......kpkk.................................................kpk.......',
+      '......kpkk...................................................kpk......',
+      '......kkk.....................................................kk......',
+      '......................................................................'
     ],
     [
       '......................................................................',
@@ -1169,51 +1157,51 @@ window.MONSTERS.push({
       '......................................................................',
       '......................................................................',
       '......................................................................',
-      '......kkk....................................................kkk......',
-      '.....kkkkkk................................................kkkkkk.....',
-      '.....kkpkkkk..............................................kkkkPkk.....',
-      '.....kkkPkkkk............................................kkkkPkkk.....',
-      '......kkkPkkkk..........................................kkkkPkkk......',
-      '......kkkkPkkkk...............pppppppppp...............kkkkPkkkk......',
-      '.......kkkkPkkkk..............pppppppppp..............kkkkPkkkk.......',
-      '........kkkkPkkkk.............pppppppppp.............kkkkpkkkk........',
-      '.........kkkPPPkkk............pppppppppp............kkkPPPkkk.........',
-      '.........kkkPPPPkkk...........pppppppppp...........kkkPPPPkkk.........',
-      '.........kkPPPPPPkkk.....kkkkkPPPPPPPPPPkkkkk.....kkkPPPPPPkk.........',
-      '.........kkPPPPPPPkkk....kkkkkPPPPPPPPPPkkkkk....kkkPPPPPPPkk.........',
-      '.........kkPPPPPPPPkkk...kkkkkPPPPPPPPPPkkkkk....kkPpPPPPPPkk.........',
-      '.........kkkPPPPPPPPkkk..kkkkkPPPPPPPPPPkkkkk....kkPPPPPPPkkk.........',
-      '..........kkkPPPPPPPPkkk.kkkkkPPPPPPPPPPkkkkk....kkPPPkkkkkk..........',
-      '...........kkkPPPPPPPPkkkPPPPPPPPPPPPPPPPPPPPkkkkkkPPPkkkkk...........',
-      '............kkkPPPPkPPPkkkPPPPPPPPPPPPPPPPPPPkkkkkkPPPkk..............',
-      '.............kkkPPPkkPPPkkPPPPPPPPPPPPPPPPPPPkkkkkkPPPkk..............',
-      '..............kkkPkkkkPkkkPPPPPPPPPPPPPPPPPPPkkkkkkkPkkk..............',
-      '...............kkkkkkkkkkPPPPPPPPPPPPPPPPPPPPkkkkkkkkkk...............',
-      '..........kkkkkPkkkPPkkkPwwwwwwwwwwwwwwwwwwwePPPPPPkkkPkkkkk..........',
-      '..........kkkkkPPPPPPPPPPwwwwwwwwwwwwwwwwwwwePPPPPPPPPPkkkkk..........',
-      '..........kkkkkPPPPPPPPPPwwwwwwwwwwwwwwwwwwwePPPPPPPPPPkkkkk..........',
-      '..........kkkkkPPPPPPPPPPwwwwwwwwwwwwwwwwwwwePPPPPPPPPPkkkkk..........',
-      '..........kkkkkPPPPPPPPPPwwwwwsssssssssswwwwePPPPPPPPPPkkkkk..........',
-      '..........kkkkkPPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPkkkkk..........',
-      '..........kkkkkPPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPkkkkk..........',
-      '..........kkkkkPPPPPPPPPPwwwwerrsmrrrrrRwwwwePPPPPPPPPPkkkkk..........',
-      '..........kkkkkPPPPPPPPPPwwwwerrmmrrrrrRwwwwePPPPPPPPPPkkkkk..........',
-      '..........kkkkkPPPPPPPPPPsssssRRRRRRRRRRsssssPPPPPPPPPPkkkkk..........',
+      '......................................................................',
+      '......kk......................................................kk......',
+      '......kpk....................................................kpk......',
+      '.......kpk..................................................kpk.......',
+      '........kpk..................kkkkkkkkkkkk..................kpk........',
+      '.........kpk.................kppppppppppk.................kpk.........',
+      '..........kpk................kppRppppRppk................kpk..........',
+      '...........kpk...............kppppppppppk..............kkpk...........',
+      '...........kPPk..............kpppRRRRpppk.............kPPPk...........',
+      '...........kPPPk.............kpRpRppRpRpk............kPPPPk...........',
+      '...........kPPPPk............kPPPPPPPPPPk...........kPPPPPk...........',
+      '............kPPPPk...........kpppPPPPpppk..........kPPPPPk............',
+      '.............kPPPPk..........kPPPpPPpPPPk.........kPpPPPk.............',
+      '..............kPPPPk.........kPPPpPPpPPPk........kkPPPPk..............',
+      '...............kPPPPk....kkkkkPPPPppPPPPkkkkk....kPPPPkk..............',
+      '...............kPPPPk...kPPPPPPPPPPPPPPPPPPPP....kPPPPk...............',
+      '...............kPPPPk...kppppppPPPPPPPPppppppk...kPPPPk...............',
+      '...............kPPPPk...kPPPPPPpPPPPPPpPPPPPPk...kPPPPk...............',
+      '...............kPPPPk...kPPPPPPPppppppPPPPPPPk...kPPPPk...............',
+      '...............kPPPPkkkkkPPPPPPPPPPPPPPPPPPPPkkkkkPPPPk...............',
+      '..............kPPPPPPPPPPwwwwwwwwwwwwwwwwwwwePPPPPPPPPPk..............',
+      '..............kpppppppppPwwwwwwwwwwwwwwwwwwwePpppppppppk..............',
+      '..............kPPPPPPPPPPwwwwwwwwwwwwwwwwwwwePPPPPPPPPPk..............',
+      '..............kPPPPPPPPPPwwwwwwwwwwwwwwwwwwwePPPPPPPPPPk..............',
+      '..............kPPPPPPPPPPwwwwwsssssssssswwwwePPPPPPPPPPk..............',
+      '..............kPPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPk..............',
+      '..............kPPPPPPPPPPwwwwerrrrrrrrrRwwwwePPPPPPPPPPk..............',
+      '..............kPPPPPPPPPPwwwwerrsmrrrrrRwwwwePPPPPPPPPPk..............',
+      '..............kPPPPPPPPPPwwwwerrmmrrrrrRwwwwePPPPPPPPPPk..............',
+      '..............kPPPPPPPPPPsssssRRRRRRRRRRsssssPPPPPPPPPPk..............',
       '...............kkkkkPPPPPPPPPPwwwwwwwwwePPPPPPPPPPkkkkk...............',
-      '...............kkkkkPPPPPPPPPPwwwwwwwwwePPPPPPPPPPkkkkk...............',
-      '...............kkkkkPPPPPPPPPPwwwwwwwwwePPPPPPPPPPkkkkk...............',
-      '...............kkkkkPPPPPPPPPPwwwwwwwwwePPPPPPPPPPkkkkk...............',
-      '...............kkkkkPPPPPPPPPPssssssssssPPPPPPPPPPkkkkk...............',
-      '...............kkkkkkkkkkPPPPPPPPPPPPPPPPPPPPkkkkkkkkkk...............',
-      '...............kkkkkkkkkkPPPPPPPPPPPPPPPPPPPPkkkkkkkkkk...............',
-      '...............kkkkkkkkkkPPPPPPPPPPPPPPPPPPPPkkkkkkkkkk...............',
-      '...............kkkkkkkkkkPPPPPPPPPPPPPPPPPPPPkkkkkkkkkk...............',
-      '...............kkkkkkkkkkPPPPPPPPPPPPPPPPPPPPkkkkkkkkkk...............',
-      '....................kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk....................',
-      '....................kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk....................',
-      '....................kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk....................',
-      '....................kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk....................',
-      '....................kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk....................'
+      '...................kPPPPPPPPPPwwwwwwwwwePPPPPPPPPPk...................',
+      '...................kPPPPPPPPPPwwwwwwwwwePPPPPPPPPPk...................',
+      '...................kPPPPPPPPPPwwwwwwwwwePPPPPPPPPPk...................',
+      '...................kPPPPPPPPPPssssssssssPPPPPPPPPPk...................',
+      '...................kkkkkkPPPPPPPPPPPPPPPPPPPPkkkkkk...................',
+      '........................kPPPPPPPPPPPPPPPPPPPPk........................',
+      '........................kPPPPPPPPPPPPPPPPPPPPk........................',
+      '........................kPPPPPPPPPPPPPPPPPPPPk........................',
+      '........................kPPPPPPPPPPPPPPPPPPPPk........................',
+      '........................kkkkkkkkkkkkkkkkkkkkkk........................',
+      '......................................................................',
+      '......................................................................',
+      '......................................................................',
+      '......................................................................'
     ]
   ]
 });

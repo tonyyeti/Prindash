@@ -390,7 +390,7 @@ window.ITEMS = [
   {
     id: "n_royal", slot: "neck", name: "皇家项链",
     hp: 1, atk: 0, price: 300,
-    desc: "血量上限 +1 颗心",
+    desc: "皇室日常佩戴的项链，镶嵌着璀璨的蓝宝石 。（血量上限增加 1 颗心）",
     fx: {},
     icon: [
       '............',

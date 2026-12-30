@@ -26,22 +26,31 @@
 
   // ================= 存档：每个档位一份（localStorage + 真实文件） =================
   const SAVE_KEY = 'dashblade.save.';
-  // 已击败的 Boss（地图 id → 1）：击败瞬间就单独记一份（不依赖篝火存档）——之后返回标题 / 刷新页面 / DEV 再次进入该房间，
-  // 都不再播 Boss 登场对话、Boss 不会复活，只显示地图名字横幅；只有 NEW GAME 开新游戏时才清空
-  const BOSS_KILL_KEY = 'dashblade.bosskill';
-  function bossKillStoreLoad() {
+  // 已击败的 Boss（地图 id → 1）：按存档档位各记一份（不依赖篝火存档）——之后在同一档位返回标题 / 刷新页面 / 再次进入该房间，
+  // 都不再播 Boss 登场对话、Boss 不会复活，只显示地图名字横幅；不会串到其它存档档位，NEW GAME 只清空当前档位
+  const BOSS_KILL_KEY = 'dashblade.bosskill';   // 旧版全局键，仅用于清理
+  const BOSS_KILL_PREFIX = 'dashblade.bosskill.';
+  function bossKillScope(slot) { return (typeof slot === 'number' && slot >= 0) ? String(slot | 0) : 'dev'; }
+  function bossKillStoreKey(slot) { return BOSS_KILL_PREFIX + bossKillScope(slot); }
+  function bossKillStoreLoad(slot) {
     const o = {};
     try {
-      const s = JSON.parse(localStorage.getItem(BOSS_KILL_KEY) || '{}');
+      const s = JSON.parse(localStorage.getItem(bossKillStoreKey(slot)) || '{}');
       if (s && typeof s === 'object') for (const k in s) if (s[k]) o[k] = 1;
     } catch (e) { /* 存储不可用时忽略 */ }
     return o;
   }
-  function bossKillStoreAdd(key) {
-    const o = bossKillStoreLoad();
+  function bossKillStoreAdd(slot, key) {
+    const o = bossKillStoreLoad(slot);
     if (o[key]) return;
     o[key] = 1;
-    try { localStorage.setItem(BOSS_KILL_KEY, JSON.stringify(o)); } catch (e) { /* 存储不可用时忽略 */ }
+    try { localStorage.setItem(bossKillStoreKey(slot), JSON.stringify(o)); } catch (e) { /* 存储不可用时忽略 */ }
+  }
+  function bossKillStoreClear(slot) {
+    try {
+      localStorage.removeItem(bossKillStoreKey(slot));
+      localStorage.removeItem(BOSS_KILL_KEY);   // 清理旧版全局记录，避免继续影响新逻辑
+    } catch (e) { /* 存储不可用时忽略 */ }
   }
   const MAIN_Y0 = 92, MAIN_STEP = 22;   // 标题主菜单两行的位置
   const SLOT_Y0 = 104, SLOT_STEP = 14;  // 选档/删档子菜单 3 个档位行的位置
@@ -324,7 +333,7 @@
     game.saveIdx = (s.saveIdx | 0) >= 0 ? (s.saveIdx | 0) : -1;
     game.bossKilled = {};
     if (s.bossKilled && typeof s.bossKilled === 'object') for (const k in s.bossKilled) if (s.bossKilled[k]) game.bossKilled[k] = 1;
-    { const bk = bossKillStoreLoad(); for (const k in bk) game.bossKilled[k] = 1; }   // 击败后立刻记下的 Boss（存档可能是在击败之前存的）
+    { const bk = bossKillStoreLoad(game.slot); for (const k in bk) game.bossKilled[k] = 1; }   // 本档位击败后立刻记下的 Boss（存档可能是在击败之前存的）
     enterMap(game.saveMap);
     if (game.saveIdx >= game.saves.length) game.saveIdx = -1;
     if (game.saveIdx >= 0) game.saves[game.saveIdx].lit = true;
@@ -460,6 +469,7 @@
     try {
       localStorage.removeItem(SAVE_KEY + (k + 1));
     } catch (e) { /* 忽略 */ }
+    bossKillStoreClear(k);
     refreshSlots();
     deleteSlotFile(k);
   }
@@ -1355,7 +1365,7 @@
         // Boss 死亡：先原地冒几缕白烟（镜头看它）→ 再喷出 50 个怪物碎片被主角吸收（镜头回主角）→ 然后切镜头去梯子逐格出现 → 回主角前全程锁定主角
         B.phase = 'smoke'; B.t = 0;
         game.bossKilled[B.key] = 1;
-        bossKillStoreAdd(B.key);   // 立刻记下已击败（刷新页面 / 返回标题再进该房间也不再播登场对话）
+        bossKillStoreAdd(game.slot, B.key);   // 立刻记下本档位已击败（刷新页面 / 返回标题再进该房间也不再播登场对话）
         const ei = game.enemies.indexOf(b);
         if (ei >= 0) game.enemies.splice(ei, 1);
         // 4 个冒白烟的位置（围绕 Boss 身体错开，位置 / 起烟延迟 / 大小带点随机）
@@ -1561,8 +1571,8 @@
     game.npcTalked = {};
     game.unlockedCaves = {};
     game.bossKilled = {};
-    if (keepBoss) game.bossKilled = bossKillStoreLoad();
-    else { try { localStorage.removeItem(BOSS_KILL_KEY); } catch (e) { /* 存储不可用时忽略 */ } }
+    if (keepBoss) game.bossKilled = bossKillStoreLoad(game.slot);
+    else bossKillStoreClear(game.slot);
     game.boss = null;
     game.ladderReveal = null;
     game.trial = null;
@@ -1958,14 +1968,14 @@
       }
     }
 
-    for (const e of game.enemies) e.update(dt, game);
+    for (const e of game.enemies) if (!e.dead) e.update(dt, game);
 
     // 敌人之间、敌人与主角之间互相推开，避免叠在一起
     const es = game.enemies;
     for (let i = 0; i < es.length; i++) {
       for (let j = i + 1; j < es.length; j++) {
         const a = es[i], b = es[j];
-        if (a.isBoss || b.isBoss) continue;   // Boss 体型巨大、不会被敌人 / 主角推来推去
+        if (a.isBoss || b.isBoss || a.dead || b.dead) continue;   // Boss 体型巨大、不会被敌人 / 主角推来推去；死亡敌人也不再参与推挤
         const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.01;
         const min = (a.w + b.w) / 2;
         if (d < min) {
@@ -1976,7 +1986,7 @@
       }
     }
     for (const e of es) {
-      if (e.isBoss) continue;
+      if (e.isBoss || e.dead) continue;
       const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 0.01;
       const min = (e.w + p.w) / 2;
       if (d < min) G.world.move(e, (dx / d) * (min - d), (dy / d) * (min - d));

@@ -91,7 +91,7 @@
   <input type="text" id="chestitems" placeholder="例如：h_pearl">
   <div id="chestinfo" class="tip" style="margin-top:2px;color:#8fd8ff"></div>
   <div id="pos"></div>
-  <div class="lab">路口连接（每个路口 = 连成一片的 E；多格路口整体选一个同长度的路口）</div>
+  <div class="lab">路口连接（每个路口 = 连成一片的 E；多格路口整体选一个同长度的路口；画布上的红色箭头线从当前路口 / 山洞 / 锁洞指向连接目标）</div>
   <div id="links"></div>
   <div class="lab">浮动平台路线（每组连成一片的 u 是一块平台，可单独设方向与格数，来回移动）</div>
   <div id="plats"></div>
@@ -109,6 +109,14 @@
 <script src="js/map0.1.js"></script>
 <script src="js/map0.2.js"></script>
 <script src="js/map100.1.js"></script>
+<script src="js/map1.5.js"></script>
+<script src="js/map1.6.js"></script>
+<script src="js/map1.7.js"></script>
+<script src="js/map1.8.js"></script>
+<script src="js/map1.9.js"></script>
+<script src="js/map1.10.js"></script>
+<script src="js/map1.11.js"></script>
+<script src="js/map1.12.js"></script>
 <script src="js/monsters.js"></script>
 <script>
 (function () {
@@ -134,7 +142,7 @@
   let platRoutes = [];               // 浮动平台路线：第 N 项 { dir: 'right'|'left'|'up'|'down', dist: 格数 }，对应第 N 组连成一片的 u
   let lastPlatGroups = null;         // 上一次 syncPlatRoutes 时的平台分组（同 lastGroups 的用途）
   let lastGroups = null;   // 上一次 syncLinks 时的路口分组（每组 = 该组所有格的 "x,y" 集合），用来在增删路口格后把原连接对应回原来的路口
-  let padL = 0, padT = 0, CW = 0, CH = 0, ghosts = [];
+  let padL = 0, padT = 0, CW = 0, CH = 0, ghosts = [], portalConns = [];
   let tool = '.';
 
   // ---------- 工具栏：按类别分组 ----------
@@ -1005,10 +1013,17 @@
   }
 
   // ---------- 布局与绘制 ----------
+  // 一组路口格的包围盒中心（按格子中心计，返回画布像素坐标）
+  function groupCenter(cells, ox, oy) {
+    let minx = 1e9, maxx = -1, miny = 1e9, maxy = -1;
+    for (const c of cells) { if (c[0] < minx) minx = c[0]; if (c[0] > maxx) maxx = c[0]; if (c[1] < miny) miny = c[1]; if (c[1] > maxy) maxy = c[1]; }
+    return [(ox + (minx + maxx + 1) / 2) * S, (oy + (miny + maxy + 1) / 2) * S];
+  }
   function layout() {
     W = grid[0].length; H = grid.length;
     const groups = portalGroups(grid, W, H);
     const rel = [];
+    const plan = [];   // 每条连接暂存：{ src, target, ghost }，等 padL / padT 算好后再转成画布坐标
     // 把一张被连接的地图按方向摆到当前地图外侧并让连接格对齐到当前路口处；同一侧有多张邻图时沿向外的方向依次错开，互不重叠
     const addGhost = (g2, w2, h2, d, s, tp, id, mapIdx) => {
       let ox, oy;
@@ -1024,11 +1039,18 @@
         else if (d === 'right') ox = hit.ox + hit.w;
         else ox = hit.ox - w2;
       }
-      rel.push({ g: g2, w: w2, h: h2, ox, oy, id, mapIdx });
+      const q = { g: g2, w: w2, h: h2, ox, oy, id, mapIdx };
+      rel.push(q);
+      return q;
     };
     groups.forEach((grp, i) => {
       const lk = links[i];
-      if (!lk || lk.map === cur || !MAPS[lk.map]) return;
+      if (!lk || !MAPS[lk.map]) return;
+      if (lk.map === cur) {
+        const target = groups[lk.portal | 0];
+        if (target) plan.push({ src: grp, target: target, ghost: null, self: (lk.portal | 0) === i });
+        return;
+      }
       const m2 = MAPS[lk.map];
       const g2 = gridOf(m2);
       const w2 = g2[0].length, h2 = g2.length;
@@ -1038,26 +1060,67 @@
       const id = m2.id || String(lk.map + 1);
       if (grp.dir) {
         if (tg.cells.length !== grp.cells.length) return;   // 普通路口：只预览长度相同的已连接路口
-        addGhost(g2, w2, h2, grp.dir, s, tp, id, lk.map);
+        const q = addGhost(g2, w2, h2, grp.dir, s, tp, id, lk.map);
+        plan.push({ src: grp, target: tg, ghost: q, self: false });
         return;
       }
       // 山洞 G / 上锁山洞 L：按这组格子离哪条地图边最近，把被连接的地图摆在那一边（和路口一样对齐到连接处）；同一张目标地图只显示一次
-      if (rel.some((q) => q.mapIdx === lk.map)) return;
-      let minx = W, maxx = -1, miny = H, maxy = -1;
-      for (const c of grp.cells) { if (c[0] < minx) minx = c[0]; if (c[0] > maxx) maxx = c[0]; if (c[1] < miny) miny = c[1]; if (c[1] > maxy) maxy = c[1]; }
-      const cx = (minx + maxx) / 2, cy = (miny + maxy) / 2;
-      const dl = cx, dr = (W - 1) - cx, dt = cy, db = (H - 1) - cy;
-      const best = Math.min(dl, dr, dt, db);
-      const d = best === dl ? 'left' : best === dr ? 'right' : best === dt ? 'top' : 'bottom';
-      addGhost(g2, w2, h2, d, s, tp, id, lk.map);
+      let q = rel.find((x) => x.mapIdx === lk.map);
+      if (!q) {
+        let minx = W, maxx = -1, miny = H, maxy = -1;
+        for (const c of grp.cells) { if (c[0] < minx) minx = c[0]; if (c[0] > maxx) maxx = c[0]; if (c[1] < miny) miny = c[1]; if (c[1] > maxy) maxy = c[1]; }
+        const cx = (minx + maxx) / 2, cy = (miny + maxy) / 2;
+        const dl = cx, dr = (W - 1) - cx, dt = cy, db = (H - 1) - cy;
+        const best = Math.min(dl, dr, dt, db);
+        const d = best === dl ? 'left' : best === dr ? 'right' : best === dt ? 'top' : 'bottom';
+        q = addGhost(g2, w2, h2, d, s, tp, id, lk.map);
+      }
+      plan.push({ src: grp, target: tg, ghost: q, self: false });
     });
     let minX = 0, minY = 0, maxX = W, maxY = H;
     for (const q of rel) { minX = Math.min(minX, q.ox); minY = Math.min(minY, q.oy); maxX = Math.max(maxX, q.ox + q.w); maxY = Math.max(maxY, q.oy + q.h); }
     padL = -minX; padT = -minY; CW = maxX - minX; CH = maxY - minY;
     ghosts = rel.map((q) => ({ g: q.g, w: q.w, h: q.h, ox: q.ox + padL, oy: q.oy + padT, id: q.id }));
+    // 路口连接线：从当前地图的路口 / 山洞 / 锁洞中心指向目标中心（目标可能在当前地图，也可能在虚化邻图里）
+    portalConns = [];
+    for (const c of plan) {
+      if (c.self) continue;   // 连到自己（新路口的默认值）不画零长度线
+      const a = groupCenter(c.src.cells, padL, padT);
+      const b = c.ghost ? groupCenter(c.target.cells, c.ghost.ox + padL, c.ghost.oy + padT) : groupCenter(c.target.cells, padL, padT);
+      portalConns.push({ x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
+    }
     const pw = CW * S, ph = CH * S;
     if (cv.width !== pw) cv.width = pw;
     if (cv.height !== ph) cv.height = ph;
+  }
+  // 路口连接线：细红线 + 指向目标的箭头（下面先铺一层暗色描边，保证在浅色 / 杂乱地形上也看得清）
+  function drawPortalArrow(x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy);
+    if (!(len > 2)) return;
+    const ux = dx / len, uy = dy / len;
+    const head = Math.min(8, Math.max(4, len * 0.35));
+    const half = head * 0.58;
+    const bx = x2 - ux * head, by = y2 - uy * head;
+    const lx = bx - uy * half, ly = by + ux * half;
+    const rx = bx + uy * half, ry = by - ux * half;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(24,16,24,0.55)';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(bx, by); ctx.stroke();
+    ctx.fillStyle = 'rgba(24,16,24,0.55)';
+    ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(lx, ly); ctx.lineTo(rx, ry); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#ff4d5a';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(bx, by); ctx.stroke();
+    ctx.fillStyle = '#ff4d5a';
+    ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(lx, ly); ctx.lineTo(rx, ry); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ff4d5a';
+    ctx.strokeStyle = 'rgba(24,16,24,0.55)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(x1, y1, 2.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
   }
   function draw() {
     layout();
@@ -1106,6 +1169,8 @@
     ctx.strokeStyle = '#ffcd75';
     ctx.lineWidth = 2;
     ctx.strokeRect(padL * S - 1, padT * S - 1, W * S + 2, H * S + 2);
+    // 路口连接箭头线画在最上层，方便一眼看清连接关系
+    for (const c of portalConns) drawPortalArrow(c.x1, c.y1, c.x2, c.y2);
   }
 
   // ---------- 修改地图大小：旧地图内容固定在 9 宫格选的位置（默认左上角），新增区域（草地）出现在相反方向；缩小时也从相反方向裁掉，外圈强制为边界 # ----------
