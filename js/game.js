@@ -14,6 +14,7 @@
     npcTalked: {},                                           // 曾对话过的 NPC：键为 "地图下标:NPC序号"（随存档保存，进出地图 / 读档后对话段不重置）
     unlockedCaves: {},                                       // 已解锁的上锁山洞（L）：键为 "地图下标:L序号"（随存档保存）
     energy: 0, dashOk: false, chainDash: false, devMode: false, trial: null, trialTr: null, shopStock: {},   // shopStock：商人有限量货物的剩余数量（货物 id → 剩余件数，随存档保存）
+    survive: null,   // 生存模式当前局状态；普通模式为 null
     dashSeq: null,   // 冲刺石像授予冲刺的演出（光球飞向公主 → 提示四条冲刺说明）
     slot: -1, selSlot: 0, slots: [null, null, null], menu: 'main', mainSel: 0, hero: 0,
     pendingSlot: -1,
@@ -52,7 +53,53 @@
       localStorage.removeItem(BOSS_KILL_KEY);   // 清理旧版全局记录，避免继续影响新逻辑
     } catch (e) { /* 存储不可用时忽略 */ }
   }
-  const MAIN_Y0 = 92, MAIN_STEP = 22;   // 标题主菜单两行的位置
+
+  // ================= 生存模式排行榜（localStorage，永久保留） =================
+  const SURVIVE_LB_KEY = 'prindash.survive.leaderboard.v1';
+  const SURVIVE_LB_MAX = 100;
+  const SURVIVE_LB_SHOW = 5;
+  function surviveScoreSort(a, b) {
+    return (b.wave - a.wave) || (b.kills - a.kills) || (b.time - a.time) || (a.date - b.date);
+  }
+  function loadSurviveLeaderboard() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(SURVIVE_LB_KEY) || '[]');
+      if (!Array.isArray(raw)) return [];
+      return raw.filter((e) => e && typeof e === 'object').map((e) => ({
+        wave: Math.max(0, e.wave | 0),
+        kills: Math.max(0, e.kills | 0),
+        time: Math.max(0, Number(e.time) || 0),
+        hero: typeof e.hero === 'string' ? e.hero : 'hero',
+        date: Math.max(0, Number(e.date) || 0)
+      })).sort(surviveScoreSort).slice(0, SURVIVE_LB_MAX);
+    } catch (e) { return []; }
+  }
+  function recordSurviveResult() {
+    const sv = game.survive;
+    if (!sv || !sv.active || sv.recorded) return;
+    sv.recorded = true;
+    const p = game.player;
+    const h = p ? HEROES[heroIndex(p.hero)] : null;
+    const entry = {
+      wave: Math.max(0, sv.wave | 0),
+      kills: Math.max(0, game.kills | 0),
+      time: Math.max(0, Math.round(sv.runTime * 10) / 10),
+      hero: h ? String(h.id || 'hero') : 'hero',
+      date: Date.now()
+    };
+    const all = loadSurviveLeaderboard();
+    all.push(entry);
+    all.sort(surviveScoreSort);
+    const rank = all.indexOf(entry) + 1;
+    sv.lastRank = rank <= SURVIVE_LB_MAX ? rank : -1;
+    sv.board = all.slice(0, SURVIVE_LB_MAX);
+    try { localStorage.setItem(SURVIVE_LB_KEY, JSON.stringify(sv.board)); } catch (e) { /* 存储不可用时忽略 */ }
+  }
+  function surviveScoreLabel(rank, e) {
+    return rank + '.  W' + (e.wave | 0) + '  K' + (e.kills | 0) + '  ' + fmtTime(e.time) + '  ' + String(e.hero || '').toUpperCase();
+  }
+
+  const MAIN_Y0 = 84, MAIN_STEP = 20;   // 标题主菜单四行的位置（NEW GAME / LOAD GAME / DEV MODE / SURVIVE MODE）
   const SLOT_Y0 = 104, SLOT_STEP = 14;  // 选档/删档子菜单 3 个档位行的位置
   const CHAR_Y0 = 98, CHAR_STEP = 36;   // 选角色子菜单两行的位置
   const SAVE_FX_T = 1.2;                // 篝火保存光芒特效时长（秒）
@@ -77,6 +124,25 @@
   function charGeom() {
     const n = Math.max(1, HEROES.length);
     return n <= 2 ? { n: n, step: 36, y0: 98 } : { n: n, step: Math.max(13, Math.floor(64 / n)), y0: 86 };
+  }
+  // 生存模式角色选择：只列公主和浪人（顺序：公主、浪人）
+  const SURVIVE_HERO_IDS = ['princess', 'ronin'];
+  function surviveHeroIndices() {
+    const out = [];
+    for (const id of SURVIVE_HERO_IDS) {
+      const i = HEROES.findIndex((h) => h.id === id);
+      if (i >= 0 && out.indexOf(i) < 0) out.push(i);
+    }
+    return out.length ? out : HEROES.map((_, i) => i).slice(0, 2);
+  }
+  function surviveCharGeom() {
+    const n = Math.max(1, surviveHeroIndices().length);
+    return { n: n, step: 32, y0: 48 };
+  }
+  function surviveMapIndex() {
+    const maps = window.MAPS || [];
+    const i = maps.findIndex((m) => m && String(m.id) === '100.1');
+    return i >= 0 ? i : Math.min(6, Math.max(0, maps.length - 1));
   }
   // DEV MODE 地图选择子菜单布局：列出 window.MAPS 里的全部地图（显示顺序按地图编号 id 排，见 mapOrder）
   function mapGeom() {
@@ -199,9 +265,9 @@
     }
     p.tmpl = h.tmpl;              // 行为模板（js/entities.js 按它选择公主 / 浪人的招式逻辑）
     p.spr = h.spr || null;        // 该主角的精灵帧
-    p.maxHp = Math.max(1, h.maxHp + hp);
+    p.maxHp = Math.max(1, h.maxHp + hp + (p.surviveHpBonus || 0));
     if (p.hp > p.maxHp) p.hp = p.maxHp;
-    p.dmg = Math.max(0, h.atk + atk);
+    p.dmg = Math.max(0, h.atk + atk + (p.surviveAtkBonus || 0));
     p.dashTime = h.dashTime + (f.pegasus ? 0.08 : 0);
     p.maxDash = heroChainDash(h) ? 2 : 1;   // 连续冲刺次数（浪人 / 护卫骑士 2 次；公主解锁「连续冲刺」后 2 次）
     if (p.dashLeft == null || p.dashLeft > p.maxDash) p.dashLeft = p.maxDash;
@@ -324,6 +390,7 @@
 
   // 从存档恢复：章节、篝火、血量、击杀/死亡、游戏时间
   function loadSave(s) {
+    game.survive = null;
     game.kills = Math.max(0, s.kills | 0);
     game.deaths = Math.max(0, s.deaths | 0);
     game.playT = Math.max(0, +s.played || 0);
@@ -465,6 +532,279 @@
     game.state = 'play';
   }
 
+  // ================= 生存模式：波次、奖励、排行榜 =================
+  function startSurvive(heroIdx) {
+    const hero = heroIndex(heroIdx);
+    game.hero = hero;
+    game.slot = -1;              // 生存模式不读写普通存档
+    game.menu = 'main';
+    game.mainSel = 0;
+    game.devMode = false;
+    reset(surviveMapIndex(), false);
+    const p = game.player;
+    if (p.tmpl === 'princess') {
+      // 与 NEW GAME 教学完成后的初始状态一致：初始长裙 + 皇家戒指 + 破损的铁枪，尚未解锁冲刺
+      if (p.bag.indexOf('w_broken') < 0) p.bag.push('w_broken');
+      p.eq.weapon = 'w_broken';
+      p.hp = 999;
+      recalc(p);
+      p.hp = p.maxHp;
+    }
+    const mi = surviveMapIndex();
+    const md = (window.MAPS || [])[mi] || {};
+    const tiers = Array.isArray(md.campTypes)
+      ? md.campTypes.map((a) => (Array.isArray(a) ? a.slice() : [])).filter((a) => a.length)
+      : [];
+    const sv = (game.survive = {
+      active: true, wave: 0, tier: 0, phase: 'pre', timer: 1.6,
+      runTime: 0, spawnPoints: [], spawnSeq: 0, tiers: tiers.length ? tiers : [['slime']],
+      drops: [], boss: null, abilityTurn: 0, recorded: false, lastRank: 0, board: null
+    });
+    // 主角出现在地图中间；若中心格不可站立，则就近找一块可行走地面
+    let px = (Math.floor(G.MW / 2) + 0.5) * G.TILE, py = (Math.floor(G.MH / 2) + 0.5) * G.TILE;
+    if (!G.world.isFree(px, py, p.w, p.h)) {
+      let found = null;
+      for (let r = 1; r <= 10 && !found; r++) {
+        for (let dy = -r; dy <= r && !found; dy++) for (let dx = -r; dx <= r && !found; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const x = (Math.floor(G.MW / 2) + dx + 0.5) * G.TILE;
+          const y = (Math.floor(G.MH / 2) + dy + 0.5) * G.TILE;
+          if (G.world.isFree(x, y, p.w, p.h)) found = { x: x, y: y };
+        }
+      }
+      if (found) { px = found.x; py = found.y; }
+    }
+    p.x = px; p.y = py; p.vx = 0; p.vy = 0; p.kx = 0; p.ky = 0; p.vz = 0;
+    p.z = G.world.surface(p); p.visSurf = p.z; p.safeX = px; p.safeY = py; p.safeZ = p.z;
+    p.air = false; p.dashT = 0; p.onStairs = false; p.facing = Math.PI / 2;
+    // 固定营地作为刷怪点；离中间太近的营地（地图里的 5 号营地）不用
+    const spawns = [];
+    for (const c of game.camps) {
+      if (!c || Math.hypot(c.x - px, c.y - py) < G.TILE * 8) continue;
+      if (G.world.isFree(c.x, c.y, 16, 12)) spawns.push({ x: c.x, y: c.y });
+    }
+    if (spawns.length < 3) {
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const x = px + Math.cos(a) * G.TILE * 11, y = py + Math.sin(a) * G.TILE * 9;
+        if (G.world.isFree(x, y, 16, 12)) spawns.push({ x: x, y: y });
+      }
+    }
+    sv.spawnPoints = spawns.length ? spawns : [{ x: G.world.start.x, y: G.world.start.y }];
+    // 生存地图只保留地形与战斗：清掉普通模式的交互物、初始刷怪和存档点
+    game.spawns.length = 0; game.enemies.length = 0; game.shots.length = 0; game.thrown.length = 0;
+    game.drops.length = 0; game.orbs.length = 0; game.chests.length = 0; game.saves.length = 0;
+    G.particles.list.length = 0;
+    G.world.npcs.length = 0; G.world.pickups.length = 0; G.world.boats.length = 0;
+    G.world.trials.length = 0; G.world.portals.length = 0; G.world.lockedCaves.length = 0;
+    G.world.necklaces.length = 0; G.world.chests.length = 0; G.world.saves.length = 0;
+    G.world.dashStatue = null;
+    game.playerLocked = false;
+    game.portalLock = false;
+    game.state = 'play';
+    game.banner = 1.8;
+    game.bannerText = 'SURVIVE MODE';
+    G.world.snapCam(px, py - 6);
+  }
+
+  function surviveSpawnPos(sv) {
+    const pts = sv.spawnPoints;
+    if (!pts || !pts.length) return { x: game.player.x, y: game.player.y };
+    const base = pts[(sv.spawnSeq++) % pts.length];
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const a = sv.spawnSeq * 1.31 + attempt * 1.7;
+      const r = attempt === 0 ? 0 : 5 + (attempt % 3) * 4;
+      const x = base.x + Math.cos(a) * r;
+      const y = base.y + Math.sin(a) * r * 0.7;
+      if (G.world.isFree(x, y, 16, 12)) return { x: x, y: y };
+    }
+    return { x: base.x, y: base.y };
+  }
+
+  function surviveBossSpawn(p) {
+    const T = G.TILE;
+    let best = null;
+    for (let ty = 4; ty < G.MH - 4; ty += 2) {
+      for (let tx = 4; tx < G.MW - 4; tx += 2) {
+        const x = (tx + 0.5) * T, y = (ty + 0.5) * T;
+        if (Math.hypot(x - p.x, y - p.y) < T * 12) continue;
+        if (!G.world.isFree(x, y, 68, 46)) continue;
+        const d = Math.hypot(x - p.x, y - p.y);
+        const sc = -Math.abs(d - T * 20) + Math.random() * T * 3;
+        if (!best || sc > best.sc) best = { x: x, y: y, sc: sc };
+      }
+    }
+    if (best) return { x: best.x, y: best.y };
+    const pts = (game.survive.spawnPoints || []).slice().sort((a, b) => Math.hypot(b.x - p.x, b.y - p.y) - Math.hypot(a.x - p.x, a.y - p.y));
+    for (const q of pts) if (G.world.isFree(q.x, q.y, 64, 40)) return q;
+    return { x: p.x, y: p.y - T * 12 };
+  }
+
+  function spawnSurviveBoss(sv, wave) {
+    const p = game.player;
+    const pos = surviveBossSpawn(p);
+    const def = { name: (BOSS_MON && BOSS_MON.name) || '巨型洞穴蛛', hp: 20 + wave };
+    const b = new G.Boss(pos.x, pos.y, def);
+    b.survive = true;
+    b.camp = -1;
+    game.enemies.push(b);
+    sv.boss = b;
+    G.audio.roar();
+    G.particles.burst(pos.x, pos.y - 4, 36, { speed: 120, life: 0.65, color: [PAL.P, PAL.r, PAL.w, PAL.y], size: 2 });
+  }
+
+  function startSurviveWave() {
+    const sv = game.survive;
+    if (!sv || !sv.active) return;
+    sv.wave++;
+    sv.phase = 'fighting';
+    sv.boss = null;
+    const wave = sv.wave;
+    if (wave % 5 === 0) {
+      // 每 5 波：Boss 战，血量按 wave 成长（20 + wave）
+      spawnSurviveBoss(sv, wave);
+      game.banner = 1.7;
+      game.bannerText = 'WAVE ' + wave + '  BOSS';
+      return;
+    }
+    const tiers = sv.tiers && sv.tiers.length ? sv.tiers : [['slime']];
+    const base = tiers[sv.tier % tiers.length];
+    sv.tier++;
+    const count = Math.min(10, 1 + Math.floor(wave * 0.75));
+    const hpScale = 1 + Math.floor((wave - 1) / 5) * 0.25;   // 每 5 波怪物血量 +25%（Boss 波除外）
+    for (let i = 0; i < count; i++) {
+      const type = base[i % base.length];
+      const pos = surviveSpawnPos(sv);
+      game.spawns.push({ type: type, x: pos.x, y: pos.y, t: 0.7 + i * 0.13, camp: -1, survive: true, hpScale: hpScale });
+    }
+    game.banner = 1.4;
+    game.bannerText = 'WAVE ' + wave;
+    G.audio.charge();
+  }
+
+  function surviveDropSpot(p, index, count) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const a = -Math.PI / 2 + (index - (count - 1) / 2) * 0.8;
+      const r = 22 + attempt * 8;
+      const x = p.x + Math.cos(a) * r, y = p.y + Math.sin(a) * r + 2;
+      if (G.world.isFree(x, y, 8, 6)) return { x: x, y: y };
+    }
+    return { x: p.x, y: p.y };
+  }
+
+  function pickSurviveEquipment(p, sv) {
+    const pending = new Set();
+    for (const d of sv.drops) if (d.kind === 'item') pending.add(d.id);
+    const owned = new Set(p.bag || []);
+    const pool = ITEMS.filter((it) => !owned.has(it.id) && !pending.has(it.id));
+    if (!pool.length) return null;
+    return pool[Math.floor(Math.random() * pool.length)].id;
+  }
+
+  function completeSurviveWave() {
+    const sv = game.survive, p = game.player;
+    if (!sv || !p) return;
+    const wave = sv.wave;
+    sv.phase = 'intermission';
+    sv.timer = 5.0;
+    sv.boss = null;
+    game.shots.length = 0;   // 清掉上一波残留的敌方弹丸，避免休整时被流弹击杀
+    game.banner = 1.8;
+    game.bannerText = 'WAVE ' + wave + ' CLEAR';
+    G.audio.chest();
+    G.audio.heal();
+    const itemId = p.tmpl === 'princess' ? pickSurviveEquipment(p, sv) : null;
+    const hasAbility = p.tmpl === 'princess';
+    const count = 1 + (hasAbility ? 1 : 0) + (itemId ? 1 : 0);
+    let idx = 0;
+    let pos = surviveDropSpot(p, idx++, count);
+    game.drops.push({ id: 'monster_essence', x: pos.x, y: pos.y, t: 0 });
+    if (hasAbility) {
+      pos = surviveDropSpot(p, idx++, count);
+      sv.drops.push({ kind: 'ability', x: pos.x, y: pos.y, t: 0 });
+    }
+    if (itemId) {
+      pos = surviveDropSpot(p, idx++, count);
+      sv.drops.push({ kind: 'item', id: itemId, x: pos.x, y: pos.y, t: 0 });
+    }
+  }
+
+  function grantSurviveAbility(p) {
+    const sv = game.survive;
+    if (!sv) return;
+    if (!game.dashOk) {
+      game.dashOk = true;
+      applyAbilities(p);
+      showToast('获得能力：冲刺');
+      G.particles.burst(p.x, p.y - 6, 24, { speed: 86, life: 0.55, color: ['#8fd8ff', PAL.w, PAL.y], size: 2 });
+      return;
+    }
+    if (!game.chainDash) {
+      game.chainDash = true;
+      applyAbilities(p);
+      showToast('获得能力：连续冲刺');
+      G.particles.burst(p.x, p.y - 6, 24, { speed: 86, life: 0.55, color: ['#ffb3e6', PAL.w, PAL.y], size: 2 });
+      return;
+    }
+    if ((sv.abilityTurn & 1) === 0) {
+      sv.abilityTurn++;
+      p.surviveHpBonus = (p.surviveHpBonus || 0) + 1;
+      const oldMax = p.maxHp, oldHp = p.hp;
+      recalc(p);
+      p.hp = Math.min(p.maxHp, oldHp + Math.max(1, p.maxHp - oldMax));
+      showToast('获得能力：强健体魄');
+      G.particles.burst(p.x, p.y - 6, 22, { speed: 70, life: 0.55, color: ['#a7f070', PAL.w, PAL.y], size: 2 });
+    } else {
+      sv.abilityTurn++;
+      p.surviveAtkBonus = (p.surviveAtkBonus || 0) + 1;
+      recalc(p);
+      showToast('获得能力：力量觉醒');
+      G.particles.burst(p.x, p.y - 6, 22, { speed: 80, life: 0.55, color: [PAL.o, PAL.y, PAL.w], size: 2 });
+    }
+  }
+
+  function grantSurviveDrop(d, p, sv) {
+    if (!d || !p) return;
+    if (d.kind === 'ability') { grantSurviveAbility(p); return; }
+    if (d.kind === 'item') {
+      const def = ITEM_BY_ID[d.id];
+      if (!def) return;
+      if (p.bag.indexOf(def.id) < 0) p.bag.push(def.id);   // 和宝箱一致：先进背包，由玩家在暂停菜单里决定是否穿戴
+      G.audio.chest();
+      G.particles.burst(p.x, p.y - 6, 18, { speed: 80, life: 0.55, color: [PAL.y, PAL.w, '#8fd8ff'], size: 2 });
+      showToast('获得装备：' + def.name);
+    }
+  }
+
+  function updateSurviveDrops(dt, p, sv) {
+    for (let i = sv.drops.length - 1; i >= 0; i--) {
+      const d = sv.drops[i];
+      d.t += dt;
+      if (d.t < 0.35) continue;
+      if (onGround(p) && Math.abs(p.x - d.x) < 13 && Math.abs(p.y - d.y) < 12) {
+        sv.drops.splice(i, 1);
+        grantSurviveDrop(d, p, sv);
+      }
+    }
+  }
+
+  function updateSurvive(dt, p) {
+    const sv = game.survive;
+    if (!sv || !sv.active || game.state !== 'play') return;
+    sv.runTime += dt;
+    updateSurviveDrops(dt, p, sv);
+    if (sv.phase === 'pre' || sv.phase === 'intermission') {
+      sv.timer -= dt;
+      if (sv.timer <= 0) startSurviveWave();
+      return;
+    }
+    if (sv.phase === 'fighting') {
+      const pending = game.spawns.some((s) => s.survive);
+      const alive = game.enemies.some((e) => !e.dead);
+      if (!pending && !alive) completeSurviveWave();
+    }
+  }
+
   function deleteSlot(k) {
     try {
       localStorage.removeItem(SAVE_KEY + (k + 1));
@@ -474,25 +814,31 @@
     deleteSlotFile(k);
   }
 
-  // 开始菜单：主菜单（NEW GAME / LOAD GAME / DEV MODE）→ 选角色 / 读档 / 满档删档 子菜单
+  // 开始菜单：主菜单（NEW GAME / LOAD GAME / DEV MODE / SURVIVE MODE）→ 选角色 / 读档 / 满档删档 子菜单
   function updateTitleMenu(inp) {
     const clk = inp.click();
     const hov = inp.pos();   // 鼠标悬停位置：移到某条目上时选中并高亮它（光标跟过去，其它条目变灰）
     if (game.menu === 'main') {
-      if (inp.menuUp()) game.mainSel = (game.mainSel + 2) % 3;
-      if (inp.menuDown()) game.mainSel = (game.mainSel + 1) % 3;
+      if (inp.menuUp()) game.mainSel = (game.mainSel + 3) % 4;
+      if (inp.menuDown()) game.mainSel = (game.mainSel + 1) % 4;
       if (hov && Math.abs(hov.x - G.W / 2) < 56) {
         const r = Math.floor((hov.y - (MAIN_Y0 - 4)) / MAIN_STEP);
-        if (r >= 0 && r <= 2) game.mainSel = r;
+        if (r >= 0 && r <= 3) game.mainSel = r;
       }
       let go = -1;
       if (inp.menuConfirm()) go = game.mainSel;
       if (clk && Math.abs(clk.x - G.W / 2) < 56) {
         const r = Math.floor((clk.y - MAIN_Y0) / MAIN_STEP);
-        if (r >= 0 && r <= 2) {
+        if (r >= 0 && r <= 3) {
           game.mainSel = r;
           go = r;
         }
+      }
+      if (go === 3) {
+        // 生存模式：先选角色（公主 / 浪人），再直接进入 map100.1 的波次挑战
+        game.menu = 'surviveChar';
+        game.selSlot = 0;
+        return;
       }
       if (go === 2) {
         // 开发模式：先选角色（浪人 / 公主）
@@ -582,6 +928,38 @@
       if (pick < 0) return;
       { const ord = mapOrder(); game.mapSel = ord[Math.min(ord.length - 1, Math.max(0, pick))] | 0; }
       startDev();
+      return;
+    }
+
+    // 生存模式选角色子菜单：只有公主和浪人
+    if (game.menu === 'surviveChar') {
+      const hi = surviveHeroIndices();
+      const gm = surviveCharGeom();
+      if (inp.menuBack()) {
+        game.menu = 'main';
+        game.mainSel = 3;
+        return;
+      }
+      if (inp.menuUp()) game.selSlot = (game.selSlot + gm.n - 1) % gm.n;
+      if (inp.menuDown()) game.selSlot = (game.selSlot + 1) % gm.n;
+      const top = gm.y0 - Math.max(0, Math.floor((gm.step - 13) / 2));
+      if (hov && Math.abs(hov.x - G.W / 2) < 62) {
+        const r = Math.floor((hov.y - top) / gm.step);
+        if (r >= 0 && r < gm.n && hov.y < top + gm.n * gm.step) game.selSlot = r;
+      }
+      let pick = -1;
+      const dg0 = inp.digitPressed();
+      if (dg0 >= 1 && dg0 <= gm.n) pick = dg0 - 1;
+      if (inp.menuConfirm()) pick = game.selSlot;
+      if (clk && Math.abs(clk.x - G.W / 2) < 62) {
+        const r = Math.floor((clk.y - top) / gm.step);
+        if (r >= 0 && r < gm.n && clk.y < top + gm.n * gm.step) {
+          game.selSlot = r;
+          pick = r;
+        }
+      }
+      if (pick < 0) return;
+      startSurvive(hi[Math.min(hi.length - 1, Math.max(0, pick))]);
       return;
     }
 
@@ -1057,6 +1435,7 @@
   // 从暂停界面返回标题画面（本局进度丢弃；已写入档位的存档不受影响）
   function toTitle() {
     closeUI();
+    game.survive = null;
     refreshSlots();
     game.menu = 'main';
     game.mainSel = 0;
@@ -1557,6 +1936,7 @@
   // keepBoss = true（DEV 模式）：沿用已击败的 Boss 记录；NEW GAME（默认）清空记录，开新游戏从头打
   function reset(startMap, keepBoss) {
     const mi = Math.max(0, Math.min(Math.max(0, (window.MAPS || []).length - 1), startMap | 0));
+    game.survive = null;
     game.resetMap = mi;
     game.saveMap = 0;
     game.saveIdx = -1;
@@ -1874,6 +2254,10 @@
   game.die = function () {
     game.state = 'dead';
     game.deaths++;
+    if (game.survive && game.survive.active) {
+      game.survive.phase = 'dead';
+      recordSurviveResult();
+    }
     G.audio.die();
     game.shake(8);
     G.particles.burst(game.player.x, game.player.y - 4, 30, {
@@ -1898,7 +2282,9 @@
     }
     if (game.state === 'dead') {
       G.particles.update(dt);
-      if (inp.restart()) respawn();
+      if (game.survive && game.survive.active) {
+        if (inp.restart() || inp.menuBack()) toTitle();
+      } else if (inp.restart()) respawn();
       return;
     }
     if (game.trans) {
@@ -1963,6 +2349,11 @@
         game.spawns.splice(i, 1);
         const en = new G.Enemy(s.type, s.x, s.y, s.camp);
         en.trial = !!s.trial;
+        en.survive = !!s.survive;
+        if (en.survive) {
+          en.aggro = true;
+          if (s.hpScale && s.hpScale !== 1) en.hp = Math.max(1, Math.round(en.hp * s.hpScale));
+        }
         game.enemies.push(en);
         G.particles.burst(s.x, s.y, 8, { speed: 50, life: 0.3, color: [PAL.p, PAL.m] });
       }
@@ -1994,6 +2385,8 @@
     for (let i = es.length - 1; i >= 0; i--) {
       if (es[i].dead) es.splice(i, 1);
     }
+    // 生存模式：波次推进 / 波次结束奖励 / 能力与装备掉落物拾取
+    if (game.survive) updateSurvive(dt, p);
 
     // 魔眼弹丸：贴地飞行，跳起来或冲刺无敌都能躲
     for (let i = game.shots.length - 1; i >= 0; i--) {
@@ -2335,6 +2728,34 @@
     }
   }
 
+  // 生存模式 HUD：波次 / 杀敌 / 时间，以及当前 Boss 的血条
+  function drawSurviveHud() {
+    const sv = game.survive;
+    if (!sv || !sv.active || game.state !== 'play') return;
+    G.textCenter(sv.phase === 'pre' ? 'GET READY' : 'WAVE ' + sv.wave, 5, PAL.y, { scale: 2, shadow: PAL.k });
+    G.textCenter('KILLS ' + game.kills + '  ' + fmtTime(sv.runTime), 20, PAL.l, { shadow: PAL.k });
+    if (sv.phase === 'intermission') {
+      G.textCenter('NEXT WAVE IN ' + Math.max(1, Math.ceil(sv.timer)), 31, PAL.S, { shadow: PAL.k });
+    }
+    const b = sv.boss;
+    if (b && !b.dead) {
+      const w = 156, h = 7;
+      const x0 = Math.round((G.W - w) / 2), y0 = Math.round(G.H - 17);
+      G.textCenter('BOSS  ' + Math.max(0, Math.ceil(b.hp)) + ' / ' + b.maxHp, y0 - 12, PAL.y, { shadow: PAL.k });
+      G.px(x0 - 3, y0 - 3, w + 6, h + 6, PAL.k);
+      G.px(x0 - 2, y0 - 2, w + 4, h + 4, PAL.y);
+      G.px(x0 - 1, y0 - 1, w + 2, h + 2, PAL.k);
+      G.px(x0, y0, w, h, '#3a1420');
+      const fw = Math.max(0, Math.round(w * b.hp / b.maxHp));
+      if (fw > 0) {
+        G.px(x0, y0, fw, h, PAL.r);
+        G.px(x0, y0, fw, 1, '#ff9a9a');
+        G.px(x0, y0 + 1, fw, 1, PAL.o);
+        G.px(x0, y0 + h - 1, fw, 1, '#8a1f32');
+      }
+    }
+  }
+
   function hud() {
     const p = game.player;
     for (let i = 0; i < p.maxHp; i++) {
@@ -2378,9 +2799,10 @@
     G.text(xx, G.W - 6 - G.textWidth(xx), 6, '#8fd8ff', { shadow: PAL.k });
 
     drawBossBar();
+    if (game.survive && game.survive.active) drawSurviveHud();
 
     // 横幅：纯英文用像素字体画在画布上；含中文的（章节名等）用 HTML 横幅显示在画布上方
-    if (game.banner > 0 && !hasCJK(game.bannerText) && (game.banner > 0.3 || ((game.time * 12) | 0) % 2 === 0)) {
+    if (game.state === 'play' && game.banner > 0 && !hasCJK(game.bannerText) && (game.banner > 0.3 || ((game.time * 12) | 0) % 2 === 0)) {
       G.textCenter(game.bannerText, 58, PAL.w, { scale: 3, shadow: PAL.k });
     }
   }
@@ -2722,7 +3144,8 @@
     drawTitleFx(game.time);
     ctx.fillStyle = 'rgba(8,9,18,0.26)';   // 文字下垫一层薄暗色蒙版，保证标题 / 菜单文字清晰
     ctx.fillRect(0, 0, G.W, G.H);
-    G.textCenter('PRINDASH', 34, PAL.y, { scale: 4, shadow: PAL.R });
+    // 生存模式选角页有自己的标题，避免和背景大标题叠字
+    if (game.menu !== 'surviveChar') G.textCenter('PRINDASH', 34, PAL.y, { scale: 4, shadow: PAL.R });
     const blink = ((game.time * 3) | 0) % 2 === 0;
     const row = (label, y, sel, sc) => {
       const s = sc || 1;
@@ -2736,6 +3159,34 @@
       row('NEW GAME', MAIN_Y0, game.mainSel === 0, 2);
       row('LOAD GAME', MAIN_Y0 + MAIN_STEP, game.mainSel === 1, 2);
       row('DEV MODE', MAIN_Y0 + 2 * MAIN_STEP, game.mainSel === 2, 2);
+      row('SURVIVE MODE', MAIN_Y0 + 3 * MAIN_STEP, game.mainSel === 3, 2);
+    } else if (game.menu === 'surviveChar') {
+      G.textCenter('SURVIVE MODE', 10, PAL.y, { scale: 2, shadow: PAL.k });
+      G.textCenter('CHOOSE HERO', 30, PAL.w, { shadow: PAL.k });
+      const hi = surviveHeroIndices();
+      const gm = surviveCharGeom();
+      const big = gm.step >= 24;
+      for (let k = 0; k < gm.n; k++) {
+        const h = HEROES[hi[k]];
+        const y = gm.y0 + k * gm.step;
+        const sel = k === game.selSlot;
+        const w = G.textWidth(h.name);
+        const tx = Math.round((G.W - w) / 2);
+        const spr = h.spr || (h.tmpl === 'princess' ? G.SPR.princess : G.SPR.ronin);
+        if (spr && spr.down && spr.down[0]) {
+          const im0 = spr.down[0].img;
+          ctx.drawImage(im0, 0, 0, im0.width, im0.height, tx - (big ? 36 : 22), y - (big ? 13 : 6), big ? 24 : im0.width, big ? 26 : im0.height);
+        }
+        G.text(h.name, tx, y, sel ? PAL.y : PAL.E, { shadow: PAL.k });
+        G.textCenter(h.sub, y + 8, sel ? PAL.l : PAL.E, { shadow: PAL.k });
+        if (sel) G.text('>', tx - (big ? 48 : 34), y, blink ? PAL.y : PAL.o, { shadow: PAL.k });
+      }
+      G.textCenter('SURVIVE RANKING', 104, PAL.l, { shadow: PAL.k });
+      const board = loadSurviveLeaderboard();
+      if (!board.length) G.textCenter('NO RECORDS YET', 118, PAL.S, { shadow: PAL.k });
+      else for (let i = 0; i < Math.min(SURVIVE_LB_SHOW, board.length); i++) {
+        G.textCenter(surviveScoreLabel(i + 1, board[i]), 114 + i * 9, i === 0 ? PAL.y : PAL.l, { shadow: PAL.k });
+      }
     } else if (game.menu === 'char') {
       G.textCenter('DEV MODE : CHOOSE HERO', 66, PAL.w, { scale: 2, shadow: PAL.k });
       const gm = charGeom();
@@ -2779,7 +3230,7 @@
       G.textCenter('DELETE ONE TO START', 92, PAL.S, { shadow: PAL.k });
       for (let k = 0; k < 3; k++) row(slotLabel(k, game.slots[k]), SLOT_Y0 + k * SLOT_STEP, k === game.selSlot);
     }
-    G.textCenter('tonyyeti+deepseek', 160, PAL.S, { shadow: PAL.k });
+    G.textCenter('tonyyeti+deepseek', 166, PAL.S, { shadow: PAL.k });
   }
 
   // 篝火保存时的光芒特效：画面中央放射光 + 光晕，渐入 → 短暂保持 → 淡出
@@ -2826,6 +3277,22 @@
   }
 
   function deadScreen() {
+    const sv = game.survive;
+    if (sv && sv.active) {
+      ctx.fillStyle = 'rgba(40,8,16,0.68)';
+      ctx.fillRect(0, 0, G.W, G.H);
+      G.textCenter('YOU DIED', 22, PAL.r, { scale: 3, shadow: PAL.k });
+      G.textCenter('WAVE ' + sv.wave + '   KILLS ' + game.kills, 56, PAL.l, { scale: 2, shadow: PAL.k });
+      const rankTxt = sv.lastRank > 0 ? String(sv.lastRank) : (sv.lastRank < 0 ? '100+' : '-');
+      G.textCenter('TIME ' + fmtTime(sv.runTime) + '   RANK ' + rankTxt, 78, PAL.y, { shadow: PAL.k });
+      G.textCenter('TOP RECORDS', 98, PAL.S, { shadow: PAL.k });
+      const board = sv.board || loadSurviveLeaderboard();
+      for (let i = 0; i < Math.min(3, board.length); i++) {
+        G.textCenter(surviveScoreLabel(i + 1, board[i]), 110 + i * 10, i === 0 ? PAL.y : PAL.l, { shadow: PAL.k });
+      }
+      if (((game.time * 2) | 0) % 2 === 0) G.textCenter('PRESS R TO RETURN TO TITLE', 152, PAL.w, { shadow: PAL.k });
+      return;
+    }
     ctx.fillStyle = 'rgba(40,8,16,0.6)';
     ctx.fillRect(0, 0, G.W, G.H);
     G.textCenter('YOU DIED', 44, PAL.r, { scale: 4, shadow: PAL.k });
@@ -3011,6 +3478,39 @@
       const bl = ((d.t * 5 + d.x) | 0) % 4;
       if (bl === 0) { G.px(dx + 6, dy - bh - 1, 1, 3, PAL.w); G.px(dx + 5, dy - bh, 3, 1, PAL.w); }
       else if (bl === 2) { G.px(dx - 8, dy - 6, 1, 1, PAL.n); G.px(dx + 7, dy - 2, 1, 1, PAL.y); }
+    }
+
+    // 生存模式奖励：能力宝珠 + 装备掉落（拾取后进入装备栏）
+    if (game.survive && game.survive.active) {
+      for (const d of game.survive.drops) {
+        const dx = Math.round(d.x - c.x);
+        const dy = Math.round(d.y - c.y + Math.sin(d.t * 3 + d.x * 0.1) * 1.5);
+        if (d.kind === 'ability') {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const R = 15 + Math.round(Math.sin(d.t * 4) * 2);
+          const gr = ctx.createRadialGradient(dx, dy - 4, 1, dx, dy - 4, R);
+          gr.addColorStop(0, 'rgba(255,248,210,0.85)');
+          gr.addColorStop(0.45, 'rgba(143,216,255,0.45)');
+          gr.addColorStop(1, 'rgba(143,216,255,0)');
+          ctx.fillStyle = gr;
+          ctx.fillRect(dx - R, dy - 4 - R, R * 2, R * 2);
+          ctx.restore();
+          G.px(dx - 4, dy - 9, 9, 9, PAL.k);
+          G.px(dx - 3, dy - 8, 7, 7, PAL.y);
+          G.px(dx - 2, dy - 7, 5, 5, PAL.o);
+          G.px(dx - 1, dy - 6, 3, 3, PAL.w);
+          G.px(dx, dy - 5, 1, 1, PAL.w);
+        } else if (d.kind === 'item') {
+          const ic = (G.SPR.itemIcon || {})[d.id];
+          ctx.fillStyle = 'rgba(0,0,0,0.28)';
+          ctx.fillRect(dx - 5, Math.round(d.y - c.y) + 2, 10, 3);
+          if (ic) G.draw(ic.img, dx - Math.round(ic.w / 2), dy - ic.h + 3);
+          const bl = ((d.t * 5 + d.x) | 0) % 4;
+          if (bl === 0) { G.px(dx + 6, dy - 15, 1, 3, PAL.w); G.px(dx + 5, dy - 14, 3, 1, PAL.w); }
+          else if (bl === 2) { G.px(dx - 8, dy - 5, 1, 1, PAL.n); G.px(dx + 7, dy - 2, 1, 1, PAL.y); }
+        }
+      }
     }
 
     // 皇家项链（地图 'n' 特殊交互物品）：没拾取前摆在地上，轻轻浮动 + 闪光（图标同装备图标 n_royal）

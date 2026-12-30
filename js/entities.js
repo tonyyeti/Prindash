@@ -1166,6 +1166,7 @@
       this.hx = x; this.hy = y;          // 驻守点位，脱战后回到这里
       this.camp = camp === undefined ? -1 : camp;
       this.aggro = false;
+      this.survive = false;              // 生存模式：全图仇恨，不脱战（潜行期间仍会失去目标）
       this.vx = 0; this.vy = 0; this.kx = 0; this.ky = 0;
       this.hp = t.hp; this.flash = 0; this.dead = false;
       this.z = t.zBase; this.zT = t.zBase; this.hz = t.hz;
@@ -1189,9 +1190,10 @@
       this.floor = G.world.surface(this);   // 每帧按脚下地块刷新台面高度（走上 / 走下高台时碰撞与判定随之切换）
 
       // 仇恨：主角靠近才追击，拉远后脱战回巢；浪人潜行期间看不到他、不会产生仇恨
+      if (this.survive && !(p.stealthT > 0)) this.aggro = true;   // 生存模式：全图仇恨
       if (!this.aggro) {
-        if (d < this.t.aggro && !(p.stealthT > 0)) this.aggro = true;
-      } else if (d > this.t.aggro * 2.2) {
+        if (!this.survive && d < this.t.aggro && !(p.stealthT > 0)) this.aggro = true;
+      } else if (!this.survive && d > this.t.aggro * 2.2) {
         this.aggro = false;
         if (this.ai === 'brute' || this.ai === 'knight' || this.ai === 'caster' || this.ai === 'lunge' || this.ai === 'bomber' || this.ai === 'shield') this.state = 'chase';
         else if (this.ai === 'wasp' || this.ai === 'eye') this.state = 'hover';
@@ -1738,6 +1740,7 @@
       this.spd = P.speed != null ? P.speed : BOSS_CHASE_SPD;
       this.maxHp = Math.max(1, d.hp || P.hp || 20); this.hp = this.maxHp;
       this.flash = 0; this.dead = false; this.time = Math.random() * 4;
+      this.survive = false;               // 生存模式 Boss：不依赖 game.boss 也能选择攻击
       this.state = 'chase'; this.st = 0; this.cd = 1.1; this.hitDone = false;
       this.lastAtk = ''; this.sameCnt = 0;   // 上一次用的招式 / 连续使用次数：同一招不会连续用 3 次
       this.facing = Math.PI / 2;
@@ -1770,7 +1773,7 @@
           const spd = this.spd || BOSS_CHASE_SPD;
           tvx = ux * spd; tvy = uy * spd;
           this.cd -= dt;
-          if (this.cd <= 0 && game.boss && game.boss.phase === 'fight') {
+          if (this.cd <= 0 && (this.survive || (game.boss && game.boss.phase === 'fight'))) {
             const pSweep = d < 70 ? 0.75 : d < 130 ? 0.45 : 0.15;
             let useSweep = Math.random() < pSweep;
             // 同一招不能连续用 3 次：已经连用 2 次就强制换另一招
