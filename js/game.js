@@ -1129,8 +1129,7 @@
   function updateUI(inp) {
     if (game.ui === 'dialog') {
       // Enter / J / Space：翻到下一页；最后一页有主按钮就按主按钮（进入商店 / 把材料交给他），否则关闭；Esc 关闭
-      // 开场教学的独白（醒来 / 拾取铁枪）也接受 WASD / 方向键翻页：只按移动键的新玩家不会卡在对话框上
-      if (inp.menuConfirm() || (game.tutorial && inp.dirPressed())) dialogConfirm();
+      if (inp.menuConfirm()) dialogConfirm();
       else if (inp.menuBack()) closeUI();
     } else if (game.ui === 'trial') {
       if (inp.menuConfirm()) startTrial(game.trialTr);
@@ -1926,9 +1925,7 @@
     const tut = game.tutorial;
     if (tut && tut.phase === 'wake') {
       // 开场醒来：黑屏 → 亮屏，公主先趴在地上再慢慢站起来，然后才弹出对话框（这段时间不处理操作，也不会被敌人攻击）
-      // 按移动键 / 确认键可以直接跳过醒来演出（立刻站起并弹出独白）
       tut.t += dt;
-      if (tut.t < WAKE.dialogAt && (inp.dirPressed() || inp.menuConfirm())) tut.t = WAKE.dialogAt;
       if (tut.t >= WAKE.dialogAt) {
         tut.phase = 'ask';
         G.audio.talk();
