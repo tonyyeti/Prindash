@@ -2568,7 +2568,7 @@
       }
     };
     // ---- 天空：夜雨乌云 ----
-    vgrad(0, 0, W, 128, [P.k, '#1a2244', P.B, '#2c3a66', P.d]);
+    vgrad(0, 0, W, 132, [P.k, '#1a2244', P.B, '#2c3a66', P.d]);
     cloud(64, 26, 1.55, '#3c4b78', '#2c3a66', P.k);
     cloud(186, 18, 1.85, '#33416c', '#232f55', P.k);
     cloud(292, 34, 1.35, '#3c4b78', '#2c3a66', P.k);
@@ -2579,16 +2579,8 @@
     for (let i = 0; i < bolt.length - 1; i++) line(bolt[i][0], bolt[i][1], bolt[i + 1][0], bolt[i + 1][1], 'rgba(192,203,220,0.22)', 5);
     for (let j = 0; j < bolt.length - 1; j++) line(bolt[j][0], bolt[j][1], bolt[j + 1][0], bolt[j + 1][1], P.w, 2);
     disc(160, 58, 24, 'rgba(148,176,194,0.10)');
-    // ---- 斜雨 ----
-    const r = rng(19);
-    for (let k = 0; k < 240; k++) {
-      const rx = Math.floor(r() * (W + 40)), ry = Math.floor(r() * H), ln = 3 + Math.floor(r() * 4);
-      c.fillStyle = r() < 0.3 ? 'rgba(192,203,220,0.42)' : 'rgba(148,176,194,0.30)';
-      for (let s = 0; s < ln; s++) c.fillRect(rx - s, ry + s, 1, 1);
-    }
-    // ---- 暗色海面（左下）----
+    // ---- 暗色海面（左下）：底色烘焙，海浪波光与斜雨、城堡窗户火光在 drawTitleFx 里逐帧动画 ----
     vgrad(0, 132, 160, 48, ['#1b2447', '#141a36', P.k]);
-    seaWaves(136, 178, ['#3b4d7a', '#2a3560', '#5c6b8a'], 34, 46, 0, 150);
     // ---- 悬崖 + 黑暗城堡 ----
     for (let x = 140; x < W; x++) {
       let yT;
@@ -2598,22 +2590,100 @@
       px(x, yT, 1, H - yT, P.k);
       if (x < 184 && x % 9 === 0) px(x, yT, 1, 1, '#2a2f48');
     }
-    castleSil(212, 118, P.k, 47, [P.o, P.y]);
-    // ---- 城堡窗户火光 ----
-    const r2 = rng(48);
-    for (let w = 0; w < 5; w++) {
-      const wx = 182 + Math.floor(r2() * 58), wy = 104 + Math.floor(r2() * 12);
-      disc(wx, wy, 5, 'rgba(239,125,87,0.22)');
-      px(wx - 1, wy - 1, 3, 3, P.o);
-      px(wx, wy - 1, 1, 2, P.y);
-    }
+    castleSil(212, 118, P.k, 47, null);
     // ---- 近景石头 ----
     ell(26, 178, 34, 10, P.k);
     ell(78, 182, 22, 8, P.k);
   }
 
+  // ---- 标题画面动态元素：海浪波光、城堡窗户火光、斜雨（全部按 game.time 连续推算位置，每帧画在静态背景之上、文字蒙版之下） ----
+  let titleFxData = null;
+  function titleRng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function titleFx() {
+    if (titleFxData) return titleFxData;
+    const r = titleRng(19);
+    const drops = [];
+    for (let i = 0; i < 240; i++) {
+      drops.push({ x0: r() * (G.W + 80), d0: r() * (G.H + 80), sp: 230 + r() * 200, len: 3 + ((r() * 4) | 0), bright: r() < 0.3 });
+    }
+    const rw = titleRng(46);
+    const waves = [];
+    for (let i = 0; i < 26; i++) {
+      waves.push({
+        x0: rw() * 130, y: 137 + ((rw() * 41) | 0), len: 3 + ((rw() * 8) | 0),
+        sp: (rw() < 0.5 ? -1 : 1) * (6 + rw() * 20), ph: rw() * 6.28,
+        col: ['#3b4d7a', '#2a3560', '#5c6b8a', 'rgba(148,176,194,0.55)'][(rw() * 4) | 0]
+      });
+    }
+    const firePos = [[187, 107], [199, 102], [209, 113], [221, 105], [233, 110], [245, 103], [194, 115], [252, 114]];
+    const fires = [];
+    for (let i = 0; i < firePos.length; i++) fires.push({ x: firePos[i][0], y: firePos[i][1], ph: rw() * 6.28, sp: 6 + rw() * 4, seed: rw() * 10 });
+    titleFxData = { drops: drops, waves: waves, fires: fires };
+    return titleFxData;
+  }
+  function drawTitleFx(T) {
+    const fx = titleFx();
+    const W = G.W, H = G.H;
+    const glowDisc = (cx, cy, r, col) => {
+      ctx.fillStyle = col;
+      for (let dy = -r; dy <= r; dy++) {
+        const w = Math.floor(Math.sqrt(Math.max(0, r * r - dy * dy)));
+        ctx.fillRect(cx - w, cy + dy, w * 2 + 1, 1);
+      }
+    };
+    // ---- 海浪：海面上左右漂移、轻微起伏的波光短线 ----
+    for (const w of fx.waves) {
+      const x = ((w.x0 + w.sp * T) % 130 + 130) % 130 + 1;
+      const y = w.y + Math.round(Math.sin(T * 1.7 + w.ph) * 0.7);
+      ctx.fillStyle = w.col;
+      ctx.fillRect(Math.round(x), y, w.len, 1);
+      if (w.len > 6) ctx.fillRect(Math.round(x) + 1, y + 1, w.len - 3, 1);
+    }
+    // ---- 城堡窗户火光：忽大忽小的暖色光晕 + 跳动的火苗 + 缓缓升起的火星 ----
+    for (const f of fx.fires) {
+      const fl = 0.5 + 0.5 * Math.sin(T * f.sp + f.ph) * Math.sin(T * f.sp * 0.37 + f.ph * 2);
+      const r = 4 + Math.round(fl * 2);
+      glowDisc(f.x, f.y, r + 2, 'rgba(239,125,87,' + (0.10 + 0.08 * fl).toFixed(3) + ')');
+      glowDisc(f.x, f.y, r, 'rgba(255,205,117,' + (0.11 + 0.13 * fl).toFixed(3) + ')');
+      const fr = ((T * 9 + f.ph * 3) | 0) % 3;
+      ctx.fillStyle = '#ef7d57';
+      ctx.fillRect(f.x - 1, f.y - 1, 3, 3);
+      ctx.fillStyle = '#ffcd75';
+      ctx.fillRect(f.x, f.y - 1, 1, fr === 0 ? 3 : 2);
+      if (fr === 1) { ctx.fillStyle = '#ef7d57'; ctx.fillRect(f.x, f.y - 3, 1, 1); }
+      else if (fr === 2) { ctx.fillStyle = '#ffcd75'; ctx.fillRect(f.x - 1, f.y - 2, 1, 1); }
+      const ep = (T * 0.55 + f.seed) % 1;
+      if (ep < 0.85) {
+        const ey = f.y - 2 - Math.round(ep * 18);
+        const ex = f.x + Math.round(Math.sin(ep * 9 + f.seed) * 2);
+        ctx.fillStyle = ep < 0.45 ? '#ffcd75' : 'rgba(239,125,87,0.7)';
+        ctx.fillRect(ex, ey, 1, 1);
+      }
+    }
+    // ---- 斜雨：向左下方落的雨丝（位置按时间连续推算，循环往复） ----
+    const span = H + 80, spanX = W + 80;
+    for (const d of fx.drops) {
+      const dist = (d.d0 + d.sp * T) % span;
+      const y = Math.round(dist - 40);
+      let x = (d.x0 - dist) % spanX;
+      if (x < 0) x += spanX;
+      const xi = Math.round(x - 40);
+      ctx.fillStyle = d.bright ? 'rgba(192,203,220,0.42)' : 'rgba(148,176,194,0.30)';
+      for (let s = 0; s < d.len; s++) ctx.fillRect(xi + s, y - s, 1, 1);
+    }
+  }
+
   function titleScreen() {
     ctx.drawImage(titleBg(), 0, 0);
+    drawTitleFx(game.time);
     ctx.fillStyle = 'rgba(8,9,18,0.26)';   // 文字下垫一层薄暗色蒙版，保证标题 / 菜单文字清晰
     ctx.fillRect(0, 0, G.W, G.H);
     G.textCenter('PRINDASH', 34, PAL.y, { scale: 4, shadow: PAL.R });
