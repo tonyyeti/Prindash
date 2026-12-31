@@ -111,7 +111,8 @@
     ['bushi', '受击瞬间按左键格挡并释放「十字斩」（武士道指环）'],
     ['ulti', '按 Q 释放「终结突刺」（终极戒指）'],
     ['stealth', '按 E 潜行刺杀（浪人自带）'],
-    ['shuriken', '按 Q 螺旋手里剑（浪人自带）']
+    ['shuriken', '按 Q 螺旋手里剑（浪人自带）'],
+    ['flame', '按 E 释放「火焰弹」：向光标发射，伤害等于攻击力（火焰挂坠）']
   ];
   const FX_KEYS = FX.map((f) => f[0]);
   const PX = 20;
@@ -126,6 +127,7 @@
     for (let y = 0; y < sh; y++) grid.push(((raw[y] || '') + '.'.repeat(sw)).slice(0, sw).split(''));
     const fx = {};
     for (const k of FX_KEYS) fx[k] = !!(d.fx && d.fx[k]);
+    if (d.fx && typeof d.fx === 'object') for (const k in d.fx) if (d.fx[k] && !(k in fx)) fx[k] = true;   // 保留编辑器暂时没有勾选项的新效果，避免保存时丢失
     return {
       id: d.id || '', slot: SLOT_IDS.indexOf(d.slot) >= 0 ? d.slot : 'head', name: d.name || '',
       hp: d.hp || 0, atk: d.atk || 0, price: d.price || 0, desc: d.desc || '',
@@ -329,7 +331,7 @@
     out.push("//   icon   像素图标字符网格（字符对应 gfx.js 调色板，'.' 透明）");
     out.push('window.ITEMS = [');
     items.forEach((e, i) => {
-      const fxKeys = FX_KEYS.filter((k) => e.fx[k]);
+      const fxKeys = FX_KEYS.filter((k) => e.fx[k]).concat(Object.keys(e.fx).filter((k) => e.fx[k] && FX_KEYS.indexOf(k) < 0));
       const fxStr = fxKeys.length ? '{ ' + fxKeys.map((k) => k + ': true').join(', ') + ' }' : '{}';
       out.push('  {');
       out.push('    id: ' + JSON.stringify(e.id) + ', slot: ' + JSON.stringify(e.slot) + ', name: ' + JSON.stringify(e.name) + ',');

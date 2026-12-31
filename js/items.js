@@ -3,8 +3,8 @@
 //   id     唯一标识（PRINCESS_GEAR / 存档 / 铁匠任务按 id 引用：d_princess、r_royal、w_broken、w_iron）
 //   slot   部位：'head' 头饰 / 'dress' 长裙 / 'cape' 披风 / 'shoes' 鞋子 / 'weapon' 武器 / 'neck' 项链 / 'ring' 戒指
 //   name   显示名；desc 说明（商店 / 暂停面板里显示）
-//   hp     血量上限增减（颗心）；atk 攻击力增减；price 商人处售价（XP，0 = 非卖品）
-//   fx     特殊效果标记（键名对应 game.js 的 recalc）：bubbles / thorns / thornRing / pray / wind / pegasus / ninja / windBlade / silver / trident / sweep / crystal / steel / cloak / bushi / ulti / stealth / shuriken
+//   hp     血量上限增减（颗心）；atk 攻击力增减；price 商人处售价（怪物碎片，0 = 非卖品）
+//   fx     特殊效果标记（键名对应 game.js 的 recalc）：bubbles / thorns / thornRing / pray / wind / pegasus / ninja / windBlade / silver / trident / sweep / crystal / steel / cloak / bushi / ulti / stealth / shuriken / flame
 //   icon   像素图标字符网格（字符对应 gfx.js 调色板，'.' 透明）
 window.ITEMS = [
   {
@@ -425,6 +425,26 @@ window.ITEMS = [
       '...kbBBbk...',
       '....kkkk....',
       '............'
+    ]
+  },
+  {
+    id: "n_flame", slot: "neck", name: "火焰挂坠",
+    hp: 0, atk: 0, price: 500,
+    desc: "蕴含火之力的挂坠，那颗宝石传说是火神之血的结晶。（按E释放技能「火焰弹」，消耗1点冲刺能量）",
+    fx: { flame: true },
+    icon: [
+      '............',
+      '..kk....kk..',
+      '.ksk....ksk.',
+      '.ksk.kk.ksk.',
+      '..kskrrksk..',
+      '...ksrrsk...',
+      '....krrk....',
+      '...krooyk...',
+      '..krooyyrk..',
+      '..kroywyrk..',
+      '..krrRrRrk..',
+      '...kkkkkk...'
     ]
   },
   {

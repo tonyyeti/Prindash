@@ -45,7 +45,7 @@
 <body>
 <div class="wrap">
   <h1>PRINDASH 主角 / NPC 精灵与立绘预览</h1>
-  <div class="sub">直接读取 <b>js/heroes.js</b>（window.HEROES）与 <b>js/npcs.js</b>（window.NPCS）里的字符网格，用和游戏一样的调色板绘制。每行左侧 3 个是该朝向的静态帧（原尺寸放大 4 倍），右侧是循环播放的动画（放大 6 倍）；立绘 48×60 放大 3 倍显示。点任意图片可放大查看。石碑与鸟人石像的立绘是游戏里用程序生成的（npcs.js 里石碑立绘为空白），这里同样生成出来。</div>
+  <div class="sub">直接读取 <b>js/heroes.js</b>（window.HEROES）与 <b>js/npcs.js</b>（window.NPCS）里的字符网格，用和游戏一样的调色板绘制。每行左侧 3 个是该朝向的静态帧（原尺寸放大 4 倍），右侧是循环播放的动画（放大 6 倍）；立绘（默认 48×60）放大 3 倍显示。点任意图片可放大查看。石碑与鸟人石像的立绘是游戏里用程序生成的（npcs.js 里石碑立绘为空白），这里同样生成出来。</div>
   <div class="bar">
     <span>背景：</span>
     <button data-bg="chk" class="on">棋盘格（看透明）</button>
@@ -73,7 +73,8 @@
     b: '#3b5dc9', B: '#29366f', r: '#b13e53', R: '#73172d', y: '#ffcd75',
     o: '#ef7d57', g: '#38b764', G: '#257179', n: '#a7f070', p: '#5d275d',
     P: '#3b1f47', m: '#b55088', e: '#94b0c2', E: '#566c86', d: '#333c57',
-    t: '#c28569', T: '#8a5a3c'
+    t: '#c28569', T: '#8a5a3c',
+    a: '#3a6a45', A: '#203a2b', q: '#587f5b', N: '#8e9c5a'
   };
   function bake(rows) {
     const h = rows.length, w = rows[0].length;

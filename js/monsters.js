@@ -2,11 +2,12 @@
 // window.MONSTERS：怪物数组，每个怪物：
 //   id      唯一标识（地图 campTypes 里写的就是它）
 //   name    显示名
-//   ai      行为模板：'hop' 追击·蹦跳  /  'brute' 追击·蓄力冲撞  /  'wasp' 悬停·蓄力俯冲  /  'eye' 保持距离·远程弹幕  /  'knight' 追击·蓄力挥砍  /  'caster' 保持中距离·咏唱环形弹幕  /  'lunge' 追击·蓄力突刺  /  'bomber' 贴近·自爆  /  'shield' 举盾推进·盾击  /  'boss' Boss 战（巨型洞穴蛛：不进营地，由带 Z 出生点的地图触发 Boss 战）
+//   ai      行为模板：'hop' 追击·蹦跳  /  'brute' 追击·蓄力冲撞  /  'wasp' 悬停·蓄力俯冲  /  'eye' 保持距离·远程弹幕  /  'octopus' 水中移动·靠近后退·喷石  /  'knight' 追击·蓄力挥砍  /  'caster' 保持中距离·咏唱环形弹幕  /  'lunge' 追击·蓄力突刺  /  'bomber' 贴近·自爆  /  'shield' 举盾推进·盾击  /  'boss' Boss 战（巨型洞穴蛛）  /  'boss_toad' Boss 战（癞蛤蟆大王：跳跃 + 吐舌 + 高空砸地，低血量入水召唤小癞蛤蟆并喷石；两种 Boss 都不进营地，由带 Z 出生点的地图触发）
 //   sw, sh  精灵画布尺寸（宽 × 高，像素格）；frames 里每帧都是 sw × sh 的字符网格
 //   frames  动画帧：字符对应 gfx.js 的调色板（k 黑 w 白 l 肤 s 银 S 灰 b 蓝 … '.' 透明）
 //   params  参数：hp 生命 / speed 速度 / dmg 接触伤害 / kb 被击退系数 / hz 身体 z 区间高度 /
 //           zBase 悬浮基准高度 / air 是否空中敌人（只能空中冲刺命中）/ aggro 仇恨半径 / xp 掉落怪物碎片 /
+//           essence 清空营地时贡献的怪物精华掉率（百分比，营地总概率为编成里各怪物相加，最多 100%）/
 //           w,h 受击与碰撞体积 / undead 是否不死类（银枪额外伤害）
 (window.MONSTERS = window.MONSTERS || []);
 window.MONSTERS.length = 0;
@@ -15,7 +16,7 @@ window.MONSTERS.push({
   name: "史莱姆",
   ai: "hop",
   sw: 14, sh: 11,
-  params: {"hp":2,"speed":34,"dmg":1,"kb":1,"hz":10,"zBase":0,"air":false,"aggro":80,"xp":1,"w":12,"h":7,"undead":false},
+  params: {"hp":2,"speed":34,"dmg":1,"kb":1,"hz":10,"zBase":0,"air":false,"aggro":80,"xp":1,"w":12,"h":7,"undead":false,"essence":5},
   frames: [
     [
       '....kkkkkk....',
@@ -50,7 +51,7 @@ window.MONSTERS.push({
   name: "巨汉",
   ai: "brute",
   sw: 16, sh: 16,
-  params: {"hp":4,"speed":21,"dmg":2,"kb":0.3,"hz":18,"zBase":0,"air":false,"aggro":88,"xp":4,"w":12,"h":9,"undead":true},
+  params: {"hp":4,"speed":21,"dmg":2,"kb":0.3,"hz":18,"zBase":0,"air":false,"aggro":88,"xp":4,"w":12,"h":9,"undead":true,"essence":20},
   frames: [
     [
       '..kk........kk..',
@@ -95,7 +96,7 @@ window.MONSTERS.push({
   name: "黄蜂",
   ai: "wasp",
   sw: 12, sh: 8,
-  params: {"hp":2,"speed":50,"dmg":1,"kb":1.1,"hz":8,"zBase":26,"air":true,"aggro":96,"xp":2,"w":10,"h":6,"undead":false},
+  params: {"hp":2,"speed":50,"dmg":1,"kb":1.1,"hz":8,"zBase":26,"air":true,"aggro":96,"xp":2,"w":10,"h":6,"undead":false,"essence":12},
   frames: [
     [
       '.kk......kk.',
@@ -124,7 +125,7 @@ window.MONSTERS.push({
   name: "魔眼",
   ai: "eye",
   sw: 12, sh: 12,
-  params: {"hp":2,"speed":34,"dmg":1,"kb":0.8,"hz":10,"zBase":20,"air":true,"aggro":100,"xp":2,"w":10,"h":8,"undead":true},
+  params: {"hp":2,"speed":34,"dmg":1,"kb":0.8,"hz":10,"zBase":20,"air":true,"aggro":100,"xp":2,"w":10,"h":8,"undead":true,"essence":12},
   frames: [
     [
       '....kkkk....',
@@ -161,7 +162,7 @@ window.MONSTERS.push({
   name: "寄居蟹",
   ai: "hop",
   sw: 16, sh: 12,
-  params: {"hp":3,"speed":30,"dmg":1,"kb":0.9,"hz":10,"zBase":0,"air":false,"aggro":84,"xp":2,"w":14,"h":7,"undead":false},
+  params: {"hp":3,"speed":30,"dmg":1,"kb":0.9,"hz":10,"zBase":0,"air":false,"aggro":84,"xp":2,"w":14,"h":7,"undead":false,"essence":14},
   frames: [
     [
       '..kk........kk..',
@@ -198,7 +199,7 @@ window.MONSTERS.push({
   name: "海鸥",
   ai: "wasp",
   sw: 16, sh: 10,
-  params: {"hp":3,"speed":52,"dmg":1,"kb":1.1,"hz":10,"zBase":28,"air":true,"aggro":100,"xp":2,"w":14,"h":6,"undead":false},
+  params: {"hp":3,"speed":52,"dmg":1,"kb":1.1,"hz":10,"zBase":28,"air":true,"aggro":100,"xp":2,"w":14,"h":6,"undead":false,"essence":14},
   frames: [
     [
       '.kk..........kk.',
@@ -231,7 +232,7 @@ window.MONSTERS.push({
   name: "毒蘑菇",
   ai: "hop",
   sw: 14, sh: 12,
-  params: {"hp":2,"speed":32,"dmg":1,"kb":1,"hz":11,"zBase":0,"air":false,"aggro":78,"xp":1,"w":12,"h":7,"undead":false},
+  params: {"hp":2,"speed":32,"dmg":1,"kb":1,"hz":11,"zBase":0,"air":false,"aggro":78,"xp":1,"w":12,"h":7,"undead":false,"essence":10},
   frames: [
     [
       '....kkkkkk....',
@@ -268,7 +269,7 @@ window.MONSTERS.push({
   name: "树精",
   ai: "brute",
   sw: 16, sh: 20,
-  params: {"hp":5,"speed":20,"dmg":2,"kb":0.4,"hz":20,"zBase":0,"air":false,"aggro":84,"xp":5,"w":14,"h":12,"undead":false},
+  params: {"hp":5,"speed":20,"dmg":2,"kb":0.4,"hz":20,"zBase":0,"air":false,"aggro":84,"xp":5,"w":14,"h":12,"undead":false,"essence":26},
   frames: [
     [
       '.....kkkkkk.....',
@@ -321,7 +322,7 @@ window.MONSTERS.push({
   name: "蝙蝠",
   ai: "wasp",
   sw: 16, sh: 10,
-  params: {"hp":2,"speed":54,"dmg":1,"kb":1.1,"hz":10,"zBase":24,"air":true,"aggro":96,"xp":2,"w":14,"h":6,"undead":false},
+  params: {"hp":2,"speed":54,"dmg":1,"kb":1.1,"hz":10,"zBase":24,"air":true,"aggro":96,"xp":2,"w":14,"h":6,"undead":false,"essence":12},
   frames: [
     [
       'kk............kk',
@@ -354,7 +355,7 @@ window.MONSTERS.push({
   name: "石魔",
   ai: "brute",
   sw: 16, sh: 18,
-  params: {"hp":6,"speed":18,"dmg":2,"kb":0.3,"hz":18,"zBase":0,"air":false,"aggro":86,"xp":6,"w":14,"h":11,"undead":false},
+  params: {"hp":6,"speed":18,"dmg":2,"kb":0.3,"hz":18,"zBase":0,"air":false,"aggro":86,"xp":6,"w":14,"h":11,"undead":false,"essence":30},
   frames: [
     [
       '...kkkkkkkkkk...',
@@ -403,7 +404,7 @@ window.MONSTERS.push({
   name: "堕落修士",
   ai: "eye",
   sw: 14, sh: 16,
-  params: {"hp":3,"speed":34,"dmg":1,"kb":0.8,"hz":14,"zBase":22,"air":true,"aggro":100,"xp":3,"w":12,"h":10,"undead":true},
+  params: {"hp":3,"speed":34,"dmg":1,"kb":0.8,"hz":14,"zBase":22,"air":true,"aggro":100,"xp":3,"w":12,"h":10,"undead":true,"essence":16},
   frames: [
     [
       '....kkkkkk....',
@@ -448,7 +449,7 @@ window.MONSTERS.push({
   name: "石像鬼",
   ai: "wasp",
   sw: 16, sh: 12,
-  params: {"hp":4,"speed":46,"dmg":2,"kb":0.8,"hz":14,"zBase":24,"air":true,"aggro":98,"xp":4,"w":14,"h":7,"undead":false},
+  params: {"hp":4,"speed":46,"dmg":2,"kb":0.8,"hz":14,"zBase":24,"air":true,"aggro":98,"xp":4,"w":14,"h":7,"undead":false,"essence":22},
   frames: [
     [
       'kk............kk',
@@ -485,7 +486,7 @@ window.MONSTERS.push({
   name: "发条卫兵",
   ai: "hop",
   sw: 14, sh: 14,
-  params: {"hp":4,"speed":36,"dmg":1,"kb":0.7,"hz":13,"zBase":0,"air":false,"aggro":88,"xp":3,"w":12,"h":8,"undead":false},
+  params: {"hp":4,"speed":36,"dmg":1,"kb":0.7,"hz":13,"zBase":0,"air":false,"aggro":88,"xp":3,"w":12,"h":8,"undead":false,"essence":18},
   frames: [
     [
       '....kkkkkk....',
@@ -526,7 +527,7 @@ window.MONSTERS.push({
   name: "炮台眼",
   ai: "eye",
   sw: 16, sh: 14,
-  params: {"hp":4,"speed":26,"dmg":1,"kb":0.6,"hz":12,"zBase":22,"air":true,"aggro":110,"xp":4,"w":14,"h":8,"undead":false},
+  params: {"hp":4,"speed":26,"dmg":1,"kb":0.6,"hz":12,"zBase":22,"air":true,"aggro":110,"xp":4,"w":14,"h":8,"undead":false,"essence":20},
   frames: [
     [
       '...kkkkkkkkkk...',
@@ -567,7 +568,7 @@ window.MONSTERS.push({
   name: "骷髅兵",
   ai: "hop",
   sw: 14, sh: 16,
-  params: {"hp":3,"speed":34,"dmg":1,"kb":0.9,"hz":15,"zBase":0,"air":false,"aggro":86,"xp":2,"w":12,"h":10,"undead":true},
+  params: {"hp":3,"speed":34,"dmg":1,"kb":0.9,"hz":15,"zBase":0,"air":false,"aggro":86,"xp":2,"w":12,"h":10,"undead":true,"essence":14},
   frames: [
     [
       '....kkkkkk....',
@@ -612,7 +613,7 @@ window.MONSTERS.push({
   name: "黑骑士",
   ai: "knight",
   sw: 14, sh: 25,
-  params: {"hp":6,"speed":24,"dmg":2,"kb":0.35,"hz":19,"zBase":0,"air":false,"aggro":96,"xp":6,"w":14,"h":12,"undead":true},
+  params: {"hp":6,"speed":24,"dmg":2,"kb":0.35,"hz":19,"zBase":0,"air":false,"aggro":96,"xp":6,"w":14,"h":12,"undead":true,"essence":30},
   frames: [
     [
       '..............',
@@ -675,7 +676,7 @@ window.MONSTERS.push({
   name: "林狼",
   ai: "lunge",
   sw: 16, sh: 12,
-  params: {"hp":3,"speed":46,"dmg":2,"kb":0.9,"hz":11,"zBase":0,"air":false,"aggro":92,"xp":3,"w":14,"h":8,"undead":false},
+  params: {"hp":3,"speed":46,"dmg":2,"kb":0.9,"hz":11,"zBase":0,"air":false,"aggro":92,"xp":3,"w":14,"h":8,"undead":false,"essence":18},
   frames: [
     [
       '..kk........kk..',
@@ -712,7 +713,7 @@ window.MONSTERS.push({
   name: "孢囊怪",
   ai: "bomber",
   sw: 14, sh: 12,
-  params: {"hp":2,"speed":42,"dmg":2,"kb":1,"hz":11,"zBase":0,"air":false,"aggro":88,"xp":3,"w":12,"h":8,"undead":false},
+  params: {"hp":2,"speed":42,"dmg":2,"kb":1,"hz":11,"zBase":0,"air":false,"aggro":88,"xp":3,"w":12,"h":8,"undead":false,"essence":16},
   frames: [
     [
       '....kkkkkk....',
@@ -749,7 +750,7 @@ window.MONSTERS.push({
   name: "洞穴蛛",
   ai: "lunge",
   sw: 14, sh: 10,
-  params: {"hp":3,"speed":42,"dmg":1,"kb":1,"hz":9,"zBase":0,"air":false,"aggro":88,"xp":2,"w":12,"h":7,"undead":false},
+  params: {"hp":3,"speed":42,"dmg":1,"kb":1,"hz":9,"zBase":0,"air":false,"aggro":88,"xp":3,"w":12,"h":7,"undead":false,"essence":15},
   frames: [
     [
       '.k..........k.',
@@ -782,7 +783,7 @@ window.MONSTERS.push({
   name: "晶簇妖",
   ai: "caster",
   sw: 12, sh: 14,
-  params: {"hp":3,"speed":22,"dmg":1,"kb":0.5,"hz":14,"zBase":0,"air":false,"aggro":100,"xp":4,"w":12,"h":10,"undead":false},
+  params: {"hp":3,"speed":22,"dmg":1,"kb":0.5,"hz":14,"zBase":0,"air":false,"aggro":100,"xp":4,"w":12,"h":10,"undead":false,"essence":18},
   frames: [
     [
       '.....kk.....',
@@ -823,7 +824,7 @@ window.MONSTERS.push({
   name: "唱诗幽魂",
   ai: "caster",
   sw: 12, sh: 14,
-  params: {"hp":3,"speed":24,"dmg":1,"kb":0.7,"hz":14,"zBase":0,"air":false,"aggro":104,"xp":4,"w":12,"h":10,"undead":true},
+  params: {"hp":3,"speed":24,"dmg":1,"kb":0.7,"hz":14,"zBase":0,"air":false,"aggro":104,"xp":4,"w":12,"h":10,"undead":true,"essence":18},
   frames: [
     [
       '...kkkkkk...',
@@ -864,7 +865,7 @@ window.MONSTERS.push({
   name: "圣像盾卫",
   ai: "shield",
   sw: 16, sh: 18,
-  params: {"hp":5,"speed":20,"dmg":2,"kb":0.35,"hz":18,"zBase":0,"air":false,"aggro":86,"xp":5,"w":14,"h":11,"undead":false},
+  params: {"hp":5,"speed":20,"dmg":2,"kb":0.35,"hz":18,"zBase":0,"air":false,"aggro":86,"xp":5,"w":14,"h":11,"undead":false,"essence":26},
   frames: [
     [
       '.....kkkkkk.....',
@@ -913,7 +914,7 @@ window.MONSTERS.push({
   name: "蒸汽爆弹",
   ai: "bomber",
   sw: 12, sh: 12,
-  params: {"hp":2,"speed":46,"dmg":2,"kb":0.8,"hz":12,"zBase":0,"air":false,"aggro":90,"xp":3,"w":12,"h":9,"undead":false},
+  params: {"hp":2,"speed":46,"dmg":2,"kb":0.8,"hz":12,"zBase":0,"air":false,"aggro":90,"xp":3,"w":12,"h":9,"undead":false,"essence":16},
   frames: [
     [
       '....kkkk....',
@@ -950,7 +951,7 @@ window.MONSTERS.push({
   name: "铁壁盾卫",
   ai: "shield",
   sw: 16, sh: 18,
-  params: {"hp":6,"speed":18,"dmg":2,"kb":0.3,"hz":19,"zBase":0,"air":false,"aggro":88,"xp":6,"w":14,"h":12,"undead":false},
+  params: {"hp":6,"speed":18,"dmg":2,"kb":0.3,"hz":19,"zBase":0,"air":false,"aggro":88,"xp":6,"w":14,"h":12,"undead":false,"essence":30},
   frames: [
     [
       '.....kkkkkk.....',
@@ -999,7 +1000,7 @@ window.MONSTERS.push({
   name: "死灵术士",
   ai: "eye",
   sw: 14, sh: 16,
-  params: {"hp":4,"speed":22,"dmg":1,"kb":0.6,"hz":15,"zBase":18,"air":true,"aggro":108,"xp":5,"w":12,"h":10,"undead":true},
+  params: {"hp":4,"speed":22,"dmg":1,"kb":0.6,"hz":15,"zBase":18,"air":true,"aggro":108,"xp":5,"w":12,"h":10,"undead":true,"essence":22},
   frames: [
     [
       '......kk......',
@@ -1044,7 +1045,7 @@ window.MONSTERS.push({
   name: "骸骨魔像",
   ai: "brute",
   sw: 16, sh: 20,
-  params: {"hp":6,"speed":17,"dmg":2,"kb":0.3,"hz":20,"zBase":0,"air":false,"aggro":86,"xp":6,"w":14,"h":12,"undead":true},
+  params: {"hp":6,"speed":17,"dmg":2,"kb":0.3,"hz":20,"zBase":0,"air":false,"aggro":86,"xp":6,"w":14,"h":12,"undead":true,"essence":30},
   frames: [
     [
       '....kkkkkkkk....',
@@ -1093,11 +1094,258 @@ window.MONSTERS.push({
   ]
 });
 window.MONSTERS.push({
+  id: "octopus",
+  name: "章鱼怪",
+  ai: "octopus",
+  sw: 16, sh: 14,
+  params: {"hp":2,"speed":34,"dmg":1,"kb":0.8,"hz":10,"zBase":0,"air":false,"aggro":130,"xp":2,"w":13,"h":10,"undead":false,"essence":12},
+  frames: [
+    [
+      '......kkkk......',
+      '....kkmmmmkk....',
+      '...kmmmmmmmmk...',
+      '..kmmmmmmmmmmk..',
+      '..kmmwwmmwwmmk..',
+      '..kmmwkmmkwmmk..',
+      '..kmmmmkkmmmmk..',
+      '...kmmmkkmmmk...',
+      '...kmkmkmmkmk...',
+      '..kmkmkmkmkmk...',
+      '.kmmkmmkmmkmmk..',
+      'kmmkmmkmmkmmkmk.',
+      'kmkmkkmkmkkmkmk.',
+      '.k.k..k.k..k.k..'
+    ],
+    [
+      '......kkkk......',
+      '....kkmmmmkk....',
+      '...kmmmmmmmmk...',
+      '..kmmmmmmmmmmk..',
+      '..kmmwwmmwwmmk..',
+      '..kmmwkmmkwmmk..',
+      '..kmmmmkkmmmmk..',
+      '...kmmmkkmmmk...',
+      '..kmmkmmmmkmmk..',
+      '.kmmkmmkkmmkmmk.',
+      '.kmkmmkmmkmmkmk.',
+      'kmkmmkmmmmkmmkmk',
+      'kmkmmkmmmmkmmkmk',
+      '.k.k.k....k.k.k.'
+    ]
+  ]
+});
+window.MONSTERS.push({
+  id: "toad",
+  name: "癞蛤蟆",
+  ai: "hop",
+  sw: 18, sh: 14,
+  params: {"hp":3,"speed":50,"dmg":1,"kb":0.9,"hz":10,"zBase":0,"air":false,"aggro":84,"xp":3,"w":13,"h":8,"undead":false,"essence":14},
+  frames: [
+    [
+      '.....kk....kk.....',
+      '....kAAk..kAAk....',
+      '...kggggkkggggk...',
+      '..kggnkgggggkngk..',
+      '..kgggkgggggkggk..',
+      '.kggggggggggggggk.',
+      '.knggkkkkkkkkggnk.',
+      'kggkggggggggggkggk',
+      'kgkggggggggggggkgk',
+      '.kggkggggggggkggk.',
+      'kggk.kgk..kgk.kggk',
+      'kkkk.kgk..kgk.kkkk',
+      '......kk..kk......',
+      'kk.k..kk..kk..k.kk'
+    ],
+    [
+      '..................',
+      '.....kk....kk.....',
+      '....kAAk..kAAk....',
+      '...kggggkkggggk...',
+      '..kggnkgggggkngk..',
+      '..kgggkgggggkggk..',
+      '.kggggggggggggggk.',
+      '.knggkkkkkkkkggnk.',
+      'kggkggggggggggkggk',
+      'kgkggggggggggggkgk',
+      '.kggkggggggggkggk.',
+      'kggk.kgk..kgk.kggk',
+      'kkkk.kgk..kgk.kkkk',
+      '......kk..kk......'
+    ]
+  ]
+});
+window.MONSTERS.push({
+  id: "boss_toad",
+  name: "癞蛤蟆大王",
+  ai: "boss_toad",
+  sw: 100, sh: 50,
+  params: {"hp":30,"speed":64,"dmg":1,"kb":0,"hz":30,"zBase":0,"air":false,"aggro":999,"xp":50,"w":64,"h":36,"undead":false,"essence":100},
+  frames: [
+    [
+      '....................................................................................................',
+      '..................................................k.................................................',
+      '..............................................k...y.................................................',
+      '..............................................kk.ky....yk...........................................',
+      '...........................AAqqqkkkkkkkk.....kyykkyk...yk...kkkkkkkkqqqAA...........................',
+      '...........................AAAAqqqqqaaakk.kkkkyyyyyykkkykkkkkaaaqqqqqAAAA.........k.................',
+      '...........................AAAAAAAqqqqqakkkyyyyyyyyyyyyyyykkaqqqqqAAAAAAA.........k...k.k...........',
+      '............................AAAAAAAAAAqqqAkyryyyyyryyyyyrykqqqAAAAAAAAAA.........kylk.klk...........',
+      '.............................kaAAAAAAAAAAAkyyyyyyyyyyyyyyykAAAAAAAAAAak..........kyk.kyyk...........',
+      '.............................kaayyyAAAAAAAkkkkkkkkkkkkkkkkkAAAAAAyyyaak.........kykk.kyk............',
+      '.............................kaayyykkyyAAAaaaaaaaaaaaaaaaaaAAyykkyyyaak.........kyk.kykk.k.k........',
+      '.............................kaayyykkyyyaaaaaaaaaaaaaaaaaaaayyykkyyyaak........kyk..kyk.kylk........',
+      '.............................kaayyykkyyyaaaaqqqqqqqqqqqqaaaayyykkyyyaak.......kkyk.kyk..kyk.........',
+      '............................kkaayyykkyyyaaAAqqqqqqqqqqqqAAaayyykkyyyaakk......kyk.kkyk.kykk.........',
+      '...........................kkaaaayykkyyaaANNAqqqqqqqqqqANNAaayykkyyaaaakk.....kyy.kyk.kkyk..........',
+      '...........................kaaaaaayyyyaaaANAAAAAAAAAAAaANAAaaayyyyaaaaaak......yyyyyk.kyk...........',
+      '..........................kkaaaaaaaaaaaaaaAAAAAAAAAAAAAaAAaaaaaaaaaaaaaakk....kkyyyy.kyyk...........',
+      '..........................kaaaaaaaaaaaaaaaaAAAAAAAAAAAAaaaaaaaaaaaaaaaaaak.....kyyyyyyyk............',
+      '..........................kaaaaaaaaaaaaaaaaaAAAAAAAAAAaaaaaaaaaaaaaaaaaaak......oyyoykkk............',
+      '..........................kaaqqqqqqaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaqqqqqqaak.....kTkkkk...............',
+      '..........................kaqqqqqqqqaaaaaaaaaaakkaaaakkaaaaaaaaaqqqqqqqqak....kkTk..................',
+      '..........................kAAAqqqqqaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaqqqqqAAAk....kTk...................',
+      '..........................kkAAAqqaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaqqAAAkk...kTTk...................',
+      '..........................kkAkkkkaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaakkkkkk...kTk....................',
+      '.........................kkAAkkkkkkkkkaaaaaaaaaaaaaaaaaaaaaaaaakkkkkkkkkAkk.ktkk....................',
+      '........................kkaaaaaaakkkkkkkkkkkkkkaaaaaaakkkkkkkkkkkkkkaaaaaakkkTk.....................',
+      '........................kaaaaaaaaaaaaakkkkkkkkkkkkkkkkkkkkkkkkkaaaaaaaaaaaakTk......................',
+      '.......................kkaAAAAaaaaaaaaaaaaaaaaakkkkkkkaaaaaaaaaaaaaaaaAAAAkkTk......................',
+      '.......................kaAANNAAaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaAANNAkTk.......................',
+      '......................kkaAANAAAaaaaaaaaaaaaaaaAAAAAAAAaaaaaaaaaaaaaaaAANAkTTkk......................',
+      '.....................kkqqqAAAAqqaaaaaaaaaaAAANNNNNNNNNNAAAaaaaaaaaaaqqAAAkTkqkk.....................',
+      '....................kkaqqqqqqqqqaaaaaaaaAANNNNNNNNNNNNNNNNAAaaaaaaaaqqqqkTkkqakk....................',
+      '...................kkaaaaqqqqqaAAAAAAAAANNNNNNNNNNNNNNNNNNNNAAAAAAAAAaqkkTkaaaakk...................',
+      '...................kaaaaaAAAAAAAAAAAAAANNNNNNNNNNNNNNNNNNNNNNAAAAAAAAAAkTkAaaaaak...................',
+      '..................kkaaaaaAAAAAAAAAAAAAkkkkNNNNNNNNNNNNNNNNkkkkAAAAAAAAktTkAaaaaakk..................',
+      '..................kaaaaaaAAAAAAAAAAAAkkaakkNNNNNNNNNNNNNNkkaakkAAAAAAAktkAAaaaaaak..................',
+      '..................kaaaaaaAAAAAAAAAAAkaaaaaakNNNNNNNNNNNNkaaaaaakAAAAAkTkkAAaaaaaak..................',
+      '..................kaaaaaaaAAAAAAAAAAkaaaaaakNNNNNNNNNNNNkaaaaaakAAAAAkTkAAaaaaaaak..................',
+      '..................kaaaaaaaAAAAAAAAAkaaaaaaakAAAAAAAAAAAAkaaaaaaakAAAkTkAAAaaaaaaak..................',
+      '..................kaaaaaaAAAAAAAAAAkaaaaaaakAAAAAAAAAAAAkaaaaaaakAAkkTkAAAAaaaaaak..................',
+      '..................kkaaaaaAAAAAAAAAAkaaaaaaakAAAAAAAAAAAAkaaaaaaakAAktkAAAAAaaaaakk..................',
+      '...................kaaaaaAAAAAAAAAkaaaaaaakkAAAAAAAAAAAAkkaaaaaaakkTTkAAAAAaaaaak...................',
+      '...................kkaaaaAAkkkAAAAkaaaaaaakAAAAAAAAAAAAAAkaaaaaaakkTkAkkkAAaaaakk...................',
+      '....................kkaakkkaaakAAkkaaaaaaakAAAAAAAAAAAAAAkaaaaaaakkAAkaaakkkaakk....................',
+      '....................kkkkaaaaaakAAkaakkaaakAAAAAAAAAAAAAAAAkaaakkaakAAkaaaaaakkkk....................',
+      '..................kkaaaaaaaaaakAkkkkaakkakAAAAAAAAAAAAAAAAkakkakyyykAkaaaaaaaaaakk..................',
+      '.................kaaaaaaaaaaaaakkkaaaaaakkkkkkAAAAAAAAkkkkkkaaaayoykkaaaaaaaaaaaaak.................',
+      '.................aaaaaaaaaaaaakaaaaaaaaaaakk..kkkkkkkk..kkaaaaaaaaaaakaaaaaaaaaaaaa.................',
+      '.................kaaakaaaaakakaaaaaaaaaaaaak............kaaaaaaaaaaaaakakaaaaakaaak.................',
+      '.................kkkkkaaakkkakaaakkaaakkaaak............kaaakkaaakkaaakakkkaaakkkkk.................'
+    ],
+    [
+      '....................................................................................................',
+      '..................................................k.................................................',
+      '..............................................k...y.................................................',
+      '..............................................kk.ky....yk...........................k....k..........',
+      '...........................AAqqqkkkkkkkk.....kyykkyk...yk...kkkkkkkkqqqAA...........k...kl..........',
+      '...........................AAAAqqqqqaaakk.kkkkyyyyyykkkykkkkkaaaqqqqqAAAA..........klk.kkyk.........',
+      '...........................AAAAAAAqqqqqakkkyyyyyyyyyyyyyyykkaqqqqqAAAAAAA..........kyk.kyk..........',
+      '............................AAAAAAAAAAqqqAkyryyyyyryyyyyrykqqqAAAAAAAAAA..........kyyk.kyk.k.k......',
+      '.............................kaAAAAAAAAAAAkyyyyyyyyyyyyyyykAAAAAAAAAAak...........kyk.kyk..klk......',
+      '.............................kaayyyAAAAAAAkkkkkkkkkkkkkkkkkAAAAAAyyyaak...........kyk.kyk.kyk.......',
+      '.............................kaayyykkyyAAAaaaaaaaaaaaaaaaaaAAyykkyyyaak..........kyk.kkyk.kyk.......',
+      '.............................kaayyykkyyyaaaaaaaaaaaaaaaaaaaayyykkyyyaak..........kyk.kyk.kyyk.......',
+      '.............................kaayyykkyyyaaaaqqqqqqqqqqqqaaaayyykkyyyaak.........kyyk.kyk.kyk........',
+      '............................kkaayyykkyyyaaAAqqqqqqqqqqqqAAaayyykkyyyaakk.........kyyyyk..kyk........',
+      '...........................kkaaaayykkyyaaANNAqqqqqqqqqqANNAaayykkyyaaaakk.........kyyyyykyk.........',
+      '...........................kaaaaaayyyyaaaANAAAAAAAAAAAaANAAaaayyyyaaaaaak.........kyyryyyyk.........',
+      '..........................kkaaaaaaaaaaaaaaAAAAAAAAAAAAAaAAaaaaaaaaaaaaaakk........koyyokkkk.........',
+      '..........................kaaaaaaaaaaaaaaaaAAAAAAAAAAAAaaaaaaaaaaaaaaaaaak.........kTokk............',
+      '..........................kaaaaaaaaaaaaaaaaaAAAAAAAAAAaaaaaaaaaaaaaaaaaaak........kTk...............',
+      '..........................kaaqqqqqqaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaqqqqqqaak........kTk...............',
+      '..........................kaqqqqqqqqaaaaaaaaaaakkaaaakkaaaaaaaaaqqqqqqqqak.......kTTk...............',
+      '..........................kAAAqqqqqaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaqqqqqAAAk.......kTk................',
+      '..........................kkAAAqqaaaaaaakkkwwwkkkkkkkkkkwwwkaaaaaaaqqAAAkk.......kTk................',
+      '..........................kkAAAaaaaaakkkkkkwwwPPPPPPPPPPwwwkkkkaaaaaaAAAkk......ktk.................',
+      '.........................kkAAAaaaakkkkPPPPPPwPPPPPPPPPPPPwPPPPkkkkaaaaAAAkk.....kTk.................',
+      '........................kkaaaaaaakkPPPPPPPPPwPPPPPPPPPPPPwPPPPPPPkkaaaaaaakk...kTTk.................',
+      '........................kaaaaaaaakPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPkaaaaaaaak...kTk..................',
+      '.......................kkaAAAAaaakPPPPPPPPPPmmmmmmmmmmmmPPPPPPPPPPkaaaAAAAakk..kTk..................',
+      '.......................kaAANNAAaaakPPPPPPPmmmmmmmmmmmmmmmmPPPPPPPkaaaAANNAAak.kTk...................',
+      '......................kkaAANAAAaaaakkkPPPmmmrrrrrrrrrrrrmmmPPPkkkaaaaAANAAAakkkTk...................',
+      '.....................kkqqqAAAAqqaaaaaakkkkkmmrrrrrrrrrrmmkkkkkaaaaaaqqAAAAqqqkTTk...................',
+      '....................kkaqqqqqqqqqaaaaaaaaAANkkkkmmmmmmkkkkNAAaaaaaaaaqqqqqqqqqkTk....................',
+      '...................kkaaaaqqqqqaAAAAAAAAANNNNNNNNNNNNNNNNNNNNAAAAAAAAAaqqqqqaakTkk...................',
+      '...................kaaaaaAAAAAAAAAAAAAANNNNNNNNNNNNNNNNNNNNNNAAAAAAAAAAAAAAakTkak...................',
+      '..................kkaaaaaAAAAAAAAAAAAAkkkkkNNNNNNNNNNNNNNkkkkkAAAAAAAAAAAAAaktkakk..................',
+      '..................kaaaaaaAAAAAAAAAkkkkaaaaakNNNNNNNNNNNNkaaaaakkkkAAAAAAAAAkTTkaak..................',
+      '..................kaaaaaaAAAAAAAkkkaaaaaaaaakNNNNNNNNNNkaaaaaaaaakkkAAAAAAAkTkaaak..................',
+      '..................kaaaaaaaAAAAAkaaaaaaaaaaaakNNNNNNNNNNkaaaaaaaaaaaakAAAAAakTkaaak..................',
+      '..................kaaaaaaaAAAAkaaaaaaaaaaaaakAAAAAAAAAAkaaaaaaaaaaaaakAAAAkTkaaaak..................',
+      '..................kaaaaaaAAAAAkkkkaaaaaaaaaakAAAAAAAAAAkaaaaaaaaaakkkkAAAAkTkaaaak..................',
+      '..................kkaaaaaAAAkkkaakkkkkkaaaakAAAAAAAAAAAAkaaaakkkkkkaakkkAkTkkaaakk..................',
+      '...................kaaaaaAAkaaaaaakaaakakkkAAAAAAAAAAAAAAkkkakaaakaaaaaakkTkaaaak...................',
+      '...................kkaaaaAAkaaaaaaaaaakkkAAAAAAAAAAAAAAAAAAkkkaaaaaaaaaakkTkaaakk...................',
+      '....................kkaakkkakkaaaaaaakkAAAAAAAAAAAAAAAAAAAAAAkkaaaaaaakkakkkaakk....................',
+      '....................kkkkaaaaaakkkkakkkkAAAAAAAAAAAAAAAAAAAAAAkkkkakkkkaaaaaakkkk....................',
+      '..................kkaaaaaaaaaakkaakaakkkAAAAAAAAAAAAAAAAAAAAkkkaakaakkkyyykaaaaakk..................',
+      '.................kaaaaaaaaaaaaakkkakk..kkkkkkkAAAAAAAAkkkkkkk..kkakkkaayoykaaaaaaak.................',
+      '.................aaaaaaaaaaaaaak.kkk..........kkkkkkkk..........kkk.kaaaaaaaaaaaaaa.................',
+      '.................kaaakaaaaakaaak....................................kaaakaaaaakaaak.................',
+      '.................kkkkkaaakkkaaak....................................kaaakkkaaakkkkk.................'
+    ],
+    [
+      '....................................................................................................',
+      '..................................................k.................................................',
+      '..............................................k...y.................................................',
+      '..............................................kk.ky....yk...........................................',
+      '...........................AAqqqkkkkkkkk.....kyykkyk...yk...kkkkkkkkqqqAA...........................',
+      '...........................AAAAqqqqqaaakk.kkkkyyyyyykkkykkkkkaaaqqqqqAAAA.........k.................',
+      '...........................AAAAAAAqqqqqakkkyyyyyyyyyyyyyyykkaqqqqqAAAAAAA.........k...k.k...........',
+      '............................AAAAAAAAAAqqqAkyryyyyyryyyyyrykqqqAAAAAAAAAA.........kylk.klk...........',
+      '.............................kaAAAAAAAAAAAkyyyyyyyyyyyyyyykAAAAAAAAAAak..........kyk.kyyk...........',
+      '.............................kaayyyAAAAAAAkkkkkkkkkkkkkkkkkAAAAAAyyyaak.........kykk.kyk............',
+      '.............................kaayyykkyyAAAaaaaaaaaaaaaaaaaaAAyykkyyyaak.........kyk.kykk.k.k........',
+      '.............................kaayyykkyyyaaaaaaaaaaaaaaaaaaaayyykkyyyaak........kyk..kyk.kylk........',
+      '.............................kaayyykkyyyaaaaqqqqqqqqqqqqaaaayyykkyyyaak.......kkyk.kyk..kyk.........',
+      '............................kkaayyykkyyyaaAAqqqqqqqqqqqqAAaayyykkyyyaakk......kyk.kkyk.kykk.........',
+      '...........................kkaaaayykkyyaaANNAqqqqqqqqqqANNAaayykkyyaaaakk.....kyy.kyk.kkyk..........',
+      '...........................kaaaaaayyyyaaaANAAAAAAAAAAAaANAAaaayyyyaaaaaak......yyyyyk.kyk...........',
+      '..........................kkaaaaaaaaaaaaaaAAAAAAAAAAAAAaAAaaaaaaaaaaaaaakk....kkyyyy.kyyk...........',
+      '..........................kaaaaaaaaaaaaaaaaAAAAAAAAAAAAaaaaaaaaaaaaaaaaaak.....kyyyyyyyk............',
+      '..........................kaaaaaaaaaaaaaaaaaAAAAAAAAAAaaaaaaaaaaaaaaaaaaak......oyyoykkk............',
+      '..........................kaaqqqqqqaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaqqqqqqaak.....kTkkkk...............',
+      '..........................kaqqqqqqqqaaaaaaaaaaakkaaaakkaaaaaaaaaqqqqqqqqak....kkTk..................',
+      '..........................kAAAqqqqqaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaqqqqqAAAk....kTk...................',
+      '..........................kkAAAqqaaaaaaakkkwwwkkkkkkkkkkwwwkaaaaaaaqqAAAkk...kTTk...................',
+      '..........................kkAAAaaaaaakkkkkkwwwPPPPPPPPPPwwwkkkkaaaaaaAAAkk...kTk....................',
+      '.........................kkAAAaaaakkkkPPPPPPwPPPPPPPPPPPPwPPPPkkkkaaaaAAAkk.ktkk....................',
+      '........................kkaaaaaaakkPPPPPPPPPwPPPPPPPPPPPPwPPPPPPPkkaaaaaaakkkTk.....................',
+      '........................kaaaaaaaakPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPkaaaaaaaakTk......................',
+      '.......................kkaAAAAaaakPPPPPPPPPPmmmmmmmmmmmmPPPPPPPPPPkaaaAAAAkkTk......................',
+      '.......................kaAANNAAaaakPPPPPPPmmmmmmmmmmmmmmmmPPPPPPPkaaaAANNAkTk.......................',
+      '......................kkaAANAAAaaaakkkPPPmmmrrrrrrrrrrrrmmmPPPkkkaaaaAANAkTTkk......................',
+      '.....................kkkqqAAAAqqaaaaaakkkkkmmrrrrrrrrrrmmkkkkkaaaaaaqqAAAkTkkkk.....................',
+      '.....................kaqqqqqqqqqaaaaaaaaAANkkkkmmmmmmkkkkNAAaaaaaaaaqqqqkTkkqak.....................',
+      '....................kkaaaqqqqqaAAAAAAAAANNNNNNNNNNNNNNNNNNNNAAAAAAAAAaqkkTkaaakk....................',
+      '....................kaaaaAAAAAAAAAAAAAANNNNNNNNNNNNNNNNNNNNNNAAAAAAAAAAkTkAaaaak....................',
+      '....................kaaaaAAAAAAAAAAAAANNNNNNNNNNNNNNNNNNNNNNNNAAAAAAAAktTkAaaaak....................',
+      '...................kkaaaaAAAAAAAAAAAAkkkkkkNNNNNNNNNNNNNNkkkkkkAAAAAAAktkAAaaaakk...................',
+      '...................kaaaaaAAAAAAAAAAAAkaaaakNNNNNNNNNNNNNNkaaaakAAAAAAkTkkAAaaaaak...................',
+      '...................kkaaaaaAAAAAAAAAAkaaaaaakNNNNNNNNNNNNkaaaaaakAAAAAkTkAAaaaaakk...................',
+      '....................kaaaaaAAAAAAAAAAkaaaaaakAAAAAAAAAAAAkaaaaaakAAAAkTkAAAaaaaak....................',
+      '....................kaaaaAkkkakAAAAAkaaaaaakAAAAAAAAAAAAkaaaaaakAAAkkTkkkkAaaaak....................',
+      '....................kkakkkaaaaakAAAkaaaaaakkAAAAAAAAAAAAkkaaaaaakAAktkaaaakkkakk....................',
+      '....................kkaaaaaaaaakAAAkaaaaaakAAAAAAAAAAAAAAkaaaaaakAkTTkaaaaaaaakk....................',
+      '...................kaaaaaaaaaaaakAkakkkkaakAAAAAAAAAAAAAAkaakkkkakAkaaaaaaaaaaaak...................',
+      '...................aaaaaaaaaaaaakAkkaaaakkkAAAAAAAAAAAAAAkkkaaaakkAkaaaaaaaaaaaaa...................',
+      '...................kaaakaaaakaaakaaaaaaaaaakAAAAAAAAAAAAkaaaaaakkkTkaaakaaaakaaak...................',
+      '....................kkkkaaakkaaakaaaaaaaaaaaAAAAAAAAAAAAaaaaaaakyyykaaakkaaakkkk....................',
+      '.......................kaaak.kaakaakkaaakkakkkAAAAAAAAkkkakkaaakyoykaak.kaaak.......................',
+      '.......................kkkk...kk....kkak......kkkkkkkk......kakkkyk.kk...kkkk.......................',
+      '......................................k......................k..kyk.................................',
+      '.................................................................k..................................'
+    ]
+  ]
+});
+window.MONSTERS.push({
   id: "boss_spider",
   name: "盘踞在试炼洞穴的巨型洞穴蛛",
   ai: "boss",
   sw: 70, sh: 50,
-  params: {"hp":20,"speed":40,"dmg":1,"kb":0,"hz":24,"zBase":0,"air":false,"aggro":999,"xp":50,"w":60,"h":36,"undead":false},
+  params: {"hp":20,"speed":40,"dmg":1,"kb":0,"hz":24,"zBase":0,"air":false,"aggro":999,"xp":50,"w":60,"h":36,"undead":false,"essence":100},
   frames: [
     [
       '......................................................................',

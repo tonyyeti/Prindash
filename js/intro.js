@@ -2,7 +2,7 @@
 // 1) map0.1 雷雨之夜：北面城堡的部分窗户燃烧着火焰；护卫骑士带着公主从城门逃出，向南穿过地图消失；一队黑暗骑士追出来
 // 2) map0.2 海岸码头：两人逃到码头被黑暗骑士围住 → 对话 → 公主上船、护卫骑士上前拖住敌人 → 船向南驶离、长枪飞来落在船上 → 对话
 // 3) 海上风浪：巨浪把船打翻，公主落水
-// 4) 渐暗 → 第一章 map1.1：公主醒来（由 game.startNew 里的开场教学接手）
+// 4) 渐暗 → 第一章 map0.3 的出生点：公主醒来（由 game.startNew 里的开场教学接手；之后经 map0.4 到 map1.1 / 破船）
 // 按 Esc 可跳过整段序幕
 (function () {
   const G = window.G, ctx = G.ctx;
@@ -80,8 +80,6 @@
   function weather(t) {
     ctx.fillStyle = 'rgba(12, 16, 44, 0.36)';
     ctx.fillRect(0, 0, G.W, G.H);
-    ctx.fillStyle = 'rgba(20, 26, 62, 0.22)';
-    ctx.fillRect(0, 0, G.W, 60);
     // 斜雨
     ctx.fillStyle = 'rgba(176, 198, 236, 0.5)';
     for (let i = 0; i < 100; i++) {
@@ -96,15 +94,21 @@
 
   // ---------------- 序幕对话框（复用 main.html 的 .dlg 样式 / 立绘） ----------------
   const porUrls = {};
-  function porUrl(key) {
-    if (!porUrls[key]) {
-      const sp = G.SPR[key];
-      porUrls[key] = sp && sp.img ? sp.img.toDataURL() : '';
+  const EXPR_KEYS = ['calm', 'angry', 'happy', 'scared', 'pain', 'shout', 'sad'];
+  function exprName(v) { return EXPR_KEYS.indexOf(v) >= 0 ? v : 'calm'; }
+  function porUrl(character, expr) {
+    const ex = exprName(expr);
+    const cacheKey = character.heroId + '|' + ex;
+    if (!porUrls[cacheKey]) {
+      let sp = null;
+      if (ex !== 'calm') sp = ((G.SPR.heroPortraitExpr || {})[character.heroId] || {})[ex] || null;
+      if (!sp) sp = G.SPR[character.key];
+      porUrls[cacheKey] = sp && sp.img ? sp.img.toDataURL() : '';
     }
-    return porUrls[key];
+    return porUrls[cacheKey];
   }
-  const PRIN = { key: 'portraitPrincess', name: '公主' };
-  const GUARD = { key: 'portraitGuard', name: '护卫骑士' };
+  const PRIN = { key: 'portraitPrincess', heroId: 'princess', name: '公主' };
+  const GUARD = { key: 'portraitGuard', heroId: 'guard', name: '护卫骑士' };
   function hideUI() {
     uiEl.classList.remove('cine');
     uiEl.classList.remove('dlgmode');
@@ -127,10 +131,11 @@
     if (!d) return;
     const pg = d.pages[d.i] || d.pages[0];
     const leftTalk = pg.who === 'left';
+    const pgExpr = exprName(pg.expr);
     if (G.placeUI) G.placeUI();
     uiEl.innerHTML = '<div class="dlg"><div class="dlg-stage">' +
-      '<img class="por left' + (leftTalk ? '' : ' off') + '" width="48" height="60" alt="" src="' + porUrl(d.left.key) + '">' +
-      '<img class="por right' + (leftTalk ? ' off' : '') + '" width="48" height="60" alt="" src="' + porUrl(d.right.key) + '">' +
+      '<img class="por left' + (leftTalk ? '' : ' off') + '" width="48" height="60" alt="" src="' + porUrl(d.left, leftTalk ? pgExpr : 'calm') + '">' +
+      '<img class="por right' + (leftTalk ? ' off' : '') + '" width="48" height="60" alt="" src="' + porUrl(d.right, leftTalk ? 'calm' : pgExpr) + '">' +
       '</div><div class="dlg-box" id="dlg-box"><div class="dlg-head">' +
       '<span class="dlg-name">' + (leftTalk ? d.left.name : d.right.name) + '</span></div>' +
       '<div class="dlg-text">' + pg.text + '</div></div></div>';
@@ -354,7 +359,7 @@
     if (!Array.isArray(a)) return def;
     const pages = a.map((p) => (typeof p === 'string' ? { who: 'right', text: p } : p))
       .filter((p) => p && p.text)
-      .map((p) => ({ who: p.who === 'left' ? 'left' : 'right', text: String(p.text) }));
+      .map((p) => ({ who: p.who === 'left' ? 'left' : 'right', text: String(p.text), expr: p.expr }));
     return pages.length ? pages : def;
   }
   function storyLines(key, def) {

@@ -24,7 +24,7 @@
   .frameBar { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; align-items: center; }
   .fbtn { padding: 3px 8px; border: 1px solid #333c57; background: #1d2133; color: #c0cbdc; cursor: pointer; font-size: 12px; border-radius: 3px; font-family: inherit; }
   .fbtn.on { border-color: #ffcd75; background: #3b2f1d; color: #ffcd75; }
-  #pc { display: block; border: 2px solid #2a2f45; cursor: crosshair; image-rendering: pixelated; background: #0e0f1a; }
+  #pc { display: block; border: 2px solid #2a2f45; cursor: crosshair; image-rendering: pixelated; background: #0e0f1a; max-width: 100%; height: auto; box-sizing: border-box; }
   #ppwrap { max-height: 560px; overflow: auto; border: 2px solid #2a2f45; background: #0e0f1a; width: fit-content; }
   #ppc { display: block; cursor: crosshair; image-rendering: pixelated; }
   #ppv { display: block; border: 2px solid #2a2f45; background: #1d2133; image-rendering: pixelated; }
@@ -59,12 +59,15 @@
   .condrow select { flex: none; }
   .lines { display: flex; flex-direction: column; gap: 4px; margin-top: 5px; }
   .lrow { display: flex; align-items: center; gap: 5px; }
-  .lrow select { flex: none; width: 108px; }
+  .lrow select { flex: none; width: 94px; }
+  .lrow select.exprSel { width: 104px; }
   .lrow input { flex: 1 1 auto; min-width: 0; }
   .lrow .idx { width: 20px; flex: none; color: #6f7f9a; font-size: 12px; text-align: right; }
+  .lrow.on { background: #202741; box-shadow: inset 2px 0 0 #ffcd75; border-radius: 2px; }
   .addline { margin-top: 6px; }
   #addtalk { margin-top: 8px; }
   #out { width: 100%; height: 120px; margin-top: 6px; background: #0e0f1a; color: #8b9bb4; border: 1px solid #333c57; font: 11px monospace; box-sizing: border-box; }
+  .act:disabled { opacity: .45; cursor: not-allowed; }
   .mini-t { color: #ffcd75; }
   /* 商人货物行 */
   #goods { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
@@ -73,6 +76,22 @@
   .grow input[type=number] { width: 64px; flex: none; }
   .grow .gl { color: #6f7f9a; font-size: 11px; flex: none; }
   .grow .idx { width: 30px; flex: none; color: #6f7f9a; font-size: 12px; text-align: right; }
+  /* NPC 对话 / 提示预览：布局和配色与 storyEditor.html 保持一致 */
+  #npcPv { position: relative; margin-top: 8px; height: 220px; background: #101426; border: 1px solid #2a2f45; overflow: hidden; }
+  #npcPv .pstage { position: absolute; left: 0; right: 0; top: 0; bottom: 25%; background: linear-gradient(180deg, #1a2040 0%, #14182e 100%); }
+  #npcPv .ppor { position: absolute; bottom: 0; height: 86%; max-width: 34%; width: auto; object-fit: contain; image-rendering: pixelated; pointer-events: none; user-select: none; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35)); }
+  #npcPv .ppor.left { left: 3%; }
+  #npcPv .ppor.right { right: 3%; }
+  #npcPv .ppor.wide { max-width: 60%; }
+  #npcPv .ppor.mid { left: 50%; transform: translateX(-50%); }
+  #npcPv .ppor.off { filter: grayscale(1) brightness(0.42) contrast(0.92) drop-shadow(0 2px 0 rgba(0, 0, 0, 0.25)); }
+  #npcPv .pbox { position: absolute; left: 0; right: 0; bottom: 0; height: 25%; box-sizing: border-box; background: linear-gradient(180deg, rgba(38, 74, 140, 0.72) 0%, rgba(14, 34, 80, 0.64) 100%); border: 2px solid #ffcd75; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.14); color: #f5f0e2; padding: 4px 14px; display: flex; flex-direction: column; }
+  #npcPv .pname { align-self: flex-start; background: #ffcd75; color: #181425; font-weight: bold; font-size: 13px; line-height: 1.3; padding: 0 10px; border-radius: 2px; letter-spacing: 1px; }
+  #npcPv .ptext { margin-top: 3px; font-size: 15px; line-height: 1.4; color: #f5f0e2; text-shadow: 0 1px 2px rgba(4, 10, 24, 0.85); overflow-y: auto; }
+  #npcPv .empty { position: absolute; left: 0; right: 0; top: 46%; text-align: center; color: #8b9bb4; font-size: 13px; }
+  .pvbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+  .pvbar label { color: #8b9bb4; font-size: 12px; }
+  #pvHero { width: auto; }
 </style>
 </head>
 <body>
@@ -89,7 +108,7 @@
   <div id="left">
     <div class="tabbar">
       <button class="fbtn on" id="tabSprite">精灵图</button>
-      <button class="fbtn" id="tabPortrait">立绘（48×60）</button>
+      <button class="fbtn" id="tabPortrait">立绘（默认 48×60）</button>
     </div>
     <div class="lab">调色板（精灵图 / 立绘共用；左键画、右键擦）</div>
     <div id="palette"></div>
@@ -104,21 +123,24 @@
       </div>
       <div class="row" style="margin-top:6px">
         <label>尺寸</label>
-        <input type="number" id="e-sw" min="6" max="32" step="1">
-        <input type="number" id="e-sh" min="6" max="32" step="1">
+        <input type="number" id="e-sw" min="6" max="128" step="1">
+        <input type="number" id="e-sh" min="6" max="128" step="1">
         <button class="act sm" id="applySize">应用</button>
       </div>
     </div>
     <div id="portraitPane" style="display:none">
-      <div class="lab">立绘（对话框右侧的大头像，48×60；左键画 / 右键擦，颜色用上面的调色板）</div>
+      <div class="lab">立绘（宽度随该 NPC，默认 48×60；如癞蛤蟆大王 96×60。左键画 / 右键擦，颜色用上面的调色板）</div>
+      <div class="lab" style="margin-top:4px">表情差分（点击切换要编辑的表情；「平静」就是主立绘）</div>
+      <div class="frameBar" id="exprBar"></div>
       <div id="ppinfo"></div>
       <div id="ppwrap"><canvas id="ppc"></canvas></div>
       <div id="ppvwrap">
         <canvas id="ppv" width="96" height="120"></canvas>
-        <div class="tip">预览（2 倍）<br>玩家与这名 NPC 对话时，右侧显示的就是这张立绘</div>
+        <div class="tip">预览（2 倍）<br><span id="ppPreviewTip"></span><br>对话时按该句所选表情显示；未选或缺失时回退「平静」</div>
       </div>
-      <div class="row" style="margin-top:6px">
-        <button class="act sm danger" id="ppClear">清空立绘</button>
+      <div class="row" style="margin-top:6px; flex-wrap:wrap">
+        <button class="act sm alt" id="ppCopy">从主立绘复制到当前差分</button>
+        <button class="act sm danger" id="ppClear">清空当前立绘</button>
       </div>
     </div>
   </div>
@@ -132,6 +154,7 @@
         <option value="birdman">birdman · 鸟人族（只有对话）</option>
         <option value="merfolk">merfolk · 人鱼族（只有对话）</option>
         <option value="stele">stele · 石碑（地形，只有对话）</option>
+        <option value="toadking">toadking · 癞蛤蟆大王（只有对话）</option>
       </select>
     </div>
     <div id="tmdesc"></div>
@@ -143,28 +166,45 @@
     <div class="lab">对话段（和剧情编辑器一样逐句增删改；条件段优先：带「事件检测 / 物品检测」的段按从上到下顺序检测，第一个全部满足的生效；什么都不勾的无条件段只在其它段都不命中时兜底）</div>
     <div id="talks"></div>
     <button class="act sm" id="addtalk">+ 新增对话段</button>
+    <div class="lab">对话框 / 提示预览 <span id="npcPvInfo" class="mini-t"></span></div>
+    <div class="pvbar">
+      <label for="pvHero">预览主角</label>
+      <select id="pvHero"></select>
+      <span class="tip" style="margin-top:0">实际游戏跟随当前主角；NPC 立绘使用左侧正在编辑的数据（含未保存修改）。</span>
+    </div>
+    <div id="npcPv"></div>
     <div class="lab">导出文本（保存时会写入 js/npcs.js）</div>
     <textarea id="out" readonly></textarea>
-    <div class="tip">「事件检测 / 物品检测」可以多选，勾选的必须<b>全部满足</b>才算命中；同一段里不勾任何一项表示不限制。对话段先在带条件的段里按从上到下顺序找第一段命中的；带条件的都没命中时，才用第一段无条件的（什么都不勾）兜底；连无条件段也没有时 NPC 只说“……”。<br>「触发」是最后一句确认后执行的行动：<span class="mini-t">仅对话</span> / <span class="mini-t">打开商店</span>（商人：出售装备和道具，全部在同一页）/ <span class="mini-t">把铁砧交给他</span>（铁匠修枪：把破损的铁枪修成铁枪）。<br>立绘：点左上「立绘（48×60）」切到立绘页修改（对话框里显示的大头像）；「清空立绘」会变成透明。<br>说明：浪人（主角模板 tmpl=ronin）与 NPC 对话只显示固定寒暄，不走对话段；铁匠修好铁枪后会按「铁枪已修好（forged）」事件重新选段显示台词。<br>保存：第一次点「保存到 js/npcs.js」会让你选择一次项目文件夹（含 main.html、js 的那层），之后直接覆盖 js/npcs.js；main.html 里没有 npcs.js 的 &lt;script&gt; 标签时会自动补上。改完刷新 main.html 即可生效。</div>
+    <div class="tip">「事件检测 / 物品检测」可以多选，勾选的必须<b>全部满足</b>才算命中；同一段里不勾任何一项表示不限制。对话段先在带条件的段里按从上到下顺序找第一段命中的；带条件的都没命中时，才用第一段无条件的（什么都不勾）兜底；连无条件段也没有时 NPC 只说“……”。<br>「触发」是最后一句确认后执行的行动：<span class="mini-t">仅对话</span> / <span class="mini-t">打开商店</span>（商人：出售装备和道具，全部在同一页）/ <span class="mini-t">把铁砧交给他</span>（铁匠修枪：把破损铁枪修成铁枪）。<br>台词每行「NPC / 主角」旁的表情下拉，可以选择这一句说话方的差分立绘（默认平静；主角表情跟随当前主角）。没有对应差分时游戏自动回退平静。<br>「对话框 / 提示预览」会跟随当前选中的对话段和台词，点某一行或聚焦输入框即可切换；可切换预览主角，NPC 立绘使用当前编辑中的主立绘 / 差分，石碑空白时按游戏里的程序立绘预览。<br>立绘：点左上「立绘（48×60）」切到立绘页，7 个表情按钮可分别编辑（平静 = 主立绘，另有生气 / 开心 / 害怕 / 疼痛 / 大吼 / 伤心）；「从主立绘复制到当前差分」可快速起稿。<br>说明：浪人（主角模板 tmpl=ronin）与 NPC 对话只显示固定寒暄，不走对话段；铁匠修好铁枪后会按「铁枪已修好（forged）」事件重新选段显示台词。石碑不使用差分立绘。<br>保存：第一次点「保存到 js/npcs.js」会让你选择一次项目文件夹（含 main.html、js 的那层），之后直接覆盖 js/npcs.js；main.html 里没有 npcs.js 的 &lt;script&gt; 标签时会自动补上。改完刷新 main.html 即可生效。</div>
   </div>
 </div>
 <script src="js/items.js"></script>
 <script src="js/props.js"></script>
+<script src="js/heroes.js"></script>
 <script src="js/npcs.js"></script>
 <script>
 (function () {
   const PAL = {
     k: '#181425', w: '#ffffff', l: '#ead4aa', s: '#c0cbdc', S: '#8b9bb4', b: '#3b5dc9', B: '#29366f', r: '#b13e53', R: '#73172d',
     y: '#ffcd75', o: '#ef7d57', g: '#38b764', G: '#257179', n: '#a7f070', p: '#5d275d', P: '#3b1f47', m: '#b55088',
-    e: '#94b0c2', E: '#566c86', d: '#333c57', t: '#c28569', T: '#8a5a3c'
+    e: '#94b0c2', E: '#566c86', d: '#333c57', t: '#c28569', T: '#8a5a3c',
+    a: '#3a6a45', A: '#203a2b', q: '#587f5b', N: '#8e9c5a'
   };
-  const TMPLS = ['merchant', 'blacksmith', 'birdman', 'merfolk', 'stele'];
+  const TMPLS = ['merchant', 'blacksmith', 'birdman', 'merfolk', 'stele', 'toadking'];
+  const PORTRAIT_EXPRS = [
+    ['calm', '平静'], ['angry', '生气'], ['happy', '开心'], ['scared', '害怕'],
+    ['pain', '疼痛'], ['shout', '大吼'], ['sad', '伤心']
+  ];
+  const EXPR_KEYS = PORTRAIT_EXPRS.map((e) => e[0]);
+  const EXPR_LABEL = {};
+  PORTRAIT_EXPRS.forEach(([key, label]) => { EXPR_LABEL[key] = label; });
   const TM_DESC = {
     merchant: '商人模板：公主接触后触发对话（按下面的对话段检测决定开哪一段），常见做法是最后一句的「触发」选「打开商店」，可以花怪物碎片购买装备和道具（在同一页里，不按装备部位分页；已拥有的装备不再显示）。商店里卖什么由下面的「货物」列表决定：每件货物可设 数量（库存件数，0 = 不限量，卖完显示「已售罄」）和 价格（怪物碎片）；列表为空时商店里什么都不卖，不写 goods 字段的旧数据默认按 js/items.js 各自的价格不限量出售装备。地图摆放字符：M。',
     blacksmith: '铁匠模板：公主接触后触发对话（按下面的对话段检测决定开哪一段）。默认三段：①事件 forged（已修好）→ 寒暄；②物品 anvil + block（铁砧和铁块都已找回）→ 触发「把铁砧和铁块交给他」把破损的铁枪修成铁枪；③无条件兜底 → 请公主去找铁砧和铁块。地图摆放字符：F。',
     birdman: '鸟人族模板：普通对话 NPC（只有对话，不打开商店 / 不修枪；浪人也会正常走对话段）。地图摆放字符：j。',
     merfolk: '人鱼族模板：普通对话 NPC（只有对话，不打开商店 / 不修枪；浪人也会正常走对话段）。地图摆放字符：y。',
-    stele: '石碑模板：新地形「石碑」（棕色石碑，2×1 宽：横向占两格，本格 + 右边一格），当作 NPC 处理——主角靠近即弹出对话框（只有对话；不画头顶黄色十字标记）；浪人也会正常走对话段。地图摆放字符：P。'
+    stele: '石碑模板：新地形「石碑」（棕色石碑，2×1 宽：横向占两格，本格 + 右边一格），当作 NPC 处理——主角靠近即弹出对话框（只有对话；不画头顶黄色十字标记）；浪人也会正常走对话段。地图摆放字符：P。',
+    toadking: '癞蛤蟆大王模板：普通对话 NPC（只有对话，不打开商店 / 不修枪；浪人也会正常走对话段）。世界精灵用去掉三叉戟的待机帧（70×50）；立绘以精灵图头部（王冠到嘴巴/下颌）为基准重描成 96×60 宽脸头像，黑色描边收窄为 1px，王冠按中线左右对称。地图摆放字符：q。'
   };
   // 事件检测 / 物品检测可选项（键名与 game.js 的 npcEventOn / npcItemOn 对应）
   const EVENTS = [
@@ -199,15 +239,26 @@
   const goodItem = (id) => GEAR.find((it) => it.id === id) || PROPS.find((pd) => pd.id === id) || null;
   // 默认货物（新商人 / 旧数据没有 goods 字段时）：全部有标价的装备，不限量，按各自 price 出售
   const defaultGoods = () => GEAR.filter((it) => (it.price || 0) > 0).map((it) => ({ id: it.id, count: 0, price: it.price | 0 }));
-  const PW = 48, PH = 60, PPX = 10;   // 立绘画布 48×60，每格 10px
+  const POR_DEF_W = 48, POR_DEF_H = 60, POR_MAX_W = 160, POR_MAX_H = 128, PPX = 10;   // 立绘默认 48×60；每名 NPC 按自己的行宽（如癞蛤蟆大王 96×60）编辑
   const PX = 20;
   const $ = (id) => document.getElementById(id);
-  function clampSize(v) { return Math.max(6, Math.min(32, Math.round(v) || 12)); }
+  function clampSize(v) { return Math.max(6, Math.min(128, Math.round(v) || 12)); }
   function blankGrid(sw, sh) { const g = []; for (let y = 0; y < sh; y++) g.push(Array(sw).fill('.')); return g; }
-  function normPortrait(rows) {
+  function portraitWidth(rows) {
+    let w = 0;
+    if (Array.isArray(rows)) for (const r of rows) { const len = typeof r === 'string' ? r.length : (Array.isArray(r) ? r.length : 0); if (len > w) w = len; }
+    return Math.max(8, Math.min(POR_MAX_W, w || POR_DEF_W));
+  }
+  function normPortrait(rows, width, height) {
+    const w = Math.max(8, Math.min(POR_MAX_W, Math.round(width || POR_DEF_W)));
+    const h = Math.max(8, Math.min(POR_MAX_H, Math.round(height || (Array.isArray(rows) && rows.length ? rows.length : POR_DEF_H))));
     const g = [];
-    for (let y = 0; y < PH; y++) g.push(((rows && rows[y]) || '').padEnd(PW, '.').slice(0, PW).split(''));
+    for (let y = 0; y < h; y++) g.push(((rows && rows[y]) || '').padEnd(w, '.').slice(0, w).split(''));
     return g;
+  }
+  function normExpr(v) { return EXPR_KEYS.indexOf(v) >= 0 ? v : 'calm'; }
+  function portraitHasArt(rows) {
+    return !!rows && rows.some((r) => (typeof r === 'string' ? /[^.]/.test(r) : r.some((ch) => ch !== '.')));
   }
   function toEdit(d) {
     const sw = clampSize(d.sw || 12), sh = clampSize(d.sh || 13);
@@ -223,30 +274,45 @@
       events: (Array.isArray(t.events) ? t.events : []).filter((k) => EV_KEYS.indexOf(k) >= 0),
       items: (Array.isArray(t.items) ? t.items : []).filter((k) => IT_KEYS.indexOf(k) >= 0),
       action: ACT_KEYS.indexOf(t.action) >= 0 ? t.action : 'none',
-      lines: (Array.isArray(t.lines) ? t.lines : []).filter((l) => l && l.text != null).map((l) => ({ who: l.who === 'player' ? 'player' : 'npc', text: String(l.text) }))
+      lines: (Array.isArray(t.lines) ? t.lines : []).filter((l) => l && l.text != null).map((l) => ({ who: l.who === 'player' ? 'player' : 'npc', text: String(l.text), expr: normExpr(l.expr) }))
     }));
+    const pRows = Array.isArray(d.portrait) ? d.portrait : [];
+    const pW = portraitWidth(pRows), pH = pRows.length || POR_DEF_H;
+    const portraitExpr = {};
+    PORTRAIT_EXPRS.forEach(([key]) => {
+      if (key !== 'calm') portraitExpr[key] = normPortrait(d.portraitExpr && d.portraitExpr[key], pW, pH);
+    });
     const goods = Array.isArray(d.goods)
       ? d.goods.filter((g) => g && goodItem(g.id)).map((g) => ({ id: g.id, count: Math.max(0, g.count | 0), price: Math.max(0, g.price | 0) }))
       : (tmpl0 === 'merchant' ? defaultGoods() : []);
     return {
       id: d.id || '', name: d.name || '', tmpl: tmpl0,
       sw: sw, sh: sh, talks: talks, goods: goods, frames: frames,
-      portrait: normPortrait(d.portrait)
+      portrait: normPortrait(d.portrait, pW, pH), portraitExpr: portraitExpr
     };
   }
   function fromEdit(e) {
+    const portraitExpr = {};
+    PORTRAIT_EXPRS.forEach(([key]) => {
+      if (key !== 'calm') portraitExpr[key] = (e.portraitExpr[key] || []).map((r) => r.join(''));
+    });
     const out = {
       id: e.id, name: e.name, tmpl: e.tmpl, sw: e.sw, sh: e.sh,
-      talks: e.talks.map((t) => ({ events: t.events.slice(), items: t.items.slice(), action: t.action, lines: t.lines.map((l) => ({ who: l.who, text: l.text })) })),
+      talks: e.talks.map((t) => ({ events: t.events.slice(), items: t.items.slice(), action: t.action, lines: t.lines.map((l) => ({ who: l.who, text: l.text, expr: normExpr(l.expr) })) })),
       portrait: e.portrait.map((r) => r.join('')),
+      portraitExpr: portraitExpr,
       frames: e.frames.map((g) => g.map((r) => r.join('')))
     };
     if (e.tmpl === 'merchant') out.goods = (e.goods || []).map((g) => ({ id: g.id, count: g.count | 0, price: g.price | 0 }));
     return out;
   }
   const items = (window.NPCS || []).map(toEdit);
-  let cur = 0, fr = 0, brush = 'k', pvFr = 0, tab = 'sprite';
+  let cur = 0, fr = 0, brush = 'k', pvFr = 0, tab = 'sprite', portraitExpr = 'calm';
+  let previewTalk = 0, previewLine = 0;
+  const PREVIEW_HEROES = window.HEROES || [];
+  let previewHero = Math.max(0, PREVIEW_HEROES.findIndex((h) => h && h.tmpl === 'princess'));
   const E = () => items[cur];
+  const currentPortrait = () => portraitExpr === 'calm' ? E().portrait : E().portraitExpr[portraitExpr];
 
   // ---------- 左侧：像素画（精灵图）与立绘 ----------
   const pc = $('pc'), pctx = pc.getContext('2d');
@@ -305,34 +371,37 @@
   function drawPx() {
     const e = E();
     const w = e.sw, h = e.sh;
-    if (pc.width !== w * PX) pc.width = w * PX;
-    if (pc.height !== h * PX) pc.height = h * PX;
+    // 大精灵（如 100×50 的癞蛤蟆大王）自动缩小每格像素，保证在编辑区放得下；上限 560px
+    const cs = Math.max(3, Math.min(PX, Math.floor(560 / w), Math.floor(560 / h)));
+    if (pc.width !== w * cs) pc.width = w * cs;
+    if (pc.height !== h * cs) pc.height = h * cs;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       pctx.fillStyle = (x + y) % 2 ? '#1a1c2c' : '#22253a';
-      pctx.fillRect(x * PX, y * PX, PX, PX);
+      pctx.fillRect(x * cs, y * cs, cs, cs);
     }
     const g = e.frames[fr] || e.frames[0];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const ch = g[y][x];
       if (ch === '.' || !PAL[ch]) continue;
       pctx.fillStyle = PAL[ch];
-      pctx.fillRect(x * PX + 1, y * PX + 1, PX - 2, PX - 2);
+      pctx.fillRect(x * cs + (cs >= 6 ? 1 : 0), y * cs + (cs >= 6 ? 1 : 0), cs - (cs >= 6 ? 2 : 0), cs - (cs >= 6 ? 2 : 0));
     }
     pctx.strokeStyle = 'rgba(0,0,0,0.35)';
     pctx.lineWidth = 1;
-    for (let x = 0; x <= w; x++) { pctx.beginPath(); pctx.moveTo(x * PX + 0.5, 0); pctx.lineTo(x * PX + 0.5, h * PX); pctx.stroke(); }
-    for (let y = 0; y <= h; y++) { pctx.beginPath(); pctx.moveTo(0, y * PX + 0.5); pctx.lineTo(w * PX, y * PX + 0.5); pctx.stroke(); }
+    for (let x = 0; x <= w; x++) { pctx.beginPath(); pctx.moveTo(x * cs + 0.5, 0); pctx.lineTo(x * cs + 0.5, h * cs); pctx.stroke(); }
+    for (let y = 0; y <= h; y++) { pctx.beginPath(); pctx.moveTo(0, y * cs + 0.5); pctx.lineTo(w * cs, y * cs + 0.5); pctx.stroke(); }
   }
   function drawPreview() {
     const e = E();
     vctx.imageSmoothingEnabled = false;
     vctx.fillStyle = '#1d2133';
     vctx.fillRect(0, 0, pv.width, pv.height);
-    vctx.fillStyle = 'rgba(0,0,0,0.35)';
-    vctx.fillRect(pv.width / 2 - 14, pv.height / 2 + e.sh * 2 + 2, 28, 4);
     const g = e.frames[pvFr % e.frames.length];
-    const sc = 4;
+    const sc = Math.max(1, Math.min(4, Math.floor((pv.width - 8) / e.sw), Math.floor((pv.height - 8) / e.sh)));
     const ox = Math.round(pv.width / 2 - (e.sw * sc) / 2), oy = Math.round(pv.height / 2 - (e.sh * sc) / 2);
+    vctx.fillStyle = 'rgba(0,0,0,0.35)';
+    const shw = Math.max(10, Math.round(28 * sc / 4));
+    vctx.fillRect(pv.width / 2 - Math.round(shw / 2), oy + e.sh * sc + 2, shw, 4);
     for (let y = 0; y < e.sh; y++) for (let x = 0; x < e.sw; x++) {
       const ch = g[y][x];
       if (ch === '.' || !PAL[ch]) continue;
@@ -340,33 +409,37 @@
       vctx.fillRect(ox + x * sc, oy + y * sc, sc, sc);
     }
   }
-  // 立绘（48×60，每格 10px）与 2 倍预览
+  // 立绘按每名 NPC 自己的尺寸编辑（默认 48×60，癞蛤蟆大王 96×60）；宽度较大时自动缩小每格像素，保证在编辑区放得下
   function drawPortrait() {
-    const g = E().portrait;
-    if (ppc.width !== PW * PPX) { ppc.width = PW * PPX; ppc.height = PH * PPX; }
-    for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
+    const g = currentPortrait();
+    const w = g[0].length, h = g.length;
+  const ps = Math.max(4, Math.min(PPX, Math.floor(520 / w)));
+    if (ppc.width !== w * ps || ppc.height !== h * ps) { ppc.width = w * ps; ppc.height = h * ps; }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       ppctx.fillStyle = (x + y) % 2 ? '#1a1c2c' : '#22253a';
-      ppctx.fillRect(x * PPX, y * PPX, PPX, PPX);
+      ppctx.fillRect(x * ps, y * ps, ps, ps);
     }
-    for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const ch = g[y][x];
       if (ch === '.' || !PAL[ch]) continue;
       ppctx.fillStyle = PAL[ch];
-      ppctx.fillRect(x * PPX + 1, y * PPX + 1, PPX - 2, PPX - 2);
+      ppctx.fillRect(x * ps + 1, y * ps + 1, ps - 2, ps - 2);
     }
     ppctx.strokeStyle = 'rgba(0,0,0,0.35)';
     ppctx.lineWidth = 1;
-    for (let x = 0; x <= PW; x++) { ppctx.beginPath(); ppctx.moveTo(x * PPX + 0.5, 0); ppctx.lineTo(x * PPX + 0.5, PH * PPX); ppctx.stroke(); }
-    for (let y = 0; y <= PH; y++) { ppctx.beginPath(); ppctx.moveTo(0, y * PPX + 0.5); ppctx.lineTo(PW * PPX, y * PPX + 0.5); ppctx.stroke(); }
+    for (let x = 0; x <= w; x++) { ppctx.beginPath(); ppctx.moveTo(x * ps + 0.5, 0); ppctx.lineTo(x * ps + 0.5, h * ps); ppctx.stroke(); }
+    for (let y = 0; y <= h; y++) { ppctx.beginPath(); ppctx.moveTo(0, y * ps + 0.5); ppctx.lineTo(w * ps, y * ps + 0.5); ppctx.stroke(); }
+    if (ppv.width !== w * 2 || ppv.height !== h * 2) { ppv.width = w * 2; ppv.height = h * 2; }
     ppvctx.imageSmoothingEnabled = false;
     ppvctx.fillStyle = '#1d2133';
     ppvctx.fillRect(0, 0, ppv.width, ppv.height);
-    for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const ch = g[y][x];
       if (ch === '.' || !PAL[ch]) continue;
       ppvctx.fillStyle = PAL[ch];
       ppvctx.fillRect(x * 2, y * 2, 2, 2);
     }
+    if (talkPv) renderTalkPreview();
   }
   let down = false, downErase = false, ppDown = false, ppErase = false;
   function cellOf(ev) {
@@ -396,13 +469,14 @@
   pc.addEventListener('contextmenu', (ev) => ev.preventDefault());
   function ppCell(ev) {
     const r = ppc.getBoundingClientRect();
-    return [Math.floor((ev.clientX - r.left) / r.width * PW), Math.floor((ev.clientY - r.top) / r.height * PH)];
+    const g = currentPortrait();
+    return [Math.floor((ev.clientX - r.left) / r.width * g[0].length), Math.floor((ev.clientY - r.top) / r.height * g.length)];
   }
   function ppPaint(ev, erase) {
     const [x, y] = ppCell(ev);
-    if (x < 0 || y < 0 || x >= PW || y >= PH) return;
+    const g = currentPortrait();
+    if (x < 0 || y < 0 || x >= g[0].length || y >= g.length) return;
     const ch = erase ? '.' : brush;
-    const g = E().portrait;
     if (g[y][x] === ch) return;
     g[y][x] = ch;
     drawPortrait(); refreshOut();
@@ -410,7 +484,11 @@
   ppc.addEventListener('mousedown', (ev) => { ev.preventDefault(); ppDown = true; ppErase = ev.button === 2; ppPaint(ev, ppErase); });
   ppc.addEventListener('mousemove', (ev) => {
     const [x, y] = ppCell(ev);
-    if (x >= 0 && y >= 0 && x < PW && y < PH) ppinfo.textContent = '立绘 坐标 ' + x + ', ' + y + '   像素：' + E().portrait[y][x];
+    const g = currentPortrait();
+    if (x >= 0 && y >= 0 && x < g[0].length && y < g.length) {
+      const expr = PORTRAIT_EXPRS.find((e) => e[0] === portraitExpr) || PORTRAIT_EXPRS[0];
+      ppinfo.textContent = '表情「' + expr[1] + '」 坐标 ' + x + ', ' + y + '   像素：' + g[y][x];
+    }
     else ppinfo.textContent = '';
     if (ppDown) ppPaint(ev, ppErase || (ev.buttons & 2) === 2);
   });
@@ -421,20 +499,46 @@
     $('tabPortrait').classList.toggle('on', tab === 'portrait');
     $('spritePane').style.display = tab === 'sprite' ? '' : 'none';
     $('portraitPane').style.display = tab === 'portrait' ? '' : 'none';
-    leftEl.classList.toggle('wide', tab === 'portrait');
-    if (tab === 'portrait') drawPortrait(); else { drawPx(); drawPreview(); }
+    leftEl.classList.toggle('wide', tab === 'portrait' || E().sw > 60);
+    if (tab === 'portrait') { renderExprBar(); drawPortrait(); } else { drawPx(); drawPreview(); }
   }
   $('tabSprite').onclick = () => setTab('sprite');
   $('tabPortrait').onclick = () => setTab('portrait');
+  function renderExprBar() {
+    const bar = $('exprBar');
+    bar.innerHTML = '';
+    PORTRAIT_EXPRS.forEach(([key, label]) => {
+      const b = document.createElement('button');
+      b.className = 'fbtn' + (key === portraitExpr ? ' on' : '');
+      b.textContent = label;
+      b.title = '编辑「' + label + '」' + (key === 'calm' ? '（主立绘，平静）' : '差分立绘（' + key + '）');
+      b.onclick = () => { portraitExpr = key; renderExprBar(); drawPortrait(); };
+      bar.appendChild(b);
+    });
+    const info = PORTRAIT_EXPRS.find((e) => e[0] === portraitExpr) || PORTRAIT_EXPRS[0];
+    $('ppPreviewTip').textContent = '当前表情：' + info[1] + (portraitExpr === 'calm' ? '（主立绘）' : '（差分）');
+    $('ppCopy').disabled = portraitExpr === 'calm';
+    $('ppClear').textContent = portraitExpr === 'calm' ? '清空主立绘' : '清空当前差分';
+  }
+  $('ppCopy').onclick = () => {
+    if (portraitExpr === 'calm') return;
+    if (portraitHasArt(E().portraitExpr[portraitExpr]) && !confirm('把主立绘复制到当前差分？会覆盖这张差分立绘。')) return;
+    E().portraitExpr[portraitExpr] = E().portrait.map((r) => r.slice());
+    drawPortrait(); refreshOut();
+  };
   $('ppClear').onclick = () => {
-    if (!confirm('把这张立绘清空（变透明）？')) return;
-    E().portrait = normPortrait(null);
+    const info = PORTRAIT_EXPRS.find((e) => e[0] === portraitExpr) || PORTRAIT_EXPRS[0];
+    if (!confirm('把「' + info[1] + '」这张立绘清空（变透明）？')) return;
+    const putW = E().portrait[0].length, putH = E().portrait.length;
+    if (portraitExpr === 'calm') E().portrait = normPortrait(null, putW, putH);
+    else E().portraitExpr[portraitExpr] = normPortrait(null, putW, putH);
     drawPortrait(); refreshOut();
   };
 
   // ---------- 右侧：模板与对话段 ----------
   const f = { name: $('e-name'), id: $('e-id'), tmpl: $('e-tmpl'), sw: $('e-sw'), sh: $('e-sh') };
   const tmdesc = $('tmdesc'), talksEl = $('talks');
+  const talkPv = $('npcPv'), talkPvInfo = $('npcPvInfo'), pvHeroSel = $('pvHero');
   function loadForm() {
     const e = E();
     f.name.value = e.name; f.id.value = e.id; f.tmpl.value = e.tmpl;
@@ -458,8 +562,24 @@
       if (sm && t) sm.textContent = talkSummary(t);
     });
   }
+  function lineExprOptions(who) {
+    if (who === 'npc' && (E().tmpl === 'stele' || E().tmpl === 'toadking')) return [['calm', '平静（默认）']];
+    return PORTRAIT_EXPRS.map(([key, label]) => [key, key === 'calm' ? '平静（默认）' : label]);
+  }
+  function fillLineExprSelect(sel, who, ln) {
+    const opts = lineExprOptions(who);
+    if (!opts.some(([key]) => key === ln.expr)) ln.expr = 'calm';
+    sel.innerHTML = '';
+    opts.forEach(([key, label]) => {
+      const o = document.createElement('option');
+      o.value = key; o.textContent = label;
+      sel.appendChild(o);
+    });
+    sel.value = normExpr(ln.expr);
+  }
   function renderTalks() {
     const e = E();
+    ensurePreviewSelection();
     talksEl.innerHTML = '';
     e.talks.forEach((t, ti) => {
       const card = document.createElement('div');
@@ -475,10 +595,11 @@
       const btns = document.createElement('span');
       btns.className = 'tbtns';
       const mk = (label, title, fn, cls) => { const b = document.createElement('button'); b.className = 'mini' + (cls ? ' ' + cls : ''); b.textContent = label; b.title = title; b.onclick = fn; return b; };
-      btns.appendChild(mk('↑', '上移这个对话段（越靠前越优先检测）', () => { if (ti > 0) { const a = e.talks; const tmp = a[ti - 1]; a[ti - 1] = a[ti]; a[ti] = tmp; renderTalks(); refreshOut(); } }));
-      btns.appendChild(mk('↓', '下移这个对话段', () => { if (ti < e.talks.length - 1) { const a = e.talks; const tmp = a[ti + 1]; a[ti + 1] = a[ti]; a[ti] = tmp; renderTalks(); refreshOut(); } }));
-      btns.appendChild(mk('✕', '删除这个对话段', () => { e.talks.splice(ti, 1); renderTalks(); refreshOut(); }, 'del'));
+      btns.appendChild(mk('↑', '上移这个对话段（越靠前越优先检测）', () => { if (ti > 0) { const a = e.talks; const tmp = a[ti - 1]; a[ti - 1] = a[ti]; a[ti] = tmp; if (previewTalk === ti) previewTalk = ti - 1; else if (previewTalk === ti - 1) previewTalk = ti; renderTalks(); refreshOut(); } }));
+      btns.appendChild(mk('↓', '下移这个对话段', () => { if (ti < e.talks.length - 1) { const a = e.talks; const tmp = a[ti + 1]; a[ti + 1] = a[ti]; a[ti] = tmp; if (previewTalk === ti) previewTalk = ti + 1; else if (previewTalk === ti + 1) previewTalk = ti; renderTalks(); refreshOut(); } }));
+      btns.appendChild(mk('✕', '删除这个对话段', () => { e.talks.splice(ti, 1); if (previewTalk > ti) previewTalk--; renderTalks(); refreshOut(); }, 'del'));
       head.appendChild(no); head.appendChild(sum); head.appendChild(btns);
+      head.onclick = (ev) => { if (ev.target === head || ev.target === no || ev.target === sum) { previewTalk = ti; previewLine = 0; markPreviewRows(); renderTalkPreview(); } };
       card.appendChild(head);
 
       // 事件检测
@@ -541,23 +662,34 @@
       linesEl.className = 'lines';
       t.lines.forEach((ln, li) => {
         const row = document.createElement('div');
-        row.className = 'lrow';
+        row.className = 'lrow' + (previewTalk === ti && previewLine === li ? ' on' : '');
+        row.dataset.ti = ti;
+        row.dataset.li = li;
         const idx = document.createElement('span');
         idx.className = 'idx'; idx.textContent = (li + 1) + '.';
         const sel = document.createElement('select');
         [['npc', 'NPC'], ['player', '主角']].forEach(([v, txt]) => { const o = document.createElement('option'); o.value = v; o.textContent = txt; sel.appendChild(o); });
         sel.value = ln.who === 'player' ? 'player' : 'npc';
-        sel.onchange = () => { ln.who = sel.value === 'player' ? 'player' : 'npc'; refreshOut(); };
+        const exSel = document.createElement('select');
+        exSel.className = 'exprSel';
+        exSel.title = '这一句说话方的表情差分（默认平静；主角表情跟随当前主角，缺少差分时游戏里回退平静）';
+        fillLineExprSelect(exSel, sel.value, ln);
+        sel.onchange = () => { ln.who = sel.value === 'player' ? 'player' : 'npc'; fillLineExprSelect(exSel, ln.who, ln); selectPreview(ti, li); refreshOut(); };
+        sel.onfocus = () => selectPreview(ti, li);
+        exSel.onchange = () => { ln.expr = normExpr(exSel.value); selectPreview(ti, li); refreshOut(); };
+        exSel.onfocus = () => selectPreview(ti, li);
         const inp = document.createElement('input');
         inp.type = 'text';
         inp.value = ln.text;
         inp.placeholder = '输入这一句台词（可带引号）…';
-        inp.oninput = () => { ln.text = inp.value; refreshOut(); };
+        inp.oninput = () => { ln.text = inp.value; previewTalk = ti; previewLine = li; renderTalkPreview(); refreshOut(); };
+        inp.onfocus = () => selectPreview(ti, li);
         const mk2 = (label, title, fn, cls) => { const b = document.createElement('button'); b.className = 'mini' + (cls ? ' ' + cls : ''); b.textContent = label; b.title = title; b.onclick = fn; return b; };
-        row.appendChild(idx); row.appendChild(sel); row.appendChild(inp);
-        row.appendChild(mk2('↑', '上移', () => { if (li > 0) { const tmp = t.lines[li - 1]; t.lines[li - 1] = t.lines[li]; t.lines[li] = tmp; renderTalks(); refreshOut(); } }));
-        row.appendChild(mk2('↓', '下移', () => { if (li < t.lines.length - 1) { const tmp = t.lines[li + 1]; t.lines[li + 1] = t.lines[li]; t.lines[li] = tmp; renderTalks(); refreshOut(); } }));
-        row.appendChild(mk2('✕', '删除这一句', () => { t.lines.splice(li, 1); renderTalks(); refreshOut(); }, 'del'));
+        row.appendChild(idx); row.appendChild(sel); row.appendChild(exSel); row.appendChild(inp);
+        row.appendChild(mk2('↑', '上移', () => { if (li > 0) { const tmp = t.lines[li - 1]; t.lines[li - 1] = t.lines[li]; t.lines[li] = tmp; previewTalk = ti; previewLine = li - 1; renderTalks(); refreshOut(); } }));
+        row.appendChild(mk2('↓', '下移', () => { if (li < t.lines.length - 1) { const tmp = t.lines[li + 1]; t.lines[li + 1] = t.lines[li]; t.lines[li] = tmp; previewTalk = ti; previewLine = li + 1; renderTalks(); refreshOut(); } }));
+        row.appendChild(mk2('✕', '删除这一句', () => { t.lines.splice(li, 1); if (previewTalk === ti && previewLine > li) previewLine--; renderTalks(); refreshOut(); }, 'del'));
+        row.onclick = (ev) => { if (ev.target === row || ev.target === idx) selectPreview(ti, li); };
         linesEl.appendChild(row);
       });
       if (!t.lines.length) {
@@ -568,10 +700,163 @@
       card.appendChild(linesEl);
       const addL = document.createElement('button');
       addL.className = 'act sm addline'; addL.textContent = '+ 新增一句';
-      addL.onclick = () => { t.lines.push({ who: 'npc', text: '' }); renderTalks(); refreshOut(); const cards = talksEl.querySelectorAll('.talk'); const last = cards[ti].querySelectorAll('.lrow input[type=text]'); if (last.length) last[last.length - 1].focus(); };
+      addL.onclick = () => { t.lines.push({ who: 'npc', text: '', expr: 'calm' }); previewTalk = ti; previewLine = t.lines.length - 1; renderTalks(); refreshOut(); const cards = talksEl.querySelectorAll('.talk'); const last = cards[ti].querySelectorAll('.lrow input[type=text]'); if (last.length) last[last.length - 1].focus(); };
       card.appendChild(addL);
       talksEl.appendChild(card);
     });
+    renderTalkPreview();
+  }
+
+  // ---------- 对话框 / 提示预览（与 storyEditor.html 同款；NPC 预览读取当前编辑中的数据） ----------
+  function previewRowsToDataUrl(rows) {
+    if (!rows || !rows.length || !rows[0]) return '';
+    const h = rows.length, w = rows[0].length;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    for (let yy = 0; yy < h; yy++) {
+      for (let xx = 0; xx < w; xx++) {
+        const ch = rows[yy][xx];
+        if (ch === '.' || !PAL[ch]) continue;
+        x.fillStyle = PAL[ch];
+        x.fillRect(xx, yy, 1, 1);
+      }
+    }
+    return c.toDataURL();
+  }
+  // 与 entities.js 的 makeStelePortraitRows 同款：石碑没有自定义立绘时，预览游戏里的程序立绘
+  function makeStelePreviewRows() {
+    const W = 48, H = 60, g = [];
+    for (let y = 0; y < H; y++) g.push(new Array(W).fill('.'));
+    const put = (x, y, ch) => { if (x >= 0 && x < W && y >= 0 && y < H) g[y][x] = ch; };
+    for (let y = 2; y < H; y++) {
+      const hw = y < 21 ? 16.5 * Math.sqrt(Math.max(0, 1 - ((21 - y) / 19) * ((21 - y) / 19))) : 16.5;
+      const x0 = Math.round(23.5 - hw), x1 = Math.round(23.5 + hw);
+      for (let x = x0; x <= x1; x++) put(x, y, (x === x0 || x === x1) ? 'k' : 'T');
+    }
+    for (let y = 2; y < H; y++) for (let x = 0; x < W; x++) {
+      if (g[y][x] !== 'T') continue;
+      const up = g[y - 1] && g[y - 1][x], lf = g[y][x - 1];
+      if ((up !== 't' && up !== 'T') || (lf !== 't' && lf !== 'T')) put(x, y, 't');
+    }
+    const emblem = [
+      '.....kkkkkk.....', '...kkTTTTTTkk...', '..kTTTTTTTTTTk..', '..kTTTkoookTTk..', '..kTTkoyyokTTk..',
+      '..kTTTkoookTTk..', '..kTTTTTTTTTTk..', '...kkTTTTTTkk...', '.....kkkkkk.....'
+    ];
+    for (let r = 0; r < emblem.length; r++) for (let i = 0; i < 16; i++) if (emblem[r][i] !== '.') put(16 + i, 11 + r, emblem[r][i]);
+    const glyph = [
+      'tTkTkTTTTTkkTTTTTkTkTTk', 'tTTTTTTTTkTTkTTTTTTTTTk', 'tTTkTkTTkTTTTkTTkTkTTTk',
+      'tTTTTTTTTkTTkTTTTTTTTTk', 'tTkTkTTTTTkkTTTTTkTkTTk', 'tTTkTkTTTTTTTTTTkTkTTTk'
+    ];
+    let gi = 0;
+    for (let by = 25; by + 1 < H - 1; by += 6) {
+      for (let r = 0; r < 2; r++) {
+        const row = glyph[(gi + r) % glyph.length];
+        for (let i = 0; i < row.length; i++) put(9 + i, by + r, row[i]);
+      }
+      gi += 2;
+    }
+    for (const [x, y, ch] of [[13, 26, 'y'], [17, 27, 'o'], [21, 32, 'y'], [24, 33, 'o'], [31, 38, 'y'], [29, 39, 'o'], [15, 44, 'y'], [19, 45, 'o'], [26, 50, 'y'], [22, 51, 'o'], [32, 56, 'y'], [28, 57, 'o']]) put(x, y, ch);
+    for (const [x, y] of [[30, 22], [31, 23], [31, 24], [32, 24], [12, 39], [13, 40], [13, 41], [14, 41], [14, 42], [37, 47], [36, 48], [36, 49], [35, 49]]) put(x, y, 'k');
+    for (const [x, y] of [[10, 58], [11, 57], [12, 58], [11, 59], [37, 57], [38, 58], [36, 59]]) put(x, y, 'G');
+    for (const [x, y] of [[10, 30], [10, 46]]) put(x, y, 'l');
+    return g.map((r) => r.join(''));
+  }
+  function npcPreviewPortrait(expr) {
+    const e = E(), ex = normExpr(expr);
+    if (e.id === 'stele' && !portraitHasArt(e.portrait)) return previewRowsToDataUrl(makeStelePreviewRows());
+    let rows = e.portrait;
+    if (ex !== 'calm' && e.portraitExpr && portraitHasArt(e.portraitExpr[ex])) rows = e.portraitExpr[ex];
+    return previewRowsToDataUrl(rows);
+  }
+  function heroPreviewPortrait(expr) {
+    const h = PREVIEW_HEROES[previewHero];
+    if (!h) return '';
+    const ex = normExpr(expr);
+    let rows = h.portrait;
+    if (ex !== 'calm' && h.portraitExpr && portraitHasArt(h.portraitExpr[ex])) rows = h.portraitExpr[ex];
+    return previewRowsToDataUrl(rows);
+  }
+  function fillPreviewHeroSelect() {
+    pvHeroSel.innerHTML = '';
+    if (!PREVIEW_HEROES.length) {
+      const o = document.createElement('option');
+      o.value = '0'; o.textContent = '公主（无主角数据）';
+      pvHeroSel.appendChild(o);
+      pvHeroSel.value = '0';
+      return;
+    }
+    PREVIEW_HEROES.forEach((h, i) => {
+      const o = document.createElement('option');
+      o.value = String(i);
+      o.textContent = h.cname || h.name || h.id || ('主角' + (i + 1));
+      pvHeroSel.appendChild(o);
+    });
+    pvHeroSel.value = String(Math.min(previewHero, PREVIEW_HEROES.length - 1));
+  }
+  function ensurePreviewSelection() {
+    const e = E();
+    if (!e.talks.length) { previewTalk = 0; previewLine = 0; return; }
+    previewTalk = Math.max(0, Math.min(e.talks.length - 1, previewTalk | 0));
+    const lines = e.talks[previewTalk].lines;
+    previewLine = Math.max(0, Math.min(Math.max(0, lines.length - 1), previewLine | 0));
+  }
+  function markPreviewRows() {
+    Array.from(talksEl.querySelectorAll('.lrow')).forEach((row) => {
+      row.classList.toggle('on', (+row.dataset.ti === previewTalk && +row.dataset.li === previewLine));
+    });
+  }
+  function selectPreview(ti, li) {
+    previewTalk = ti;
+    previewLine = li;
+    ensurePreviewSelection();
+    markPreviewRows();
+    renderTalkPreview();
+  }
+  function renderTalkPreview() {
+    ensurePreviewSelection();
+    const e = E();
+    const talk = e.talks[previewTalk] || null;
+    const lines = talk ? talk.lines : [];
+    const ln = lines[previewLine] || null;
+    talkPvInfo.textContent = talk ? ('对话段 ' + (previewTalk + 1) + (ln ? ' · 第 ' + (previewLine + 1) + ' 句' : ' · 暂无台词')) : '没有对话段';
+    talkPv.innerHTML = '';
+    if (!ln) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = '这个对话段还没有台词。';
+      talkPv.appendChild(empty);
+      return;
+    }
+    const activeWho = ln.who === 'player' ? 'player' : 'npc';
+    const ex = normExpr(ln.expr);
+    const h = PREVIEW_HEROES[previewHero] || null;
+    const heroName = (h && (h.cname || h.name)) || '公主';
+    const npcName = e.name || 'NPC';
+    const stage = document.createElement('div');
+    stage.className = 'pstage';
+    const left = document.createElement('img');
+    left.className = 'ppor left' + (activeWho === 'player' ? '' : ' off');
+    left.width = 48; left.height = 60; left.alt = heroName;
+    left.src = heroPreviewPortrait(activeWho === 'player' ? ex : 'calm');
+    stage.appendChild(left);
+    const right = document.createElement('img');
+    right.className = 'ppor ' + (e.tmpl === 'stele' ? 'mid' : 'right') + (activeWho === 'npc' ? '' : ' off');
+    right.width = e.portrait[0] ? e.portrait[0].length : 48; right.height = e.portrait.length || 60; right.alt = npcName;
+    if (right.width > 48) right.classList.add('wide');
+    right.src = npcPreviewPortrait(activeWho === 'npc' ? ex : 'calm');
+    stage.appendChild(right);
+    talkPv.appendChild(stage);
+    const box = document.createElement('div');
+    box.className = 'pbox';
+    const nm = document.createElement('span');
+    nm.className = 'pname';
+    nm.textContent = (activeWho === 'player' ? heroName : npcName) + (ex !== 'calm' && EXPR_LABEL[ex] ? ' · ' + EXPR_LABEL[ex] : '');
+    const tx = document.createElement('div');
+    tx.className = 'ptext';
+    tx.textContent = ln.text || '（空）';
+    box.appendChild(nm); box.appendChild(tx);
+    talkPv.appendChild(box);
   }
   // ---------- 商人的货物（只有 merchant 模板显示；货物 / 数量 / 价格，可增删、上下移） ----------
   const goodsPane = $('goodsPane'), goodsEl = $('goods');
@@ -639,12 +924,13 @@
     renderGoods(); refreshOut();
   };
   function bindForm() {
-    f.name.oninput = () => { E().name = f.name.value; renderNpcList(); refreshOut(); };
+    f.name.oninput = () => { E().name = f.name.value; renderNpcList(); renderTalkPreview(); refreshOut(); };
     f.id.oninput = () => { E().id = f.id.value; renderNpcList(); refreshOut(); };
     f.tmpl.onchange = () => {
       E().tmpl = TMPLS.indexOf(f.tmpl.value) >= 0 ? f.tmpl.value : 'merchant';
       tmdesc.textContent = TM_DESC[E().tmpl] || '';
       renderGoods();
+      renderTalks();
       renderNpcList(); refreshOut();
     };
     $('applySize').onclick = () => {
@@ -657,14 +943,17 @@
         return ng;
       });
       e.sw = nw; e.sh = nh;
+      leftEl.classList.toggle('wide', tab === 'portrait' || e.sw > 60);
       afterEdit();
     };
   }
   function afterEdit() { renderFrames(); drawPx(); drawPreview(); drawPortrait(); refreshOut(); }
 
-  npcSel.onchange = () => { cur = +npcSel.value; fr = 0; pvFr = 0; loadForm(); renderFrames(); drawPx(); drawPreview(); drawPortrait(); renderTalks(); refreshOut(); };
+  npcSel.onchange = () => { cur = +npcSel.value; fr = 0; pvFr = 0; portraitExpr = 'calm'; previewTalk = 0; previewLine = 0; loadForm(); leftEl.classList.toggle('wide', tab === 'portrait' || E().sw > 60); renderFrames(); renderExprBar(); drawPx(); drawPreview(); drawPortrait(); renderTalks(); refreshOut(); };
   $('addtalk').onclick = () => {
-    E().talks.push({ events: [], items: [], action: 'none', lines: [{ who: 'npc', text: '' }] });
+      E().talks.push({ events: [], items: [], action: 'none', lines: [{ who: 'npc', text: '', expr: 'calm' }] });
+    previewTalk = E().talks.length - 1;
+    previewLine = 0;
     renderTalks(); refreshOut();
     const cards = talksEl.querySelectorAll('.talk');
     if (cards.length) { const last = cards[cards.length - 1]; const inp = last.querySelector('.lrow input[type=text]'); if (inp) inp.focus(); }
@@ -698,6 +987,8 @@
     });
     items.push(e);
     cur = items.length - 1; fr = 0;
+    portraitExpr = 'calm';
+    previewTalk = 0; previewLine = 0;
     renderNpcList(); loadForm(); afterEdit(); renderTalks();
   };
   $('delnpc').onclick = () => {
@@ -705,6 +996,8 @@
     if (!confirm('删除 NPC「' + (E().name || E().id) + '」？')) return;
     items.splice(cur, 1);
     cur = Math.max(0, cur - 1); fr = 0;
+    portraitExpr = 'calm';
+    previewTalk = 0; previewLine = 0;
     renderNpcList(); loadForm(); afterEdit(); renderTalks();
   };
 
@@ -714,15 +1007,16 @@
     out.push('// NPC 数据（可用 npcEditor.html 可视化编辑后保存覆盖本文件）');
     out.push('// window.NPCS：NPC 数组，每个 NPC：');
     out.push('//   id     唯一标识；name 显示名');
-    out.push("//   tmpl   行为模板：'merchant' 商人（可打开商店：装备和道具都在同一页里）/ 'blacksmith' 铁匠（把「破损铁枪」修成「铁枪」：需要先找回铁砧和铁块）/ 'birdman' 鸟人族（只有对话，地图字符 j）/ 'merfolk' 人鱼族（只有对话，地图字符 y）");
+    out.push("//   tmpl   行为模板：'merchant' 商人（可打开商店：装备和道具都在同一页里）/ 'blacksmith' 铁匠（把「破损铁枪」修成「铁枪」：需要先找回铁砧和铁块）/ 'birdman' 鸟人族（只有对话，地图字符 j）/ 'merfolk' 人鱼族（只有对话，地图字符 y）/ 'toadking' 癞蛤蟆大王（只有对话，地图字符 q）");
     out.push("//   sw, sh 精灵尺寸；frames 动画帧字符网格（字符对应 gfx.js 调色板，'.' 透明；多帧自动循环播放）");
-    out.push('//   portrait 立绘字符网格 48×60（对话框右侧的大头像）');
+  out.push('//   portrait 主立绘（平静）字符网格：默认 48×60，宽度按每行实际长度（如癞蛤蟆大王 toadking 为 96×60 宽脸：以精灵头部重描、1px 黑色描边和对称王冠；对话框右侧的大头像）');
+    out.push('//   portraitExpr 差分立绘：{ angry, happy, scared, pain, shout, sad }，与主立绘同尺寸（默认 48×60，宽度按行宽）；对话每句可用 expr 选用，未指定或缺失时回退 portrait');
     out.push('//   goods  商人的货物（只有 merchant 模板用）：[{ id 装备 id（js/items.js）或道具 id（js/props.js）, count 库存数量（0 = 不限量）, price 售价（怪物碎片） }]；不写 goods 字段时默认全部装备按各自 price 不限量出售');
     out.push('//   talks  对话段数组：先在带条件（events 或 items 非空）的段落里按从上到下顺序找第一个全部满足的；都没命中时用第一段无条件的（events 与 items 都为空）兜底；都没有时只说“……”');
     out.push('//          events 事件检测：' + EVENTS.map((e) => e[0] + ' ' + e[1]).join(' / '));
     out.push('//          items  物品检测：' + ITEMS.map((e) => e[0] + ' ' + e[1]).join(' / '));
     out.push("//          action 最后一句确认后触发：'none' 仅对话 / 'shop' 打开装备商店 / 'forge' 把铁砧和铁块交给他（修枪）");
-    out.push("//          lines  台词数组 [{ who: 'npc' | 'player', text: '台词' }]");
+    out.push("//          lines  台词数组 [{ who: 'npc' | 'player', text: '台词', expr: '表情键（可省略，默认 calm）' }]；expr 作用于这一句的说话方");
     out.push("// 地图摆放：'M' = 商人模板（站在高台顶面），'F' = 铁匠模板；任务道具：'a' 铁砧、'i' 铁块");
     out.push('(window.NPCS = window.NPCS || []);');
     out.push('window.NPCS.length = 0;');
@@ -748,7 +1042,8 @@
         } else {
           out.push('      lines: [');
           t.lines.forEach((l, li) => {
-            out.push("        { who: '" + (l.who === 'player' ? 'player' : 'npc') + "', text: " + JSON.stringify(l.text) + ' }' + (li < t.lines.length - 1 ? ',' : ''));
+            const ex = normExpr(l.expr);
+            out.push("        { who: '" + (l.who === 'player' ? 'player' : 'npc') + "', " + (ex !== 'calm' ? "expr: '" + ex + "', " : '') + "text: " + JSON.stringify(l.text) + ' }' + (li < t.lines.length - 1 ? ',' : ''));
           });
           out.push('      ]');
         }
@@ -758,6 +1053,16 @@
       out.push('  portrait: [');
       d.portrait.forEach((r, ri) => out.push("    '" + r + "'" + (ri < d.portrait.length - 1 ? ',' : '')));
       out.push('  ],');
+      const exprKeysOut = PORTRAIT_EXPRS.filter(([key]) => key !== 'calm' && portraitHasArt(d.portraitExpr[key])).map(([key]) => key);
+      if (exprKeysOut.length) {
+        out.push('  portraitExpr: {');
+        exprKeysOut.forEach((key, ki) => {
+          out.push('    ' + key + ': [');
+          d.portraitExpr[key].forEach((r, ri) => out.push("      '" + r + "'" + (ri < d.portraitExpr[key].length - 1 ? ',' : '')));
+          out.push('    ]' + (ki < exprKeysOut.length - 1 ? ',' : ''));
+        });
+        out.push('  },');
+      }
       out.push('  frames: [');
       d.frames.forEach((rows, fi) => {
         out.push('    [');
@@ -886,7 +1191,12 @@
   bindForm();
   renderNpcList();
   renderPalette();
-  if (items.length) { loadForm(); renderFrames(); drawPx(); drawPreview(); drawPortrait(); renderTalks(); refreshOut(); }
+  fillPreviewHeroSelect();
+  pvHeroSel.onchange = () => {
+    previewHero = Math.max(0, Math.min(PREVIEW_HEROES.length - 1, parseInt(pvHeroSel.value, 10) || 0));
+    renderTalkPreview();
+  };
+  if (items.length) { loadForm(); leftEl.classList.toggle('wide', tab === 'portrait' || E().sw > 60); renderFrames(); renderExprBar(); drawPx(); drawPreview(); drawPortrait(); renderTalks(); refreshOut(); }
   else setStat('没有读到 NPC 数据：请确认 js/npcs.js 与 npcEditor.html 在同一项目里');
   setInterval(() => {
     if (!items.length) return;

@@ -19,9 +19,9 @@
   #ui.hidden { display: none; }
   /* 序幕过场：只保留底部字幕条，不遮挡画面 */
   #ui.cine { background: transparent; align-items: flex-end; pointer-events: none; }
-  #ui .story { width: 100%; box-sizing: border-box; padding: 26px 22px 12px; background: linear-gradient(180deg, rgba(8,9,16,0) 0%, rgba(8,9,16,0.82) 34%, rgba(8,9,16,0.94) 100%); color: #ead4aa; font-size: 15px; line-height: 1.9; text-align: center; text-shadow: 0 1px 0 #000; }
+  #ui .story { width: 100%; box-sizing: border-box; padding: 46px 28px 24px; background: linear-gradient(180deg, rgba(8,9,16,0) 0%, rgba(8,9,16,0.86) 24%, #080910 100%); color: #ead4aa; font-size: 19px; line-height: 1.85; text-align: center; text-shadow: 0 1px 0 #000; }
   #ui .story p { margin: 0; }
-  #ui .story .hint { margin-top: 8px; font-size: 11px; color: #8b9bb4; letter-spacing: 1px; }
+  #ui .story .hint { margin-top: 8px; font-size: 13px; color: #8b9bb4; letter-spacing: 1px; }
   /* 中文章节横幅（像素字体画不了中文时用它显示在画布上方） */
   #banner { position: fixed; z-index: 9; display: none; transform: translate(-50%, -50%); pointer-events: none; color: #fff; font-weight: bold; letter-spacing: 3px; white-space: nowrap; text-shadow: 2px 2px 0 #181425, -1px -1px 0 #181425, 1px -1px 0 #181425, -1px 1px 0 #181425, 2px 4px 0 rgba(0, 0, 0, 0.55); }
   /* 左下角小提示（获得道具时显示「获得XXX」，字号由 JS 按画布尺寸设置，淡入淡出） */
@@ -141,6 +141,7 @@
   #ui .dlg-stage .por.left { left: 3%; }
   #ui .dlg-stage .por.right { right: 3%; }
   #ui .dlg-stage .por.mid { left: 50%; transform: translateX(-50%); }
+  #ui .dlg-stage .por.wide { max-width: 60%; }
   #ui .dlg-stage .por.off { filter: grayscale(1) brightness(0.42) contrast(0.92) drop-shadow(0 2px 0 rgba(0, 0, 0, 0.25)); }
   #ui .dlg-box { position: relative; }
   #ui .dlg-box, #tip .dlg-box { flex: none; height: 25%; box-sizing: border-box; background: linear-gradient(180deg, rgba(38, 74, 140, 0.72) 0%, rgba(14, 34, 80, 0.64) 100%); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); border: 2px solid #ffcd75; box-shadow: 0 -2px 0 #181425, inset 0 2px 0 rgba(255, 255, 255, 0.14); color: #f3eddc; padding: 3px clamp(12px, 4%, 36px) 3px; display: flex; flex-direction: column; cursor: pointer; }
@@ -173,10 +174,15 @@
 <script src="js/map1.9.js"></script>
 <script src="js/map1.10.js"></script>
 <script src="js/map1.11.js"></script>
-<script src="js/map1.12.js"></script>
+<script src="js/map2.1.js"></script>
+<script src="js/map0.3.js"></script>
+<script src="js/map0.4.js"></script>
+<script src="js/map2.10.js"></script>
+<script src="js/map2.2.js"></script>
 <script src="js/npcs.js"></script>
 <script src="js/heroes.js"></script>
 <script src="js/monsters.js"></script>
+<script src="js/toadkingMonster.js"></script>
 <script src="js/items.js"></script>
 <script src="js/props.js"></script>
 <script src="js/story.js"></script>

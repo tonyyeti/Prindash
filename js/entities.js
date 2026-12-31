@@ -27,17 +27,43 @@
       else if (d.id === 'guard') S.portraitGuard = b;
     }
   }
+  // 差分立绘（平静以外的表情）来自 portraitExpr 字段；空 / 缺失的差分不注册，运行时会自动回退主立绘
+  function bakeExprPortrait(rows) {
+    if (!Array.isArray(rows) || !rows.length || !rows[0]) return null;
+    if (!rows.some((r) => typeof r === 'string' && /[^.]/.test(r))) return null;
+    return { img: G.bake(rows, false), white: G.bake(rows, true), w: rows[0].length, h: rows.length };
+  }
+  S.heroPortraitExpr = {};
+  for (const d of (window.HEROES || [])) {
+    const map = {};
+    const expr = d.portraitExpr && typeof d.portraitExpr === 'object' ? d.portraitExpr : {};
+    for (const k in expr) {
+      const b = bakeExprPortrait(expr[k]);
+      if (b) map[k] = b;
+    }
+    S.heroPortraitExpr[d.id] = map;
+  }
   // NPC 精灵来自 js/npcs.js 的 window.NPCS（可用 npcEditor.html 可视化编辑）
   const NPC_SPR = (G.SPR.npcs = {});
   for (const d of (window.NPCS || [])) {
     NPC_SPR[d.id] = (d.frames || []).map((rows) => ({ img: G.bake(rows, false), white: G.bake(rows, true), w: rows[0].length, h: rows.length }));
   }
   if (NPC_SPR.merchant && NPC_SPR.merchant[0]) S.npc = NPC_SPR.merchant[0];
-  // NPC 立绘来自 js/npcs.js 的 portrait 字段（48×60 字符网格，可用 npcEditor.html 编辑）：G.SPR.portraitNpc[id] = { img, white, w, h }
+  // NPC 立绘来自 js/npcs.js 的 portrait 字段（字符网格：默认 48×60，宽度按行宽，如癞蛤蟆大王 96×60；可用 npcEditor.html 编辑）：G.SPR.portraitNpc[id] = { img, white, w, h }
   S.portraitNpc = {};
   for (const d of (window.NPCS || [])) {
     const pr = d.portrait;
     if (Array.isArray(pr) && pr.length && pr[0]) S.portraitNpc[d.id] = { img: G.bake(pr, false), white: G.bake(pr, true), w: pr[0].length, h: pr.length };
+  }
+  S.portraitNpcExpr = {};
+  for (const d of (window.NPCS || [])) {
+    const map = {};
+    const expr = d.portraitExpr && typeof d.portraitExpr === 'object' ? d.portraitExpr : {};
+    for (const k in expr) {
+      const b = bakeExprPortrait(expr[k]);
+      if (b) map[k] = b;
+    }
+    S.portraitNpcExpr[d.id] = map;
   }
   // 石碑的立绘（48×60 棕色石碑：圆顶碑身 + 顶部鸟人徽记 + 刻满鸟人族文字 + 发光的金色符文 + 裂纹 / 青苔）；仅在 npcs.js 里石碑没画立绘（空白）时使用
   function makeStelePortraitRows() {
@@ -155,6 +181,10 @@
   const PARRY_FX = 0.28;     // 十字斩特效时长
   const PRAY_T = 3;          // 祈祷蓄力时长（秒）
   const PRAY_COST = 5;       // 祈祷消耗的冲刺能量
+  const FLAME_COST = 1;      // 火焰弹消耗的冲刺能量
+  const FLAME_SPEED = 250;   // 火焰弹速度（像素/秒）
+  const FLAME_R = 7;         // 火焰弹命中半径
+  const FLAME_MARGIN = 10;   // 火焰弹射程比当前可见区域边缘再短一点（像素）
   const REGEN_T = 15;        // 钢铁之心回血间隔（秒）
   const AOE_R = 46;          // 十字斩 / 荆棘的作用半径
   // 黑骑士（knight 模板）挥砍攻击：蓄力 → 挥砍 → 硬直
@@ -167,6 +197,10 @@
   const BOMB_FUSE = 0.6, BOMB_R = 30, BOMB_DMG = 2;
   // 盾卫（shield 模板）：举盾推进（正面减伤）→ 近身蓄力盾击 → 收盾硬直（破绽）
   const SHIELD_WINDUP = 0.4, SHIELD_BASH = 0.22, SHIELD_REST = 0.75, SHIELD_REACH = 26, SHIELD_HALF = 1.0;
+  // 章鱼怪（octopus 模板）：只在水面活动，主角靠近时游向安全水域，拉开距离后喷石头
+  const OCTO_FLEE_DIST = 46, OCTO_SAFE_DIST = 62, OCTO_SPIT_T = 0.32, OCTO_STONE_SPEED = 80, OCTO_SWIM = 1.75;
+  const OCTO_STONE_LIFE = 3.2 * 2 / 3;   // 石头飞行距离比原来（3.2 秒 × 80）减少 1/3，约 170.7px
+  const OCTO_STONE_RANGE = OCTO_STONE_SPEED * OCTO_STONE_LIFE;
   const WATER_SINK = 0.75;   // 身体区域落在水面上的比例达到这个值才算“落水”（只在岸边沾到一点水不算）
   const BUBBLE_N = 2;        // 珍珠头冠：每次攻击（普攻 / 冲刺 / 终结突刺，空挥或命中）都只冒 2 个泡泡
 
@@ -175,6 +209,40 @@
     if (d > Math.PI) d -= TAU;
     if (d < -Math.PI) d += TAU;
     return d;
+  }
+
+  // 章鱼怪后退方向：在周围 16 个方向里挑“更远离主角、周围水面更开阔”的可走水域；找不到就返回 null
+  function octopusRetreatDir(e, p) {
+    let best = null, bestScore = -Infinity;
+    for (const R of [22, 11]) {
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * TAU;
+        const ux = Math.cos(a), uy = Math.sin(a);
+        const tx = e.x + ux * R, ty = e.y + uy * R;
+        if (G.world.collides({ x: tx, y: ty, w: e.w, h: e.h, z: 0, floor: e.floor || 0, waterOnly: true })) continue;
+        let open = 0;
+        for (let j = 0; j < 8; j++) {
+          const b = (j / 8) * TAU;
+          if (G.world.isWater(tx + Math.cos(b) * 10, ty + Math.sin(b) * 10)) open++;
+        }
+        const score = Math.hypot(p.x - tx, p.y - ty) + open * 5;
+        if (score > bestScore) { bestScore = score; best = { x: ux, y: uy }; }
+      }
+      if (best) break;
+    }
+    return best;
+  }
+
+  // 火焰弹的射程：从枪口沿方向到相机可见区域边缘的距离，再向内收 FLAME_MARGIN 像素
+  function flameRange(x, y, dx, dy) {
+    const sx = x - G.world.cam.x, sy = y - G.world.cam.y;
+    let r = Infinity;
+    if (dx > 0.0001) r = Math.min(r, (G.W - sx) / dx);
+    else if (dx < -0.0001) r = Math.min(r, sx / -dx);
+    if (dy > 0.0001) r = Math.min(r, (G.H - sy) / dy);
+    else if (dy < -0.0001) r = Math.min(r, sy / -dy);
+    if (!isFinite(r)) r = 0;
+    return Math.max(0, r - FLAME_MARGIN);
   }
   const ease = (t) => 1 - (1 - t) * (1 - t);
 
@@ -406,7 +474,8 @@
     }
 
     update(dt, game) {
-      const inp = game.playerLocked ? LOCKED_INP : G.input;
+      // 剧情对话期间由 game.ui 暂停整个游戏；底部提示显示时也锁住操作，避免主角在提示 / 字幕下继续走动
+      const inp = (game.playerLocked || game.tip) ? LOCKED_INP : G.input;
       const F = this.f || {};
       this.inv = Math.max(0, this.inv - dt);
       if (this.dashT > 0) this.dashT = Math.max(0, this.dashT - dt);
@@ -470,6 +539,11 @@
         return;
       }
 
+      // 提示刚出现时立即停下：清掉移动惯性 / 残余冲刺，提示期间不能继续滑行
+      if (game.tip) {
+        this.dashT = 0;
+        this.vx = 0; this.vy = 0; this.kx = 0; this.ky = 0;
+      }
       let mx = inp.axisX(), my = inp.axisY();
       const ml = Math.hypot(mx, my);
       // 楼梯：站在楼梯南侧朝北走（爬上去）或北侧朝南走（爬下去）→ 进入楼梯状态（打断挥击 / 冲刺 / 祈祷等）；
@@ -590,12 +664,35 @@
           e.aggro = false;
           if (e.ai === 'brute' || e.ai === 'knight' || e.ai === 'caster' || e.ai === 'lunge' || e.ai === 'bomber' || e.ai === 'shield') e.state = 'chase';
           else if (e.ai === 'wasp' || e.ai === 'eye') e.state = 'hover';
+          else if (e.ai === 'octopus') { e.state = 'float'; e.fleeing = false; e.cd = 1.2; }
         }
         G.audio.wave();
         G.particles.burst(this.x, this.y - 4, 16, { speed: 60, life: 0.5, color: [PAL.d, PAL.E, PAL.S], size: 2 });
       }
       if (this.stealthT > 0 && Math.random() < 0.3) {
         G.particles.burst(this.x + (Math.random() * 10 - 5), this.y - 2 - Math.random() * 6, 1, { speed: 10, life: 0.45, color: [PAL.d, PAL.E, PAL.S] });
+      }
+
+      // 火焰挂坠：E「火焰弹」向光标方向发射，消耗 1 点冲刺能量；伤害 = 当前攻击力
+      // 射程为当前可见区域边缘再向内收一点，抵达边缘后熄灭
+      if (inp.skillEPressed() && F.flame && this.dashT <= 0 && this.ultiT <= 0 && game.energy >= FLAME_COST) {
+        let ang = inp.aimAngle(this.x, this.y - 4, G.world.cam);
+        if (ang === null) ang = this.facing;
+        const dx = Math.cos(ang), dy = Math.sin(ang);
+        const mx = this.x + dx * 8, my = this.y - 4 + dy * 8;
+        const range = flameRange(mx, my, dx, dy);
+        if (range > 0) {
+          game.energy -= FLAME_COST;
+          this.facing = ang;
+          game.fireballs.push({
+            x: mx, y: my, dx: dx, dy: dy, t: 0, dist: 0,
+            range: range, speed: FLAME_SPEED, hitR: FLAME_R,
+            dmg: Math.max(0, this.dmg),
+            z: G.world.surface(this) + 8
+          });
+          G.audio.shoot();
+          G.particles.burst(mx, my, 6, { speed: 36, life: 0.26, color: [PAL.r, PAL.o, PAL.y, PAL.w] });
+        }
       }
 
       // 按 Q 释放技能（需 5 点冲刺能量）：
@@ -731,6 +828,7 @@
 
       // 离地判定（相对脚下表面）与落水 / 掉坑判定：几乎整个人都进到水里（身体区域 ≥ WATER_SINK 落在水面）且不在冲刺中
       // → 扣血并回到岸边（三叉戟可涉水）；只在岸边浅水区沾到一点水不会受伤，可以沿着水边走动
+      // 冲刺中不会落水，但冲刺结束停在水面上会正常落水并扣 1 颗心（落水是环境伤害，不因冲刺 / 受击后的无敌时间而免除）
       // 洞穴深坑同理：整个人都在坑上且不在冲刺中 → 掉下去、扣 1 颗心并回到最近的安全点（三叉戟不能涉坑）
       const surf = G.world.surface(this);
       this.air = this.z > surf + 0.5;
@@ -898,12 +996,11 @@
       G.particles.burst(wx, wy, 16, { speed: 85, life: 0.5, color: [PAL.s, PAL.w, '#3d63b8'], size: 2 });
       game.hitStop(0.06);
       game.shake(4);
-      if (this.inv <= 0) {
-        this.hp--;
-        this.inv = 1.0;
-        G.audio.hurt();
-        if (this.hp <= 0) game.die();
-      }
+      // 落水是环境伤害：即使身上还有冲刺免伤 / 受击无敌，也照样扣 1 颗心（与掉坑一致）
+      this.hp--;
+      this.inv = Math.max(this.inv, 1.0);
+      G.audio.hurt();
+      if (this.hp <= 0) game.die();
     }
 
     // 掉进洞穴深坑：先开始掉落动画——主角停在坑口、往坑里缩下去（见 update 里 pitT 分支和 draw）；动画播完在 finishPitFall 里扣 1 颗心并回到最近的安全点
@@ -1128,6 +1225,7 @@
   // 行为模板 ai：hop 追击·蹦跳 / brute 追击·蓄力冲撞 / wasp 悬停·蓄力俯冲 / eye 保持距离·远程弹幕 / knight 追击·蓄力挥砍
   // 新增：caster 保持中距离·咏唱环形弹幕 / lunge 追击·蓄力突刺 / bomber 贴近·自爆 / shield 举盾推进·盾击
   // hz = 身体占用的 z 区间高度，zBase = 巡航高度，air = 空中敌人（只能在空中冲刺命中），aggro = 仇恨半径，xp = 击杀掉落的怪物碎片颗粒数
+  // essence = 该怪物为「清空营地后掉落怪物精华」贡献的概率（百分比；营地总概率为营地编成里每只怪物的 essence 之和）
   const AI_COLORS = {
     hop: [PAL.n, PAL.g, PAL.w],
     brute: [PAL.r, PAL.s, PAL.w],
@@ -1148,12 +1246,16 @@
       w: p.w || 12, h: p.h || 7, hp: p.hp || 2, speed: p.speed || 30, dmg: p.dmg || 1,
       kb: p.kb === undefined ? 1 : p.kb, hz: p.hz || 10, zBase: p.zBase || 0, air: !!p.air,
       aggro: p.aggro || 80, xp: p.xp || 1, undead: !!p.undead,
+      essence: p.essence === undefined
+        ? Math.min(100, 4 + (p.hp || 2) * 2 + (p.dmg || 1) * 2 + Math.max(0, (p.xp || 1) - 1) * 2)
+        : Math.max(0, Math.min(100, +p.essence || 0)),
       colors: AI_COLORS[d.ai] || [PAL.s, PAL.w, PAL.S]
     };
     MON_SPR[d.id] = (d.frames || []).map((rows) => ({ img: G.bake(rows, false), white: G.bake(rows, true), w: rows[0].length, h: rows.length }));
   }
   const FALLBACK_ID = TYPES.slime ? 'slime' : (Object.keys(TYPES)[0] || '');
   const FALLBACK_T = TYPES[FALLBACK_ID] || { ai: 'hop', w: 12, h: 7, hp: 2, speed: 30, dmg: 1, kb: 1, hz: 10, zBase: 0, aggro: 80, xp: 1, colors: [PAL.s, PAL.w] };
+  const HOP_HEIGHT = 14, HOP_RATE = 5.5;   // 蹦跳怪：跳跃最高 14px；sin 负半周落在地面，形成「起跳 → 落地 → 停一拍」的节奏
 
   class Enemy {
     constructor(type, x, y, camp) {
@@ -1161,9 +1263,30 @@
       const t = TYPES[id] || FALLBACK_T;
       this.type = id; this.t = t;
       this.ai = t.ai;
+      this.waterOnly = this.ai === 'octopus';
       this.spr = MON_SPR[id] || [];
       this.x = x; this.y = y; this.w = t.w; this.h = t.h;
       this.hx = x; this.hy = y;          // 驻守点位，脱战后回到这里
+      // 章鱼怪只能在水里生成：若营地落点 / 偏移落在岸上，就近找一格能容纳身体的纯水域
+      if (this.waterOnly) {
+        const probe = { x: this.x, y: this.y, w: this.w, h: this.h, z: 0, floor: 0, waterOnly: true };
+        if (!G.world.isWater(this.x, this.y) || G.world.collides(probe)) {
+          const T = G.TILE;
+          const cx = Math.floor(this.x / T), cy = Math.floor(this.y / T);
+          let bx = 0, by = 0, bd = Infinity;
+          for (let r = 0; r <= 8 && bd === Infinity; r++) {
+            for (let ty = cy - r; ty <= cy + r; ty++) for (let tx = cx - r; tx <= cx + r; tx++) {
+              if (Math.max(Math.abs(tx - cx), Math.abs(ty - cy)) !== r) continue;
+              const wx = (tx + 0.5) * T, wy = (ty + 0.5) * T;
+              if (!G.world.isWater(wx, wy)) continue;
+              if (G.world.collides({ x: wx, y: wy, w: this.w, h: this.h, z: 0, floor: 0, waterOnly: true })) continue;
+              const dd = (wx - this.x) * (wx - this.x) + (wy - this.y) * (wy - this.y);
+              if (dd < bd) { bd = dd; bx = wx; by = wy; }
+            }
+          }
+          if (bd < Infinity) { this.x = this.hx = bx; this.y = this.hy = by; }
+        }
+      }
       this.camp = camp === undefined ? -1 : camp;
       this.aggro = false;
       this.survive = false;              // 生存模式：全图仇恨，不脱战（潜行期间仍会失去目标）
@@ -1174,15 +1297,32 @@
       // 跨层级的判定（碰撞、命中、接触、弹丸）一律用绝对高度 this.z + this.floor；绘制仍只按 this.z 上移（高台顶面就画在逻辑格子里）
       this.floor = G.world.surface(this);
       this.time = Math.random() * 10; this.seed = Math.random() * TAU;
-      this.state = (this.ai === 'wasp' || this.ai === 'eye') ? 'hover' : 'chase';
+      this.state = (this.ai === 'wasp' || this.ai === 'eye') ? 'hover' : this.ai === 'octopus' ? 'float' : 'chase';
       this.st = 0;
-      this.cd = (this.ai === 'wasp' || this.ai === 'eye') ? 0.9 + Math.random() * 0.9 : 1.2;
+      this.fleeing = false;
+      this.cd = (this.ai === 'wasp' || this.ai === 'eye') ? 0.9 + Math.random() * 0.9 : this.ai === 'octopus' ? 1.0 + Math.random() * 0.7 : 1.2;
       this.cdx = 0; this.cdy = 0;
       this.faceX = 0; this.faceY = 1;   // 盾卫的举盾朝向（默认朝下）
     }
 
     update(dt, game) {
       if (this.dead) return;
+      // 被癞蛤蟆大王召唤的小癞蛤蟆：先从高空落下（z 由高到低、加速下落），落地前不行动、不造成接触伤害
+      if (this.dropT > 0) {
+        this.time += dt;
+        this.flash = Math.max(0, this.flash - dt);
+        this.dropT = Math.max(0, this.dropT - dt);
+        const k = this.dropT / (this.dropDur || 1);
+        this.z = (this.dropZ || 0) * k * k;
+        this.vx = 0; this.vy = 0; this.kx = 0; this.ky = 0;
+        this.walkT = 0;
+        if (this.dropT <= 0) {
+          this.dropT = 0; this.z = 0; this.aggro = true;
+          G.audio.land();
+          G.particles.burst(this.x, this.y + 2, 8, { speed: 50, life: 0.3, color: ['#8a6440', '#b5835a', PAL.w], size: 2 });
+        }
+        return;
+      }
       const p = game.player;
       const dx = p.x - this.x, dy = p.y - this.y, d = Math.hypot(dx, dy) || 1;
       this.time += dt;
@@ -1197,25 +1337,35 @@
         this.aggro = false;
         if (this.ai === 'brute' || this.ai === 'knight' || this.ai === 'caster' || this.ai === 'lunge' || this.ai === 'bomber' || this.ai === 'shield') this.state = 'chase';
         else if (this.ai === 'wasp' || this.ai === 'eye') this.state = 'hover';
+        else if (this.ai === 'octopus') { this.state = 'float'; this.fleeing = false; }
         this.cd = 1.2;
       }
 
       let tvx = 0, tvy = 0, k = 8;
       if (!this.aggro) {
         // 未发现主角：原地待机，被撞开就走回驻守点
-        if (this.ai === 'hop') this.z = 1.5 + Math.sin(this.time * 3) * 1.5;
+        if (this.ai === 'hop') {
+          if (this.type === 'toad') {
+            // 小癞蛤蟆原地待机也复用追击时的蹦跳曲线：真正落到地面再起跳；
+            // 腾空 / 落地帧由 draw 里的 z > 1 判断自动切换。
+            this.z = Math.max(0, Math.sin(this.time * HOP_RATE)) * HOP_HEIGHT;
+          } else {
+            this.z = 3 + Math.sin(this.time * 3) * 3;
+          }
+        }
         else if (this.ai === 'eye') this.z = this.t.zBase + Math.sin(this.time * 2.5 + this.seed) * 2;
         else if (this.ai === 'wasp') this.z += (this.t.zBase - this.z) * Math.min(1, 6 * dt);
+        else if (this.ai === 'octopus') this.z = 1.2 + Math.sin(this.time * 2.8 + this.seed) * 1.2;
         const hx = this.hx - this.x, hy = this.hy - this.y, hd = Math.hypot(hx, hy);
         if (hd > 2) {
           tvx = (hx / hd) * this.t.speed * 1.5;
           tvy = (hy / hd) * this.t.speed * 1.5;
-          if (this.ai === 'hop') this.z = 1.5 + 5.5 * Math.abs(Math.sin(this.time * 6));
+          if (this.ai === 'hop') this.z = 1.5 + 12.5 * Math.abs(Math.sin(this.time * 6));
         }
       } else if (this.ai === 'hop') {
         // 一蹦一蹦地追，蹦起来时离地
-        const h = Math.max(0, Math.sin(this.time * 5.5));
-        this.z = h * 7;
+        const h = Math.max(0, Math.sin(this.time * HOP_RATE));
+        this.z = h * HOP_HEIGHT;
         const hop = 0.45 + 1.1 * h;
         tvx = (dx / d) * this.t.speed * hop;
         tvy = (dy / d) * this.t.speed * hop;
@@ -1289,6 +1439,42 @@
             game.shake(1.5);
             this.state = 'hover';
             this.cd = 2.3 + Math.random() * 0.7;
+          }
+        }
+      } else if (this.ai === 'octopus') {
+        // 章鱼怪：只在水面活动；主角靠近岸边时游向安全水域，拉开距离后蓄力喷小石头（伤害 1）
+        this.cd -= dt;
+        this.st -= dt;
+        this.z = 1.2 + Math.sin(this.time * 2.8 + this.seed) * 1.2;
+        const ux = dx / d, uy = dy / d;
+        if (!this.fleeing && d < OCTO_FLEE_DIST) { this.fleeing = true; this.state = 'flee'; }
+        else if (this.fleeing && d >= OCTO_SAFE_DIST) { this.fleeing = false; this.state = 'float'; }
+        if (this.fleeing) {
+          this.state = 'flee';
+          const dir = octopusRetreatDir(this, p);
+          if (dir) {
+            tvx = dir.x * this.t.speed * OCTO_SWIM;
+            tvy = dir.y * this.t.speed * OCTO_SWIM;
+            k = 14;
+          } else {
+            // 已经退无可退（小水洼 / 角落）：停下攻击，不能卡在后撤状态里永远不喷石头
+            this.fleeing = false;
+          }
+        }
+        if (!this.fleeing) {
+          if (this.state === 'flee') this.state = 'float';
+          if (this.state === 'spit') {
+            k = 18;
+            if (this.st <= 0) {
+              game.shots.push({ x: this.x, y: this.y - 2, z: 10 + this.floor, vs: 10, vx: ux * OCTO_STONE_SPEED, vy: uy * OCTO_STONE_SPEED, life: OCTO_STONE_LIFE, kind: 'stone' });
+              G.audio.shoot();
+              this.state = 'float';
+              this.cd = 1.5 + Math.random() * 0.7;
+            }
+          } else if (this.cd <= 0 && d < OCTO_STONE_RANGE - 8) {
+            this.state = 'spit';
+            this.st = OCTO_SPIT_T;
+            G.audio.charge();
           }
         }
       } else if (this.ai === 'knight') {
@@ -1546,7 +1732,7 @@
       this.kx *= kd;
       this.ky *= kd;
 
-      if (p.stealthT <= 0 && Math.abs(p.x - this.x) < (p.w + this.w) / 2 && Math.abs(p.y - this.y) < (p.h + this.h) / 2
+      if (this.ai !== 'octopus' && p.stealthT <= 0 && Math.abs(p.x - this.x) < (p.w + this.w) / 2 && Math.abs(p.y - this.y) < (p.h + this.h) / 2
           && (this.z + this.floor) < p.z + P_HZ && p.z < (this.z + this.floor) + this.hz) {
         p.hurt(game, this.x, this.y, this.t.dmg);
       }
@@ -1575,6 +1761,8 @@
     }
 
     shadow(cam) {
+      // 章鱼怪泡在水里：身体下半截被水面盖住，不画脚下影子（否则露出的影子会随浮沉时隐时现）
+      if (this.ai === 'octopus') return;
       const k = Math.max(0.45, 1 - this.z / 70);
       const w = Math.max(3, Math.round((this.w + 2) * k)), h = Math.max(1, Math.round(3 * k));
       ctx.fillStyle = 'rgba(0,0,0,0.28)';
@@ -1590,12 +1778,14 @@
       if (this.ai === 'hop') fi = this.z > 1 ? 0 : 1;
       else if (this.ai === 'wasp') fi = ((this.time * 18) | 0) % 2;
       else if (this.ai === 'eye') fi = ((this.time * 3.5) | 0) % 2;
+      else if (this.ai === 'octopus') fi = ((this.time * (this.state === 'flee' ? 8 : this.aggro ? 4.5 : 2)) | 0) % 2;
       else fi = !this.aggro || this.state === 'rest' || this.state === 'windup' ? 0 : ((this.time * 5) | 0) % 2;
       fi = Math.max(0, Math.min(fi, fr.length - 1));
       const s = fr[fi];
       const windup = (this.ai === 'brute' && this.state === 'windup') ||
         (this.ai === 'wasp' && this.state === 'windup') ||
         (this.ai === 'eye' && this.state === 'charge') ||
+        (this.ai === 'octopus' && this.state === 'spit') ||
         (this.ai === 'knight' && this.state === 'windup') ||
         (this.ai === 'caster' && this.state === 'windup') ||
         (this.ai === 'lunge' && this.state === 'windup') ||
@@ -1604,6 +1794,17 @@
       const jx = windup ? (((this.time * 40) | 0) % 2 ? 1 : -1) : 0;
       const lift = Math.round(this.z);
       G.draw(this.flash > 0 ? s.white : s.img, ox - s.w / 2 + jx, oy + this.h / 2 - s.h - lift);
+
+      // 章鱼怪：把精灵最下面 4 行用身后的水面盖住（从世界底图取同一位置的像素，水纹完全一致），
+      // 看起来像泡在水里游；只影响章鱼怪，其他怪物仍完整绘制
+      if (this.ai === 'octopus' && G.world.canvas) {
+        const wc = G.world.canvas;
+        const scx = Math.round(Math.max(0, Math.min(cam.x, wc.width - G.W)));   // 与 G.world.draw 的取景偏移一致（cam 已含震屏）
+        const scy = Math.round(Math.max(0, Math.min(cam.y, wc.height - G.H)));
+        const dx = Math.round(ox - s.w / 2 + jx), dy = Math.round(oy + this.h / 2 - s.h - lift);
+        const coverH = Math.min(4, s.h);   // 底部 4 行被水面遮挡
+        ctx.drawImage(wc, scx + dx, scy + dy + s.h - coverH, s.w, coverH, dx, dy + s.h - coverH, s.w, coverH);
+      }
 
       if (this.ai === 'brute') {
         if (this.state === 'windup') G.text('!', ox - 3, oy - 27, PAL.y, { scale: 2, shadow: PAL.k });
@@ -1630,6 +1831,9 @@
         G.px(ox, gy - 11, 1, 3, col);
         G.px(ox - 1, gy - 1, 3, 3, PAL.y);
         G.px(ox, gy, 1, 1, PAL.w);
+      } else if (this.ai === 'octopus' && this.state === 'spit') {
+        // 喷石头前的短暂蓄力提示
+        G.text('!', ox - 3, oy - 22 - lift, PAL.y, { scale: 2, shadow: PAL.k });
       } else if (this.ai === 'caster') {
         // 咏唱蓄力：头顶 ! + 绕身旋转并向内收拢的聚能光点
         if (this.state === 'windup') {
@@ -1987,9 +2191,555 @@
     }
   }
 
+  // ================= Boss：「癞蛤蟆大王」 =================
+  // 100×50 三帧巨型癞蛤蟆（待机 / 张嘴抬臂 / 空中收腿；左右各补 15px 透明边，右前脚斜握一把金色三叉戟），血量 30（数值来自 js/monsters.js 里 ai === 'boss_toad' 的怪物条目，可在 monsterEditor.html 编辑）。
+  // 招式：
+  //   1) 岸上一蹦一蹦地跳向主角，靠近后蓄力吐舌（直线长舌，侧移或跳起可以躲）；
+  //   2) 原地蓄力下蹲 → 明显向上起飞 → 升到最高后主体看不见，只有落点影子由小变大；落地范围伤害，跑出影子可躲；
+  //   3) 血量低于 10：先跳到水里（下半身被水面遮住），停稳后再向主角喷更大的石头，并在主角附近召唤 3 只普通癞蛤蟆（从天上落下）；
+  //      小癞蛤蟆全部被消灭后约 10 秒，会再次在主角附近召唤 3 只。
+  const TK_HOP_T = 0.62, TK_HOP_H = 22;
+  const TK_TONGUE_WIND = 0.55, TK_TONGUE_T = 0.62, TK_TONGUE_RANGE = 98, TK_TONGUE_R = 6;
+  const TK_SLAM_WIND = 0.65, TK_SLAM_RISE = 0.32, TK_SLAM_AIR = 1.05, TK_SLAM_R = 46, TK_SLAM_RY = 22;
+  const TK_WATER_WIND = 0.4, TK_WATER_AIR = 0.85, TK_WATER_COVER = 0.34;
+  const TK_WATER_HP = 10, TK_RESUMMON_T = 10, TK_MINIONS = 3;
+  const TK_STONE_SPEED = 92, TK_STONE_LIFE = 2.7, TK_STONE_RANGE = TK_STONE_SPEED * TK_STONE_LIFE;
+  const TK_SUMMON_DELAY = 0.9;                 // 入水停稳后，过约 0.9 秒才开始召唤小癞蛤蟆
+  const TK_MINION_DROP_H = 150, TK_MINION_DROP_T = 0.7;   // 小癞蛤蟆从 150px 高空加速落下
+
+  function toadKingMonDef() {
+    const arr = window.MONSTERS || [];
+    for (const m of arr) if (m && m.ai === 'boss_toad') return m;
+    return null;
+  }
+  let TOAD_KING_SPR = null;
+  function toadKingSprites() {
+    if (TOAD_KING_SPR) return TOAD_KING_SPR;
+    const bd = toadKingMonDef();
+    const sp = bd && MON_SPR[bd.id];
+    if (sp && sp.length) { TOAD_KING_SPR = sp; return TOAD_KING_SPR; }
+    // 兜底：怪物表被删掉时把普通癞蛤蟆放大 4 倍
+    const src = MON_SPR.toad || [];
+    TOAD_KING_SPR = src.map((fr) => {
+      const w = fr.w * 4, h = fr.h * 4;
+      const scale = (img) => {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, w, h);
+        return c;
+      };
+      return { img: scale(fr.img), white: scale(fr.white), w: w, h: h };
+    });
+    return TOAD_KING_SPR;
+  }
+
+  // 找一个能容纳 (w × h) 的平地（Boss 落点 / 小癞蛤蟆出生点用）
+  function tkStandable(x, y, w, h) {
+    const wd = G.world, T = G.TILE, TW = wd.T;
+    if (!wd.canvas) return false;
+    const MW = Math.floor(wd.canvas.width / T), MH = Math.floor(wd.canvas.height / T);
+    const tx = Math.floor(x / T), ty = Math.floor(y / T);
+    if (tx < 1 || ty < 1 || tx >= MW - 1 || ty >= MH - 1) return false;
+    const t = wd.tileAt(tx, ty);
+    if (t === TW.WATER || t === TW.CAVE_PIT) return false;
+    const probe = { x: x, y: y, w: w, h: h, z: 0, floor: 0, isPlayer: false, dashT: 0, air: false };
+    if (wd.collides(probe)) return false;
+    if (wd.surface(probe) !== 0) return false;
+    return true;
+  }
+  // 从 (x, y) 向外按格找最近的可站立点（先试原位置，再逐圈找格心）
+  function tkFindLandNear(x, y, w, h, maxRing) {
+    if (tkStandable(x, y, w, h)) return { x: x, y: y };
+    const wd = G.world, T = G.TILE;
+    if (!wd.canvas) return null;
+    const MW = Math.floor(wd.canvas.width / T), MH = Math.floor(wd.canvas.height / T);
+    const cx = Math.floor(x / T), cy = Math.floor(y / T);
+    const R = maxRing || 8;
+    for (let r = 1; r <= R; r++) {
+      let best = null, bd = Infinity;
+      for (let ty = cy - r; ty <= cy + r; ty++) {
+        for (let tx = cx - r; tx <= cx + r; tx++) {
+          if (Math.max(Math.abs(tx - cx), Math.abs(ty - cy)) !== r) continue;
+          if (tx < 1 || ty < 1 || tx >= MW - 1 || ty >= MH - 1) continue;
+          const px = (tx + 0.5) * T, py = (ty + 0.5) * T;
+          if (!tkStandable(px, py, w, h)) continue;
+          const dd = (px - x) * (px - x) + (py - y) * (py - y);
+          if (dd < bd) { bd = dd; best = { x: px, y: py }; }
+        }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+  // 在主角附近找 count 个可站立的格子中心（尽量离主角约 targetD 像素，并彼此分开）
+  function tkFindSpawnPoints(px, py, count, targetD, minD, maxD) {
+    const wd = G.world, T = G.TILE;
+    if (!wd.canvas) return [];
+    const tt = (G.TYPES && G.TYPES.toad) || { w: 13, h: 8 };
+    const MW = Math.floor(wd.canvas.width / T), MH = Math.floor(wd.canvas.height / T);
+    const cx = Math.floor(px / T), cy = Math.floor(py / T);
+    const R = Math.ceil(maxD / T) + 1;
+    const cand = [];
+    for (let ty = cy - R; ty <= cy + R; ty++) {
+      for (let tx = cx - R; tx <= cx + R; tx++) {
+        if (tx < 1 || ty < 1 || tx >= MW - 1 || ty >= MH - 1) continue;
+        const x = (tx + 0.5) * T, y = (ty + 0.5) * T;
+        const dd = Math.hypot(x - px, y - py);
+        if (dd < minD || dd > maxD) continue;
+        if (!tkStandable(x, y, tt.w, tt.h)) continue;
+        cand.push({ x: x, y: y, dd: dd, score: Math.abs(dd - targetD) + Math.random() * 6 });
+      }
+    }
+    cand.sort((a, b) => a.score - b.score);
+    const out = [];
+    for (const c of cand) {
+      if (out.length >= count) break;
+      if (out.some((o) => Math.hypot(o.x - c.x, o.y - c.y) < 26)) continue;
+      out.push({ x: c.x, y: c.y });
+    }
+    return out;
+  }
+  // 检查精灵整个覆盖范围（可见部分 + 被水面遮住的下半身）落点都是水
+  function tkWaterRect(x, y, spriteW, spriteH, h) {
+    const wd = G.world;
+    const halfW = spriteW / 2;
+    const bottom = y + h / 2;
+    const top = bottom - spriteH;
+    for (let sy = top + 2; sy < bottom - 1; sy += 6) {
+      for (let sx = x - halfW + 2; sx <= x + halfW - 2; sx += 6) {
+        if (sy < 0 || !wd.isWater(sx, sy)) return false;
+      }
+    }
+    return true;
+  }
+  // 找一处能把整只 Boss 放进水里的位置：优先最南侧、够宽的水面；y 让精灵底边落在南岸上方 2px，
+  // 这样下半身（底部约 1/3）被水面盖住，头和上半身露在水面上
+  function tkFindWaterSpot(nearX, spriteW, spriteH, h) {
+    const wd = G.world, T = G.TILE, TW = wd.T;
+    if (!wd.canvas) return null;
+    const MW = Math.floor(wd.canvas.width / T), MH = Math.floor(wd.canvas.height / T);
+    const halfW = spriteW / 2;
+    for (let ty = MH - 2; ty >= 1; ty--) {
+      let runStart = -1;
+      for (let tx = 1; tx <= MW; tx++) {
+        const isW = tx < MW && wd.tileAt(tx, ty) === TW.WATER;
+        if (isW) { if (runStart < 0) runStart = tx; continue; }
+        if (runStart >= 0) {
+          const runEnd = tx;   // 开区间
+          const lo = runStart * T + halfW + 2, hi = runEnd * T - halfW - 2;
+          if (lo <= hi) {
+            const y = (ty + 1) * T - 2 - h / 2;
+            const x = Math.max(lo, Math.min(hi, nearX));
+            if (tkWaterRect(x, y, spriteW, spriteH, h)) return { x: x, y: y };
+          }
+          runStart = -1;
+        }
+      }
+    }
+    return null;
+  }
+
+  class ToadKing {
+    constructor(x, y, def) {
+      const d = def || {};
+      const bd = toadKingMonDef();
+      const P = (bd && bd.params) || {};
+      this.isBoss = true; this.kind = 'toadking';
+      this.type = bd ? bd.id : 'boss_toad';
+      this.name = d.name || (bd && bd.name) || '癞蛤蟆大王';
+      this.x = x; this.y = y; this.w = P.w || 64; this.h = P.h || 36;
+      this.z = 0; this.floor = 0; this.hz = P.hz || 30;
+      this.t = { xp: P.xp || 50, undead: !!P.undead, air: false, dmg: P.dmg != null ? P.dmg : 1, colors: [PAL.g, PAL.G, PAL.n, PAL.w] };
+      this.spd = P.speed != null ? P.speed : 64;
+      this.maxHp = Math.max(1, d.hp || P.hp || 30); this.hp = this.maxHp;
+      this.flash = 0; this.dead = false; this.time = Math.random() * 4;
+      this.survive = false;
+      this.state = 'chase'; this.st = 0; this.cd = 1.2; this.hitDone = false;
+      this.lastAtk = ''; this.sameCnt = 0;
+      this.facing = Math.PI / 2;
+      this.vx = 0; this.vy = 0; this.kx = 0; this.ky = 0;
+      this.cdx = 0; this.cdy = 1;
+      this.landY = y; this.dropY0 = y;
+      this.hopT = 0; this.tongueLen = 0;
+      this.slamX = x; this.slamY = y; this.slamFromX = x; this.slamFromY = y;
+      this.wantWater = false; this.inWater = false;
+      this.waterX = 0; this.waterY = 0; this.waterFromX = 0; this.waterFromY = 0; this.waterTarget = null;
+      this.minions = []; this.resummonT = -1; this.summonDelay = 0;
+    }
+
+    update(dt, game) {
+      if (this.dead) return;
+      const p = game.player;
+      this.time += dt;
+      this.flash = Math.max(0, this.flash - dt);
+      this.floor = G.world.surface(this);
+      const hidden = p.stealthT > 0;
+      const dx = p.x - this.x, dy = p.y - this.y, d = Math.hypot(dx, dy) || 1;
+      const ux = dx / d, uy = dy / d;
+      let tvx = 0, tvy = 0, k = 8;
+      const inFight = !!(this.survive || (game.boss && game.boss.phase === 'fight'));
+
+      // 血量低于 10：准备跳进水里（高空下落途中先落完地，再跳进水）
+      if (this.wantWater && !this.inWater && this.hp > 0 && this.state !== 'slamAir' && this.state !== 'slamRise' &&
+          this.state !== 'toWaterWind' && this.state !== 'toWaterAir') {
+        this.beginWaterJump(game);
+      }
+
+      if (this.state === 'chase') {
+        // 岸上：一蹦一蹦地跳向主角；冷却好了按距离选招式（近身多吐舌，远一点多高跳砸地）
+        this.facing = Math.atan2(dy, dx);
+        if (!hidden) {
+          this.hopT += dt;
+          if (this.hopT >= TK_HOP_T) this.hopT -= TK_HOP_T;
+          this.z = Math.sin(Math.PI * (this.hopT / TK_HOP_T)) * TK_HOP_H;
+          const spd = this.spd || 64;
+          tvx = ux * spd; tvy = uy * spd; k = 10;
+          this.cd -= dt;
+          if (this.cd <= 0 && inFight) {
+            const inTongueRange = d <= TK_TONGUE_RANGE + 8;
+            let atk = inTongueRange ? (Math.random() < 0.72 ? 'tongue' : 'slam') : (Math.random() < 0.42 ? 'slam' : null);
+            if (atk === 'tongue' && this.lastAtk === 'tongue' && this.sameCnt >= 2) atk = 'slam';
+            else if (atk === 'slam' && this.lastAtk === 'slam' && this.sameCnt >= 2) atk = inTongueRange ? 'tongue' : null;
+            if (atk) {
+              if (atk === this.lastAtk) this.sameCnt++;
+              else { this.lastAtk = atk; this.sameCnt = 1; }
+              this.hopT = 0; this.z = 0; this.vx = 0; this.vy = 0;
+              this.hitDone = false; this.tongueLen = 0;
+              if (atk === 'tongue') {
+                this.state = 'tongueWind'; this.st = TK_TONGUE_WIND;
+                this.cdx = ux; this.cdy = uy;
+              } else {
+                this.state = 'slamWind'; this.st = TK_SLAM_WIND;
+              }
+              G.audio.charge();
+            } else {
+              this.cd = 0.22 + Math.random() * 0.22;
+            }
+          }
+        } else {
+          // 浪人潜行：失去目标，停下不攻击
+          this.hopT = 0; this.z = 0;
+          this.cd = Math.max(this.cd, 0.7);
+        }
+      } else if (this.state === 'tongueWind') {
+        // 吐舌蓄力：前段跟着主角瞄准，后段锁定方向（画面上显示瞄准虚线）
+        this.st -= dt; k = 18; this.z = 0;
+        if (!hidden && this.st > TK_TONGUE_WIND * 0.45) {
+          this.cdx = ux; this.cdy = uy; this.facing = Math.atan2(dy, dx);
+        }
+        if (hidden) { this.state = 'chase'; this.cd = 0.8; }
+        else if (this.st <= 0) {
+          this.state = 'tongue'; this.st = TK_TONGUE_T; this.hitDone = false; this.tongueLen = 0;
+          G.audio.swing();
+        }
+      } else if (this.state === 'tongue') {
+        k = 22; this.z = 0;
+        this.st -= dt;
+        const pr = 1 - Math.max(0, this.st) / TK_TONGUE_T;
+        const ext = pr < 0.32 ? pr / 0.32 : pr < 0.68 ? 1 : Math.max(0, 1 - (pr - 0.68) / 0.32);
+        this.tongueLen = TK_TONGUE_RANGE * ext;
+        if (!hidden && !this.hitDone && this.tongueLen > 4) {
+          const sv = toadKingSprites()[0];
+          const oy0 = this.y + this.h / 2 - (sv ? sv.h : 50) * 0.465;   // 嘴的世界 y
+          const ax = this.cdx, ay = this.cdy;
+          const along = (p.x - this.x) * ax + (p.y - oy0) * ay;
+          const t2 = Math.max(0, Math.min(this.tongueLen, along));
+          const qx = this.x + ax * t2, qy = oy0 + ay * t2;
+          const airH = p.z - G.world.surface(p);
+          if (Math.abs(p.x - qx) < TK_TONGUE_R + p.w / 2 && Math.abs(p.y - qy) < TK_TONGUE_R + p.h / 2 && airH < 9) {
+            this.hitDone = true;
+            p.hurt(game, this.x, this.y, this.t.dmg || 1);
+            G.particles.burst(qx, qy, 6, { speed: 60, life: 0.3, color: [PAL.m, PAL.r, PAL.w], size: 2 });
+          }
+        }
+        if (this.st <= 0) { this.state = 'recover'; this.st = 0.45; this.tongueLen = 0; }
+      } else if (this.state === 'slamWind') {
+        // 高空砸地蓄力：原地蹲下抖动（面前会有 ! 提示），蓄力完才开始起飞
+        this.st -= dt; k = 20; this.z = 0;
+        if (!hidden) this.facing = Math.atan2(dy, dx);
+        if (hidden) { this.state = 'chase'; this.cd = 0.8; }
+        else if (this.st <= 0) this.beginSlam(game);
+      } else if (this.state === 'slamRise') {
+        // 起飞：从蓄力位置沿弧线明显升上高空（这一段主体仍然看得见，之后才隐入高空）
+        this.st -= dt;
+        const pr = Math.max(0, Math.min(1, 1 - this.st / TK_SLAM_RISE));
+        this.x = this.slamFromX + (this.slamX - this.slamFromX) * pr;
+        this.y = this.slamFromY + (this.slamY - this.slamFromY) * pr;
+        this.z = 220 * pr * pr;
+        if (this.st <= 0) {
+          this.x = this.slamX; this.y = this.slamY; this.z = 999;
+          this.state = 'slamAir'; this.st = TK_SLAM_AIR;
+        }
+      } else if (this.state === 'slamAir') {
+        // 已经跳到高空：主体不绘制（draw 直接返回），只显示落点影子；落地由 landSlam 处理
+        this.st -= dt;
+        if (this.st <= 0) this.landSlam(game);
+      } else if (this.state === 'recover') {
+        this.st -= dt; k = 18; this.z = 0;
+        if (this.st <= 0) { this.state = 'chase'; this.cd = 1.0 + Math.random() * 0.3; }
+      } else if (this.state === 'toWaterWind') {
+        this.st -= dt; k = 18; this.z = 0;
+        if (this.st <= 0) this.beginWaterAir(game);
+      } else if (this.state === 'toWaterAir') {
+        // 跳向水面的抛物线（可以看到整只癞蛤蟆飞过去）
+        this.st -= dt;
+        const pr = Math.max(0, Math.min(1, 1 - this.st / TK_WATER_AIR));
+        this.x = this.waterFromX + (this.waterX - this.waterFromX) * pr;
+        this.y = this.waterFromY + (this.waterY - this.waterFromY) * pr;
+        this.z = Math.sin(Math.PI * pr) * 34;
+        if (this.st <= 0) this.landWater(game);
+      } else if (this.state === 'water' || this.state === 'waterSpit') {
+        // 水里：上下浮沉；蓄力喷出大石头；同时处理小癞蛤蟆的全灭重召
+        k = 16;
+        this.z = 1.2 + Math.sin(this.time * 2.6) * 1.3;
+        this.facing = Math.atan2(dy, dx);
+        if (this.state === 'waterSpit') {
+          this.st -= dt;
+          if (this.st <= 0) {
+            this.fireStone(game, ux, uy);
+            this.state = 'water'; this.cd = 1.25 + Math.random() * 0.45;
+          }
+        } else {
+          this.cd -= dt;
+          if (!hidden && this.cd <= 0 && d < TK_STONE_RANGE - 10) {
+            this.state = 'waterSpit'; this.st = 0.38;
+            G.audio.charge();
+          }
+        }
+        // 入水停稳后先等约 0.9 秒才第一次召唤；之后才进入「全部被消灭 → 约 10 秒重召」的计时
+        if (this.summonDelay > 0) {
+          this.summonDelay -= dt;
+          if (this.summonDelay <= 0) { this.summonDelay = 0; this.summonMinions(game); }
+        } else {
+          this.updateMinions(dt, game);
+        }
+      }
+
+      // 岸上的移动 / 惯性；空中和水中由各自的状态直接设置位置
+      if (this.state !== 'slamRise' && this.state !== 'slamAir' && this.state !== 'toWaterAir' && !this.inWater) {
+        const a = Math.min(1, k * dt);
+        this.vx += (tvx - this.vx) * a;
+        this.vy += (tvy - this.vy) * a;
+        G.world.move(this, (this.vx + this.kx) * dt, (this.vy + this.ky) * dt);
+        const kd = Math.pow(0.0008, dt);
+        this.kx *= kd; this.ky *= kd;
+      } else {
+        this.vx = 0; this.vy = 0; this.kx = 0; this.ky = 0;
+      }
+
+      // 接触伤害（岸上，且不在高空 / 入水飞行 / 潜行时）
+      if (!hidden && !this.inWater && this.state !== 'slamRise' && this.state !== 'slamAir' && this.state !== 'toWaterAir' &&
+          Math.abs(p.x - this.x) < (p.w + this.w) / 2 && Math.abs(p.y - this.y) < (p.h + this.h) / 2 &&
+          (this.z + this.floor) < p.z + P_HZ && p.z < (this.z + this.floor) + this.hz) {
+        p.hurt(game, this.x, this.y, this.t.dmg || 1);
+      }
+    }
+
+    beginSlam(game) {
+      const p = game.player;
+      const tgt = tkFindLandNear(p.x, p.y, this.w, this.h, 8) || { x: this.x, y: this.y };
+      this.slamFromX = this.x; this.slamFromY = this.y;
+      this.slamX = tgt.x; this.slamY = tgt.y;
+      // 蓄力结束：先进入可见的起飞阶段（沿弧线升空），升到最高后才隐入高空
+      this.state = 'slamRise'; this.st = TK_SLAM_RISE; this.z = 0;
+      this.facing = Math.atan2(tgt.y - this.slamFromY, tgt.x - this.slamFromX);
+      G.audio.jump();
+      game.shake(2);
+      G.particles.burst(this.slamFromX, this.slamFromY + 10, 10, { speed: 55, life: 0.35, color: ['#8a6440', '#b5835a', '#e3b081'], size: 2 });
+    }
+
+    landSlam(game) {
+      const p = game.player;
+      this.z = 0; this.state = 'recover'; this.st = 0.9; this.cd = 1.1;
+      const ex = (p.x - this.x) / TK_SLAM_R, ey = (p.y - this.y) / TK_SLAM_RY;
+      const airH = p.z - G.world.surface(p);
+      if (airH < 14 && ex * ex + ey * ey <= 1) p.hurt(game, this.x, this.y, this.t.dmg || 1);
+      game.shake(7); game.hitStop(0.05); G.audio.land(); G.audio.roar();
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * TAU;
+        G.particles.burst(this.x + Math.cos(a) * 26, this.y + Math.sin(a) * 12, 1, { speed: 70, life: 0.4, color: ['#8a6440', '#b5835a', '#e3b081', PAL.w], size: 2 });
+      }
+    }
+
+    beginWaterJump(game) {
+      const sv = toadKingSprites()[0];
+      // 入水判定仍按身体宽度 70（画布加宽到 100 只是给斜握的三叉戟留位置，不影响原来能跳的水面）
+      const spot = tkFindWaterSpot(game.player.x, 70, sv ? sv.h : 50, this.h);
+      if (!spot) { this.wantWater = false; this.state = 'chase'; this.cd = 0.8; return; }   // 没水可跳：继续在岸上打
+      this.state = 'toWaterWind'; this.st = TK_WATER_WIND;
+      this.tongueLen = 0; this.hitDone = true; this.z = 0;
+      this.vx = 0; this.vy = 0; this.kx = 0; this.ky = 0;
+      this.waterTarget = spot;
+      this.facing = Math.atan2(spot.y - this.y, spot.x - this.x);
+      G.audio.charge();
+    }
+
+    beginWaterAir(game) {
+      const spot = this.waterTarget || tkFindWaterSpot(game.player.x, 70, 50, this.h);
+      if (!spot) { this.wantWater = false; this.state = 'chase'; this.cd = 0.8; return; }
+      this.waterTarget = null;
+      this.waterFromX = this.x; this.waterFromY = this.y;
+      this.waterX = spot.x; this.waterY = spot.y;
+      this.state = 'toWaterAir'; this.st = TK_WATER_AIR;
+      this.facing = Math.atan2(spot.y - this.y, spot.x - this.x);
+      G.audio.jump();
+    }
+
+    landWater(game) {
+      this.x = this.waterX; this.y = this.waterY; this.z = 0;
+      this.inWater = true; this.state = 'water'; this.cd = 1.0;
+      this.hopT = 0; this.tongueLen = 0; this.resummonT = -1;
+      this.summonDelay = TK_SUMMON_DELAY;   // 先在水里停稳（飞走），过一会儿才召唤小癞蛤蟆
+      game.shake(4); game.hitStop(0.04); G.audio.splash();
+      G.particles.burst(this.x, this.y + 6, 30, { speed: 105, life: 0.6, color: [PAL.s, PAL.w, '#8fa8e0', '#3d63b8'], size: 2 });
+    }
+
+    fireStone(game, ux, uy) {
+      game.shots.push({
+        x: this.x, y: this.y - 2, z: 10 + this.floor, vs: 10,
+        vx: ux * TK_STONE_SPEED, vy: uy * TK_STONE_SPEED,
+        life: TK_STONE_LIFE, kind: 'stone', big: true, bossShot: true
+      });
+      G.audio.shoot();
+      G.particles.burst(this.x + ux * 12, this.y - 6 + uy * 12, 8, { speed: 55, life: 0.3, color: [PAL.S, PAL.s, PAL.k], size: 2 });
+    }
+
+    summonMinions(game) {
+      const p = game.player;
+      const pts = tkFindSpawnPoints(p.x, p.y, TK_MINIONS, 64, 34, 100);
+      for (const pt of pts) {
+        const e = new G.Enemy('toad', pt.x, pt.y, -1);
+        // 小癞蛤蟆从天上落下来：先在 150px 高空（落下期间不行动、不造成接触伤害），落地后才开始追主角
+        e.aggro = false;
+        e.z = TK_MINION_DROP_H;
+        e.dropT = TK_MINION_DROP_T; e.dropDur = TK_MINION_DROP_T; e.dropZ = TK_MINION_DROP_H;
+        game.enemies.push(e);
+        this.minions.push(e);
+        G.particles.burst(pt.x, pt.y, 6, { speed: 40, life: 0.3, color: [PAL.p, PAL.m, PAL.w], size: 2 });
+      }
+      this.resummonT = -1;
+      if (pts.length) G.audio.talk();
+    }
+
+    updateMinions(dt, game) {
+      let alive = 0;
+      for (const m of this.minions) if (m && !m.dead) alive++;
+      if (alive > 0) { this.resummonT = -1; return; }   // 还有活的小癞蛤蟆：不开始倒数
+      if (this.resummonT < 0) this.resummonT = TK_RESUMMON_T;   // 全部被消灭：约 10 秒后再召唤 3 只
+      this.resummonT -= dt;
+      if (this.resummonT <= 0) this.summonMinions(game);
+    }
+
+    hurt(dmg, fx, fy, kb) {
+      if (this.dead) return;
+      const ang = Math.atan2(fy - this.y, fx - this.x);
+      this.flash = 0.1;
+      G.particles.burst(this.x + Math.cos(ang) * 22, this.y + Math.sin(ang) * 12 - 6, 7, { speed: 70, life: 0.3, color: [PAL.g, PAL.n, PAL.w, PAL.G], size: 2 });
+      this.hp -= dmg;
+      if (this.hp <= 0) {
+        this.hp = 0; this.dead = true;
+        // Boss 死了，在场的小癞蛤蟆一并消灭
+        for (const m of this.minions) {
+          if (m && !m.dead) {
+            m.hp = 0; m.dead = true;
+            G.particles.burst(m.x, m.y - 2, 12, { speed: 90, life: 0.4, color: [PAL.g, PAL.n, PAL.w], size: 2 });
+          }
+        }
+        G.particles.burst(this.x, this.y - 6, 40, { speed: 150, life: 0.75, color: [PAL.g, PAL.G, PAL.n, PAL.w], size: 2 });
+      } else if (this.hp < TK_WATER_HP && !this.inWater) {
+        this.wantWater = true;   // 血量低于 10：下一帧开始跳进水里
+      }
+    }
+
+    shadow(cam) {
+      const ox = Math.round(this.x - cam.x), oy = Math.round(this.y - cam.y);
+      if (this.state === 'slamRise' || this.state === 'slamAir') {
+        // 高空砸地：落点影子在起飞 + 高空阶段持续由小变大（给玩家躲避的时间）；影子画在落点 slamX/slamY 上
+        const total = TK_SLAM_RISE + TK_SLAM_AIR;
+        const elapsed = this.state === 'slamRise' ? (TK_SLAM_RISE - this.st) : (TK_SLAM_RISE + (TK_SLAM_AIR - this.st));
+        const k = Math.max(0, Math.min(1, elapsed / total));
+        const e = k * k * (3 - 2 * k);
+        ctx.fillStyle = 'rgba(0,0,0,' + (0.22 + 0.24 * e).toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.ellipse(Math.round(this.slamX - cam.x), Math.round(this.slamY - cam.y) + 2,
+          7 + (TK_SLAM_R - 7) * e, 3 + (TK_SLAM_RY - 3) * e, 0, 0, TAU);
+        ctx.fill();
+        return;
+      }
+      if (this.inWater) return;   // 在水里不画地面影子
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.beginPath(); ctx.ellipse(ox, oy + 12, 34, 12, 0, 0, TAU); ctx.fill();
+    }
+
+    draw(cam) {
+      const sp = toadKingSprites();
+      if (!sp || !sp.length) return;
+      if (this.state === 'slamAir') return;   // 跳得太高：主体看不见（只剩 shadow() 画的落点影子）
+      const ox = Math.round(this.x - cam.x), oy = Math.round(this.y - cam.y);
+      const lift = Math.round(this.z);
+      // 帧顺序：0 待机（闭嘴、四肢撑地） / 1 张嘴抬臂（吐舌、喷石、蓄力时） / 2 空中收腿（起跳、跳向水面、跳跃途中）
+      let fi = 0;
+      if (this.state === 'slamRise' || this.state === 'toWaterAir' || (this.state === 'chase' && this.z > 4)) fi = 2;
+      else if (this.state === 'tongueWind' || this.state === 'tongue' || this.state === 'slamWind' ||
+          this.state === 'waterSpit' || this.state === 'toWaterWind' || (this.state === 'water' && this.summonDelay > 0)) fi = 1;
+      const s = sp[Math.min(fi, sp.length - 1)];
+      const windup = this.state === 'tongueWind' || this.state === 'slamWind' || this.state === 'toWaterWind';
+      const jx = windup ? (((this.time * 30) | 0) % 2 ? 1 : -1) : 0;
+      const crouch = this.state === 'slamWind' ? 2 : 0;   // 蓄力时整个身体压低 2px
+      const dx = Math.round(ox - s.w / 2 + jx), dy = Math.round(oy + this.h / 2 - s.h - lift + crouch);
+      G.draw(this.flash > 0 ? s.white : s.img, dx, dy);
+
+      // 在水里：用身后的水面盖住精灵下半身（从世界底图取同一位置像素，水纹完全一致）
+      if (this.inWater && G.world.canvas) {
+        const wc = G.world.canvas;
+        const scx = Math.round(Math.max(0, Math.min(cam.x, wc.width - G.W)));
+        const scy = Math.round(Math.max(0, Math.min(cam.y, wc.height - G.H)));
+        const coverH = Math.max(1, Math.round(s.h * TK_WATER_COVER));
+        ctx.drawImage(wc, scx + dx, scy + dy + s.h - coverH, s.w, coverH, dx, dy + s.h - coverH, s.w, coverH);
+      }
+
+      // 攻击特效（裁在地图内部，避免漏到外圈黑边）
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(G.TILE - cam.x, G.TILE - cam.y, (G.MW - 2) * G.TILE, (G.MH - 2) * G.TILE);
+      ctx.clip();
+      const mx = dx + s.w / 2, my = dy + s.h * 0.535;   // 嘴的位置
+      if (this.state === 'tongueWind') {
+        // 吐舌瞄准虚线：从嘴沿锁定方向延伸到最大射程
+        const fl = ((this.time * 24) | 0) % 2 === 0 ? PAL.r : PAL.y;
+        for (let i = 0; i < 14; i++) {
+          const r0 = 16 + i * 7, r1 = r0 + 4;
+          pxLine(mx + this.cdx * r0, my + this.cdy * r0, mx + this.cdx * r1, my + this.cdy * r1, fl);
+        }
+      } else if (this.state === 'tongue' && this.tongueLen > 1) {
+        // 伸出的长舌：深色描边 + 粉红舌身 + 舌尖；沿着方向微微摆动
+        const len = this.tongueLen;
+        const steps = Math.max(2, Math.ceil(len / 3));
+        for (let pass = 0; pass < 2; pass++) {
+          for (let i = 0; i <= steps; i++) {
+            const d0 = (i / steps) * len;
+            const wob = Math.sin(d0 * 0.28 - this.time * 28) * Math.min(2.4, d0 * 0.045);
+            const qx = mx + this.cdx * d0 - this.cdy * wob, qy = my + this.cdy * d0 + this.cdx * wob;
+            if (pass === 0) G.px(qx - 3, qy - 3, 7, 7, PAL.k);
+            else G.px(qx - 2, qy - 2, 5, 5, PAL.m);
+          }
+        }
+        const tx2 = mx + this.cdx * len, ty2 = my + this.cdy * len;
+        G.px(tx2 - 5, ty2 - 5, 11, 11, PAL.k);
+        G.px(tx2 - 4, ty2 - 4, 9, 9, PAL.m);
+        G.px(tx2 - 2, ty2 - 2, 5, 5, PAL.r);
+        G.px(tx2 - 1, ty2 - 1, 2, 2, PAL.w);
+      } else if (this.state === 'waterSpit' || this.state === 'slamWind') {
+        // 喷石头 / 高空砸地蓄力提示（头顶 ! ；砸地时还伴有下蹲抖动）
+        G.text('!', ox - 3, dy - 12, PAL.y, { scale: 2, shadow: PAL.k });
+      }
+      ctx.restore();
+    }
+  }
+
   G.Player = Player;
   G.Enemy = Enemy;
   G.Boss = Boss;
+  G.ToadKing = ToadKing;
   G.DASH_TIME = DASH_TIME;
   G.DASH_DMG = DASH_DMG;
   G.drawSpear = drawSpear;

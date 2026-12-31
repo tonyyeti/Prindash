@@ -87,7 +87,7 @@
   //         N 山地（侧面同高台、顶部是山峰；任何高度都阻挡，跳跃 / 冲刺都过不去）  G 山洞（放在高台 / 山峰下缘的洞口，和 E 路口一样切换地图）
   //         h 火炬（固定在洞穴岩壁上的火把，照亮周围，所在格仍是洞穴岩壁）  d 洞穴顶部（黑色主体 + 洞穴岩壁色边缘，阻挡；北侧屋檐会遮住站在它北侧的角色下半身）  p 洞穴深坑（深灰坑 + 洞穴地面色边缘，最北侧一排画成朝南的棕色山崖（比深坑窄一些，仍然会掉下去）；走上去会有掉落动画，然后扣 1 颗心）
   //         L 上锁的山洞（和山洞 G 一样的切图路口；锁着时是一扇带锁的木门、不能通过，背包里有对应的钥匙道具时靠近交互解锁——普通山洞要小钥匙 small_key、2×2 等带牛角的大门要大钥匙 big_key——之后和山洞一样可通行）
-  //         j 鸟人族 NPC（只有对话）  y 人鱼族 NPC（只有对话）
+  //         j 鸟人族 NPC（只有对话）  y 人鱼族 NPC（只有对话）  q 癞蛤蟆大王 NPC（只有对话；精灵/立绘在 js/npcs.js 的 toadking 条目）
   //         O 鸟人石像（站一格的棕色石像，不可通过，按 y 排序动态绘制）  Q 破损鸟人石像（在 O 的基础上破了一只翅膀和头部）
   //         P 石碑（棕色石碑地形：2×1 宽——本格 + 右边一格，可走过但靠近即触发对话，当作 NPC 处理——解析成 tmpl 'stele' 的 NPC，精灵/台词在 js/npcs.js）
   //         r 圆石（可推动的圆石：占一格、阻挡；主角从上下左右贴着推它移动一格，推的动画；推进阻挡地形无效，推进洞穴深坑 / 水里会掉下去消失）
@@ -249,6 +249,10 @@
         else if (ch === 'y') {
           // 人鱼族 NPC（merfolk 模板，只有对话）
           world.npcs.push({ tmpl: 'merfolk', x: (tx + 0.5) * T, y: (ty + 0.5) * T, tx: tx, ty: ty, cool: false });
+        }
+        else if (ch === 'q') {
+          // 癞蛤蟆大王 NPC（toadking 模板，只有对话）：用去掉三叉戟的 70×50 待机帧与 96×60 精灵头部立绘（1px 描边、对称王冠），不参与 Boss 战
+          world.npcs.push({ tmpl: 'toadking', x: (tx + 0.5) * T, y: (ty + 0.5) * T, tx: tx, ty: ty, cool: false });
         }
         else if (ch === 'P') {
           // 石碑（新地形，2×1 宽）：棕色石碑横跨两格（本格 + 右边一格），照样按 NPC 处理——靠近即弹出对话框（stele 模板，精灵/台词在 js/npcs.js）
@@ -416,10 +420,22 @@
         else if ((ch >= '1' && ch <= '9') || ch === '0') {
           // 1-9 号营地 + 0 = 第 10 号营地（campTypes[9]，排序时 digit=10 排到最后 → game.camps[9]）
           const ci = ch === '0' ? 9 : +ch - 1;
+          const ids = (types[ci] && types[ci].length) ? types[ci] : ['slime'];
           world.camps.push({
             digit: ci + 1, x: (tx + 0.5) * T, y: (ty + 0.5) * T,
-            types: (types[ci] && types[ci].length) ? types[ci] : ['slime']
+            types: ids
           });
+          // 章鱼怪营地放在水面时，营地数字会占掉地图原来的 '~'；若编成里有章鱼怪 AI 且周围是水，把脚下这格恢复成水面
+          const hasOctopus = ids.some((id) => {
+            if (id === 'octopus') return true;
+            const md = (window.MONSTERS || []).find((m) => m && m.id === id);
+            return !!(md && md.ai === 'octopus');
+          });
+          if (hasOctopus) {
+            const r = grid[ty] || '', up = grid[ty - 1] || '', dn = grid[ty + 1] || '';
+            const wn = (r[tx - 1] === '~') + (r[tx + 1] === '~') + (up[tx] === '~') + (dn[tx] === '~');
+            if (wn >= 2) t = T_WATER;
+          }
         }
         // 山顶地图（map1.11）的留空格（.）：不画草地，烘焙时替换成晴朗天空下俯瞰海岛 / 沙滩的远景（阻挡，走不过去）
         if (ch === '.' && world.summit) t = T_SUMMIT_SKY;
@@ -2409,7 +2425,8 @@
       tops[x] = -Math.round(Math.max(0, h));
     }
     if (NA) for (let x = 0; x < W; x++) tops[x] = -TOPEXT;   // 贴北边：没有山脊轮廓，整宽岩体一直顶到地图上沿（上方越界部分被画布裁掉）
-    // 东西两侧轮廓：按岩层做台阶式内收（0~4px）和岩石突起（最多外凸 3px），不是笔直竖边；山脚最后 3 行收回格内
+    // 东西两侧轮廓：按岩层做台阶式内收 / 岩石突起，但相邻两行最多移动 1px；山脚最后 4 行逐渐收回格内，
+    // 避免岩层分段交界处一次跳 2~3px、或者山脚突然归零，导致山体侧边看起来缺了一块 / 不连续。
     const inL = new Array(H).fill(0), inR = new Array(H).fill(0);
     if (W > 24) {
       let y0 = NA ? 3 : Math.max(5, Math.round(A * 0.35)), iL = 0, iR = 0, kk = 0;
@@ -2420,6 +2437,20 @@
         for (let y = y0; y < Math.min(H - 3, y0 + seg); y++) { inL[y] = iL; inR[y] = iR; }
         y0 += seg;
         kk++;
+      }
+      // 分段目标改为逐行限制移动量：交界处不再整块横向错位
+      for (let y = 1; y < H; y++) {
+        inL[y] = Math.max(inL[y - 1] - 1, Math.min(inL[y - 1] + 1, inL[y]));
+        inR[y] = Math.max(inR[y - 1] - 1, Math.min(inR[y - 1] + 1, inR[y]));
+      }
+      // 最下面 4 行从上一个轮廓值平滑收回到格内（0），崖壁与山体连成一体
+      const taper = 4;
+      const baseL = inL[H - taper - 1], baseR = inR[H - taper - 1];
+      for (let j = 1; j <= taper; j++) {
+        const y = H - taper - 1 + j;
+        const t = (taper - j) / taper;
+        inL[y] = Math.round(baseL * t);
+        inR[y] = Math.round(baseR * t);
       }
     }
     const rowL = new Array(HH), rowR = new Array(HH);
@@ -3507,7 +3538,8 @@
         if (world.chestTiles && world.chestTiles.has(ty * MW + tx)) return true;   // 宝箱：实心（主角贴着它就能打开，不会站上去把宝箱挡在身后）
         if (t === T_ROCK && !(e.dashT > 0 && e.air)) return true;    // 普通岩石：只有空中冲刺能越过（跳跃 / 地面冲刺都过不去）
         if (t === T_HIGH && z < CLIFF_H - 2) return true;
-        if (t === T_WATER && !(e.isPlayer || (e.t && e.t.air))) return true;
+        if (t === T_WATER && !(e.isPlayer || e.waterOnly || (e.t && e.t.air))) return true;
+        if (e.waterOnly && t !== T_WATER) return true;   // 章鱼怪只能在水面活动：岸边 / 沙滩 / 码头都会挡住它
         if (t === T_CAVE_PIT && !(e.isPlayer || (e.t && e.t.air))) return true;   // 洞穴深坑：和看水面一样，只有主角（和会飞的单位）能走上去，主角走上去会掉下去
         if (t !== T_HIGH && t !== T_MOUNTAIN && (tileAt(tx, ty - 1) === T_HIGH || tileAt(tx, ty - 1) === T_MOUNTAIN) && z < CLIFF_H - 2 && bottom < (ty + 1) * T - 0.01) return true;
       }

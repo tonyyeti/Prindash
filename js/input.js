@@ -84,6 +84,12 @@
     menuDown() {
       return !!(pressed.ArrowDown || pressed.KeyS);
     },
+    menuLeft() {
+      return !!(pressed.ArrowLeft || pressed.KeyA);
+    },
+    menuRight() {
+      return !!(pressed.ArrowRight || pressed.KeyD);
+    },
     menuConfirm() {
       return !!(pressed.Enter || pressed.Space || pressed.KeyJ);
     },
@@ -100,6 +106,14 @@
       for (let d = 1; d <= 9; d++) {
         if (pressed['Digit' + d] || pressed['Numpad' + d]) return d;
       }
+      return 0;
+    },
+    // 1-10 直选（0 = 10）；地图菜单每页最多 10 张
+    digitPressed10() {
+      for (let d = 1; d <= 9; d++) {
+        if (pressed['Digit' + d] || pressed['Numpad' + d]) return d;
+      }
+      if (pressed.Digit0 || pressed.Numpad0) return 10;
       return 0;
     },
     click() {

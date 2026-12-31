@@ -312,6 +312,21 @@
       '...k.k..k...',
       '............'
     ]),
+    // 火焰弹：红橙色火焰包围的亮黄色弹体
+    flame: spr([
+      '............',
+      '........yr..',
+      '.......yyo..',
+      '......yyo...',
+      '.....kroyr..',
+      '....krooyk..',
+      '...krooyyrk.',
+      '..krooywyrk.',
+      '..kroywwyrk.',
+      '..krooyyrk..',
+      '...krrrrk...',
+      '....kkkk....'
+    ]),
     // 螺旋手里剑：旋转的四刃风车手里剑
     shuriken: spr([
       'kkk......kkk',
@@ -359,6 +374,38 @@
     return spr(rows);
   }
   S.shuriken = [shurikenSpr(0), shurikenSpr(Math.PI / 4)];
+
+  // 火焰挂坠的「火焰弹」：12x12 两帧火球（外焰深红 → 橙 → 黄芯），飞行时交替闪烁
+  S.fireball = [
+    spr([
+      '.....RR.....',
+      '...R.RRR....',
+      '..RRrooR....',
+      '.Rrrooyor...',
+      '.rrooywyor..',
+      'Rrooywwwyor.',
+      'Rrooywwwyor.',
+      '.rrooyyor...',
+      '.Rrroorr....',
+      '..RRrrRR....',
+      '...RRRR.....',
+      '............'
+    ]),
+    spr([
+      '......RR....',
+      '....R.RRR...',
+      '...RRooRR...',
+      '..Rrrooyor..',
+      '..rrooywyor.',
+      '.Rrooywwwyor',
+      '.Rrooywwwyor',
+      '..rrooyyor..',
+      '..Rrroorr...',
+      '...RRrrRR...',
+      '....RRRR....',
+      '............'
+    ])
+  ];
 
   // ---------- 破船 24x13（第一章沙滩上的沉船残骸：断裂的桅杆 + 破帆） ----------
   S.boat = spr([

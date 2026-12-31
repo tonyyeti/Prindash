@@ -44,6 +44,7 @@
   .tip { color: #6f7f9a; font-size: 12px; margin-top: 4px; line-height: 1.6; }
   #tmdesc { background: #1d2133; border: 1px solid #333c57; border-radius: 3px; padding: 6px 8px; font-size: 12px; color: #c0cbdc; min-height: 18px; line-height: 1.5; margin-bottom: 6px; }
   #out { width: 100%; height: 110px; margin-top: 6px; background: #0e0f1a; color: #8b9bb4; border: 1px solid #333c57; font: 11px monospace; box-sizing: border-box; }
+  .act:disabled { opacity: .45; cursor: not-allowed; }
 </style>
 </head>
 <body>
@@ -82,15 +83,18 @@
       </div>
     </div>
     <div id="portraitPane" style="display:none">
-      <div class="lab">立绘（对话框 / 暂停界面 / 序幕里的大头像，48×60；左键画 / 右键擦，颜色用上面的调色板）</div>
+      <div class="lab">立绘（48×60；左键画 / 右键擦，颜色用上面的调色板）</div>
+      <div class="lab" style="margin-top:4px">表情差分（点击切换要编辑的表情；「平静」就是主立绘）</div>
+      <div class="frameBar" id="exprBar"></div>
       <div id="ppinfo"></div>
       <div id="ppwrap"><canvas id="ppc"></canvas></div>
       <div id="ppvwrap">
         <canvas id="ppv" width="96" height="120"></canvas>
-        <div class="tip">预览（2 倍）<br>玩家使用这名主角时，对话 / 暂停界面 / 序幕里显示的就是这张立绘</div>
+        <div class="tip">预览（2 倍）<br><span id="ppPreviewTip"></span><br>对话 / 暂停界面 / 序幕会按所选表情显示；未选或缺失时回退「平静」</div>
       </div>
-      <div class="row" style="margin-top:6px">
-        <button class="act sm danger" id="ppClear">清空立绘</button>
+      <div class="row" style="margin-top:6px; flex-wrap:wrap">
+        <button class="act sm alt" id="ppCopy">从主立绘复制到当前差分</button>
+        <button class="act sm danger" id="ppClear">清空当前立绘</button>
       </div>
     </div>
   </div>
@@ -114,7 +118,7 @@
       <div class="row"><label>移速 speed</label><input type="number" id="p-speed" min="10" step="1"></div>
       <div class="row"><label>冲刺时长 dashTime</label><input type="number" id="p-dashtime" min="0.05" step="0.01"></div>
     </div>
-    <div class="tip">公主模板：长枪普通攻击（单目标突刺 / 单刃枪横劈）、冲刺试炼解锁冲刺、7 部位装备与能量；浪人模板：挥剑弧斩、自带飞马靴/风之靴/忍者鞋/风刃披风/结晶项链加成与 E 潜行刺杀、Q 螺旋手里剑，不能换装备。选角顺序 = 这里的顺序，存档里的 hero 下标对应它。<br>内置主角：RONIN 浪人、PRINCESS 公主、GUARD KNIGHT 护卫骑士（id=guard，用 princess 模板拿长枪；序幕里的护卫骑士精灵与立绘就读这里 guard 的 frames / portrait，改了会同步到序幕与选角）。中文名 cname 用在对话框名牌和暂停界面名字牌上。<br>立绘：点左上「立绘（48×60）」切到立绘页修改（对话 / 暂停界面 / 序幕里显示的大头像）；「清空立绘」会变成透明。</div>
+    <div class="tip">公主模板：长枪普通攻击（单目标突刺 / 单刃枪横劈）、冲刺试炼解锁冲刺、7 部位装备与能量；浪人模板：挥剑弧斩、自带飞马靴/风之靴/忍者鞋/风刃披风/结晶项链加成与 E 潜行刺杀、Q 螺旋手里剑，不能换装备。选角顺序 = 这里的顺序，存档里的 hero 下标对应它。<br>内置主角：RONIN 浪人、PRINCESS 公主、GUARD KNIGHT 护卫骑士（id=guard，用 princess 模板拿长枪；序幕里的护卫骑士精灵与立绘就读这里 guard 的 frames / portrait，改了会同步到序幕与选角）。中文名 cname 用在对话框名牌和暂停界面名字牌上。<br>立绘：点左上「立绘（48×60）」切到立绘页修改（对话 / 暂停界面 / 序幕里显示的大头像）。立绘页有 7 个表情按钮：平静（主立绘）+ 生气 / 开心 / 害怕 / 疼痛 / 大吼 / 伤心；每个差分可单独绘制，也可以用「从主立绘复制到当前差分」起稿。对话 / 剧情的每句默认用「平静」，在 NPC 编辑器、故事编辑器里可以逐句选其他表情。</div>
     <div class="lab">导出文本（保存时会写入 js/heroes.js）</div>
     <textarea id="out" readonly></textarea>
     <div class="tip">保存：第一次点「保存到 js/heroes.js」会让你选择一次项目文件夹（含 main.html、js 的那层），之后直接覆盖 js/heroes.js；main.html 里没有 heroes.js 的 &lt;script&gt; 标签时会自动补上。新增主角后刷新 main.html，DEV MODE 的选角界面就能选到它。</div>
@@ -130,6 +134,10 @@
   };
   const DIRS = ['down', 'up', 'left', 'right'];
   const DIR_NAME = { down: '下', up: '上', left: '左', right: '右' };
+  const PORTRAIT_EXPRS = [
+    ['calm', '平静'], ['angry', '生气'], ['happy', '开心'], ['scared', '害怕'],
+    ['pain', '疼痛'], ['shout', '大吼'], ['sad', '伤心']
+  ];
   const TM_DESC = {
     princess: '公主模板：长枪普通攻击（普通突刺只命中一个，单刃枪可横劈）、初始 3 心 / 攻击 0、需通过冲刺试炼解锁冲刺、可穿戴 7 部位装备、拥有冲刺能量与装备技能。',
     ronin: '浪人模板：挥剑弧斩（多目标），不能换装备，自带飞马靴 / 风之靴 / 忍者鞋 / 风刃披风 / 结晶项链 加成与 E 潜行刺杀、Q 螺旋手里剑；开局即可冲刺。'
@@ -144,6 +152,9 @@
     for (let y = 0; y < PH; y++) g.push(((rows && rows[y]) || '').padEnd(PW, '.').slice(0, PW).split(''));
     return g;
   }
+  function portraitHasArt(rows) {
+    return !!rows && rows.some((r) => (typeof r === 'string' ? /[^.]/.test(r) : r.some((ch) => ch !== '.')));
+  }
   function toEdit(d) {
     const sw = clampSize(d.sw || 12), sh = clampSize(d.sh || 13);
     const frames = {};
@@ -157,22 +168,32 @@
       while (frames[dir].length < 3) frames[dir].push(blankGrid(sw, sh));
     }
     const p = d.params || {};
+    const portraitExpr = {};
+    PORTRAIT_EXPRS.forEach(([key]) => {
+      if (key !== 'calm') portraitExpr[key] = normPortrait(d.portraitExpr && d.portraitExpr[key]);
+    });
     return {
       id: d.id || '', name: d.name || '', cname: d.cname || '', sub: d.sub || '', tmpl: d.tmpl === 'ronin' ? 'ronin' : 'princess',
       sw: sw, sh: sh,
       params: { maxHp: p.maxHp || 3, atk: p.atk || 0, speed: p.speed || 94, dashTime: p.dashTime || 0.2 },
       portrait: normPortrait(d.portrait),
+      portraitExpr: portraitExpr,
       frames: frames
     };
   }
   function fromEdit(e) {
     const frames = {};
+    const portraitExpr = {};
     for (const dir of DIRS) frames[dir] = e.frames[dir].map((g) => g.map((r) => r.join('')));
-    return { id: e.id, name: e.name, cname: e.cname || '', sub: e.sub, tmpl: e.tmpl, sw: e.sw, sh: e.sh, params: Object.assign({}, e.params), portrait: e.portrait.map((r) => r.join('')), frames: frames };
+    PORTRAIT_EXPRS.forEach(([key]) => {
+      if (key !== 'calm') portraitExpr[key] = (e.portraitExpr[key] || []).map((r) => r.join(''));
+    });
+    return { id: e.id, name: e.name, cname: e.cname || '', sub: e.sub, tmpl: e.tmpl, sw: e.sw, sh: e.sh, params: Object.assign({}, e.params), portrait: e.portrait.map((r) => r.join('')), portraitExpr: portraitExpr, frames: frames };
   }
   const items = (window.HEROES || []).map(toEdit);
-  let cur = 0, dir = 'down', fr = 0, brush = 'k', pvFr = 0, tab = 'sprite';
+  let cur = 0, dir = 'down', fr = 0, brush = 'k', pvFr = 0, tab = 'sprite', portraitExpr = 'calm';
   const E = () => items[cur];
+  const currentPortrait = () => portraitExpr === 'calm' ? E().portrait : E().portraitExpr[portraitExpr];
 
   // ---------- 左侧：像素画（精灵图）与立绘 ----------
   const pc = $('pc'), pctx = pc.getContext('2d');
@@ -268,7 +289,7 @@
   }
   // 立绘（48×60，每格 10px）与 2 倍预览
   function drawPortrait() {
-    const g = E().portrait;
+    const g = currentPortrait();
     if (ppc.width !== PW * PPX) { ppc.width = PW * PPX; ppc.height = PH * PPX; }
     for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
       ppctx.fillStyle = (x + y) % 2 ? '#1a1c2c' : '#22253a';
@@ -328,7 +349,7 @@
     const [x, y] = ppCell(ev);
     if (x < 0 || y < 0 || x >= PW || y >= PH) return;
     const ch = erase ? '.' : brush;
-    const g = E().portrait;
+    const g = currentPortrait();
     if (g[y][x] === ch) return;
     g[y][x] = ch;
     drawPortrait(); refreshOut();
@@ -336,7 +357,10 @@
   ppc.addEventListener('mousedown', (ev) => { ev.preventDefault(); ppDown = true; ppErase = ev.button === 2; ppPaint(ev, ppErase); });
   ppc.addEventListener('mousemove', (ev) => {
     const [x, y] = ppCell(ev);
-    if (x >= 0 && y >= 0 && x < PW && y < PH) ppinfo.textContent = '立绘 坐标 ' + x + ', ' + y + '   像素：' + E().portrait[y][x];
+    if (x >= 0 && y >= 0 && x < PW && y < PH) {
+      const expr = PORTRAIT_EXPRS.find((e) => e[0] === portraitExpr) || PORTRAIT_EXPRS[0];
+      ppinfo.textContent = '表情「' + expr[1] + '」 坐标 ' + x + ', ' + y + '   像素：' + currentPortrait()[y][x];
+    }
     else ppinfo.textContent = '';
     if (ppDown) ppPaint(ev, ppErase || (ev.buttons & 2) === 2);
   });
@@ -348,13 +372,37 @@
     $('spritePane').style.display = tab === 'sprite' ? '' : 'none';
     $('portraitPane').style.display = tab === 'portrait' ? '' : 'none';
     leftEl.classList.toggle('wide', tab === 'portrait');
-    if (tab === 'portrait') drawPortrait(); else { drawPx(); drawPreview(); }
+    if (tab === 'portrait') { renderExprBar(); drawPortrait(); } else { drawPx(); drawPreview(); }
   }
   $('tabSprite').onclick = () => setTab('sprite');
   $('tabPortrait').onclick = () => setTab('portrait');
+  function renderExprBar() {
+    const bar = $('exprBar');
+    bar.innerHTML = '';
+    PORTRAIT_EXPRS.forEach(([key, label]) => {
+      const b = document.createElement('button');
+      b.className = 'fbtn' + (key === portraitExpr ? ' on' : '');
+      b.textContent = label;
+      b.title = '编辑「' + label + '」' + (key === 'calm' ? '（主立绘，平静）' : '差分立绘（' + key + '）');
+      b.onclick = () => { portraitExpr = key; renderExprBar(); drawPortrait(); };
+      bar.appendChild(b);
+    });
+    const info = PORTRAIT_EXPRS.find((e) => e[0] === portraitExpr) || PORTRAIT_EXPRS[0];
+    $('ppPreviewTip').textContent = '当前表情：' + info[1] + (portraitExpr === 'calm' ? '（主立绘）' : '（差分）');
+    $('ppCopy').disabled = portraitExpr === 'calm';
+    $('ppClear').textContent = portraitExpr === 'calm' ? '清空主立绘' : '清空当前差分';
+  }
+  $('ppCopy').onclick = () => {
+    if (portraitExpr === 'calm') return;
+    if (portraitHasArt(E().portraitExpr[portraitExpr]) && !confirm('把主立绘复制到当前差分？会覆盖这张差分立绘。')) return;
+    E().portraitExpr[portraitExpr] = E().portrait.map((r) => r.slice());
+    drawPortrait(); refreshOut();
+  };
   $('ppClear').onclick = () => {
-    if (!confirm('把这张立绘清空（变透明）？')) return;
-    E().portrait = normPortrait(null);
+    const info = PORTRAIT_EXPRS.find((e) => e[0] === portraitExpr) || PORTRAIT_EXPRS[0];
+    if (!confirm('把「' + info[1] + '」这张立绘清空（变透明）？')) return;
+    if (portraitExpr === 'calm') E().portrait = normPortrait(null);
+    else E().portraitExpr[portraitExpr] = normPortrait(null);
     drawPortrait(); refreshOut();
   };
 
@@ -397,7 +445,7 @@
   }
   function afterEdit() { renderFrames(); drawPx(); drawPreview(); drawPortrait(); refreshOut(); }
 
-  heroSel.onchange = () => { cur = +heroSel.value; fr = 0; pvFr = 0; loadForm(); renderFrames(); drawPx(); drawPreview(); drawPortrait(); refreshOut(); };
+  heroSel.onchange = () => { cur = +heroSel.value; fr = 0; pvFr = 0; portraitExpr = 'calm'; loadForm(); renderFrames(); renderExprBar(); drawPx(); drawPreview(); drawPortrait(); refreshOut(); };
   $('newhero').onclick = () => {
     let n = 1;
     const ids = items.map((e) => e.id);
@@ -410,14 +458,16 @@
     });
     items.push(e);
     cur = items.length - 1; fr = 0; dir = 'down';
-    renderHeroList(); renderDirs(); loadForm(); afterEdit();
+    portraitExpr = 'calm';
+    renderHeroList(); renderDirs(); loadForm(); renderExprBar(); afterEdit();
   };
   $('delhero').onclick = () => {
     if (items.length <= 1) { alert('至少保留一个主角'); return; }
     if (!confirm('删除主角「' + (E().name || E().id) + '」？')) return;
     items.splice(cur, 1);
     cur = Math.max(0, cur - 1); fr = 0;
-    renderHeroList(); loadForm(); afterEdit();
+    portraitExpr = 'calm';
+    renderHeroList(); loadForm(); renderExprBar(); afterEdit();
   };
 
   // ---------- 导出文本 ----------
@@ -429,7 +479,8 @@
     out.push("//   tmpl   行为模板：'princess' 公主（长枪、装备与冲刺试炼；护卫骑士 guard 也用这个模板）/ 'ronin' 浪人（翻滚剑、自带鞋/披风/项链加成与潜行、手里剑）");
     out.push('//   sw, sh 单帧精灵画布尺寸（宽 × 高，像素格）');
     out.push('//   params maxHp 血量上限 / atk 攻击力 / speed 移动速度(px/s) / dashTime 冲刺时长(秒)');
-    out.push('//   portrait 立绘字符网格 48×60（对话框 / 暂停界面 / 序幕里的大头像；公主用 portraitPrincess、浪人用 portraitRonin）');
+    out.push('//   portrait 主立绘（平静）字符网格 48×60（对话框 / 暂停界面 / 序幕里的大头像；公主用 portraitPrincess、浪人用 portraitRonin）');
+    out.push('//   portraitExpr 差分立绘：{ angry, happy, scared, pain, shout, sad }，每项各 48×60；对话 / 剧情每句可用 expr 选用，未指定或缺失时回退 portrait');
     out.push("//   frames 四个朝向 down/up/left/right，每个 3 帧字符网格（字符对应 gfx.js 调色板，'.' 透明）");
     out.push('(window.HEROES = window.HEROES || []);');
     out.push('window.HEROES.length = 0;');
@@ -446,6 +497,16 @@
       out.push('  portrait: [');
       d.portrait.forEach((r, ri) => out.push("    '" + r + "'" + (ri < d.portrait.length - 1 ? ',' : '')));
       out.push('  ],');
+      const exprKeysOut = PORTRAIT_EXPRS.filter(([key]) => key !== 'calm' && portraitHasArt(d.portraitExpr[key])).map(([key]) => key);
+      if (exprKeysOut.length) {
+        out.push('  portraitExpr: {');
+        exprKeysOut.forEach((key, ki) => {
+          out.push('    ' + key + ': [');
+          d.portraitExpr[key].forEach((r, ri) => out.push("      '" + r + "'" + (ri < d.portraitExpr[key].length - 1 ? ',' : '')));
+          out.push('    ]' + (ki < exprKeysOut.length - 1 ? ',' : ''));
+        });
+        out.push('  },');
+      }
       out.push('  frames: {');
       DIRS.forEach((dir2, di) => {
         out.push('    ' + dir2 + ': [');
@@ -579,7 +640,7 @@
   renderHeroList();
   renderPalette();
   renderDirs();
-  if (items.length) { loadForm(); renderFrames(); drawPx(); drawPreview(); drawPortrait(); refreshOut(); }
+  if (items.length) { loadForm(); renderFrames(); renderExprBar(); drawPx(); drawPreview(); drawPortrait(); refreshOut(); }
   setInterval(() => {
     if (!items.length) return;
     pvFr++;

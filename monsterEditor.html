@@ -63,8 +63,8 @@
     </div>
     <div class="row" style="margin-top:6px">
       <label>尺寸</label>
-      <input type="number" id="e-sw" min="4" max="80" step="1">
-      <input type="number" id="e-sh" min="4" max="80" step="1">
+    <input type="number" id="e-sw" min="4" max="128" step="1">
+    <input type="number" id="e-sh" min="4" max="128" step="1">
       <button class="act sm" id="applySize">应用</button>
     </div>
   </div>
@@ -77,6 +77,7 @@
         <option value="hop">hop · 追击·蹦跳</option>
         <option value="wasp">wasp · 悬停·蓄力俯冲</option>
         <option value="eye">eye · 保持距离·远程弹幕</option>
+        <option value="octopus">octopus · 水中移动·靠近后退·喷石</option>
         <option value="brute">brute · 追击·蓄力冲撞</option>
         <option value="knight">knight · 追击·蓄力挥砍</option>
         <option value="caster">caster · 保持中距离·咏唱环形弹幕</option>
@@ -84,6 +85,7 @@
         <option value="bomber">bomber · 贴近·自爆</option>
         <option value="shield">shield · 举盾推进·盾击</option>
         <option value="boss">boss · Boss 模板（Boss 战专用，如巨型洞穴蛛）</option>
+        <option value="boss_toad">boss_toad · Boss 模板（Boss 战专用，如癞蛤蟆大王）</option>
       </select>
     </div>
     <div id="aidesc"></div>
@@ -100,50 +102,64 @@
       <div class="row"><label>体积宽 w</label><input type="number" id="p-w" min="1" step="1"></div>
       <div class="row"><label>体积高 h</label><input type="number" id="p-h" min="1" step="1"></div>
     </div>
+    <div class="row"><label style="width:130px">怪物精华概率 %</label><input type="number" id="p-essence" min="0" max="100" step="1"></div>
+    <div class="tip" style="margin-top:0">清空营地时的掉率 = 营地编成里每只怪物的这个概率相加（最多 100%）。</div>
     <div class="row" style="margin-top:4px">
       <label style="width:auto"><input type="checkbox" id="p-air"> 空中敌人（只能在空中冲刺命中）</label>
       <label style="width:auto"><input type="checkbox" id="p-undead"> 不死类（银枪额外伤害）</label>
     </div>
     <div class="lab">导出文本（保存时会写入 js/monsters.js）</div>
     <textarea id="out" readonly></textarea>
-    <div class="tip">保存：第一次点「保存到 js/monsters.js」会让你选择一次项目文件夹（含 main.html、js 的那层），之后直接覆盖 js/monsters.js；main.html 里没有 monsters.js 的 &lt;script&gt; 标签时会自动补上。新增怪物后，在 map 的 campTypes 里写上它的 id 即可在营地刷出。<br>最后一条「盘踞在试炼洞穴的巨型洞穴蛛」是 Boss（ai = boss，70×50 两帧）：不进营地，由有 Boss 出生点（地图编辑器里的 Z 标记）的地图触发 Boss 战；在这里改它的名字、精灵、生命 / 速度 / 伤害 / 怪物碎片 / 体积等会直接作用到 Boss 战。</div>
+    <div class="tip">保存：第一次点「保存到 js/monsters.js」会让你选择一次项目文件夹（含 main.html、js 的那层），之后直接覆盖 js/monsters.js；main.html 里没有 monsters.js 的 &lt;script&gt; 标签时会自动补上。新增怪物后，在 map 的 campTypes 里写上它的 id 即可在营地刷出。<br>「怪物精华概率 %」是清空营地后掉落怪物精华的贡献值；一个营地的总掉率把编成里每只怪物的概率相加（最多 100%）。<br>最后一条「盘踞在试炼洞穴的巨型洞穴蛛」是 Boss（ai = boss，70×50 两帧）：不进营地，由有 Boss 出生点（地图编辑器里的 Z 标记）的地图触发 Boss 战；在这里改它的名字、精灵、生命 / 速度 / 伤害 / 怪物碎片 / 体积等会直接作用到 Boss 战。<br>「癞蛤蟆大王」是另一种 Boss（ai = boss_toad，100×50 三帧：待机 / 张嘴抬臂 / 空中收腿，右前脚斜握金色三叉戟，在 map2.10 的 Boss 出生点触发）：会蓄力后飞上高空砸地；血量低于 10 时先跳进水里，停稳后召唤 3 只从天上落下的普通癞蛤蟆并喷射更大的石头；小癞蛤蟆全部被消灭后约 10 秒会再次召唤。在这里改它的精灵 / 名字 / 生命 / 速度 / 伤害 / 怪物碎片 / 体积同样会作用到战斗。</div>
   </div>
 </div>
 <script src="js/monsters.js"></script>
+<script src="js/toadkingMonster.js"></script>
 <script>
 (function () {
   const PAL = {
     k: '#181425', w: '#ffffff', l: '#ead4aa', s: '#c0cbdc', S: '#8b9bb4', b: '#3b5dc9', B: '#29366f', r: '#b13e53', R: '#73172d',
     y: '#ffcd75', o: '#ef7d57', g: '#38b764', G: '#257179', n: '#a7f070', p: '#5d275d', P: '#3b1f47', m: '#b55088',
-    e: '#94b0c2', E: '#566c86', d: '#333c57', t: '#c28569', T: '#8a5a3c'
+    e: '#94b0c2', E: '#566c86', d: '#333c57', t: '#c28569', T: '#8a5a3c',
+    a: '#3a6a45', A: '#203a2b', q: '#587f5b', N: '#8e9c5a'
   };
   const AI_DESC = {
     hop: '追击·蹦跳：一蹦一蹦地追向主角，蹦起时离地（z 升高）；脱战后原地待机、走回驻守点。',
     wasp: '悬停·蓄力俯冲：在空中环绕主角 → 蓄力（头顶出现 !）→ 朝主角方向俯冲 → 拉起，循环。',
     eye: '保持距离·远程弹幕：与主角保持距离环绕，蓄力（出现闪光）后发射贴地弹丸，跳起来或无敌可躲。',
+    octopus: '水中移动·靠近后退·喷石：只能在水面活动，不会上岸；主角靠近时游向较深的水域，拉开安全距离后蓄力喷出小石头（伤害 1，可跳过）。',
     brute: '追击·蓄力冲撞：贴近后蓄力（可被打断）→ 直线冲撞（撞墙会眩晕）→ 硬直，循环。',
     knight: '追击·蓄力挥砍：贴近后蓄力（头顶出现 !）→ 朝锁定方向挥砍出一道弧光（比接触伤害更痛，跳起来可躲）→ 硬直，循环。',
     caster: '保持中距离·咏唱环形弹幕：与主角保持中距离环绕 → 蓄力（头顶出现 !，周身聚能光点）→ 向四周放射一圈慢速弹丸（贴地飞行，跳起来或冲刺无敌可躲；拉开距离等弹丸飞散）→ 收招，循环。',
     lunge: '追击·蓄力突刺：靠近后短蓄力（抖动 + 头顶 ! + 突刺方向闪烁预警线，后半段方向锁死）→ 朝锁定方向直线突刺固定一段距离（侧移或冲刺躲开；撞墙会自晕）→ 硬直，循环。',
     bomber: '贴近·自爆：快速贴近主角 → 停下点引信（抖动 + 头顶 ! + 收缩的爆炸范围预警圈，约 0.6 秒）→ 范围爆炸（跳得够高、冲刺无敌或跑出圈外可躲）→ 自身在爆炸中死亡（正常给怪物碎片）；贴近前把它打退或击杀。',
     shield: '举盾推进·盾击：举盾缓慢逼近（正面 ±60° 受到的伤害减半，盾牌弧面显示在朝向一侧）→ 近身蓄力（!）→ 盾击（小步前压 + 弧光，比接触伤害更痛，跳起可躲）→ 收盾硬直（此时无减伤，从背后打或硬直时集火），循环。',
-    boss: 'Boss 模板：不会在营地刷出，由 Boss 战流程生成（地图里有 Z 出生点时触发：独白→感叹号→从上方掉落→横幅→血条）。使用本模板的怪物精灵 / 名称 / hp / speed(爬行速度) / dmg / xp(击败后碎片数) / w,h,hz(碰撞受击框) 会应用到 Boss；全身可打，冲刺撞到独立小柱子会晕眩，抬脚扫前方扇形可跳过。'
+    boss: 'Boss 模板：不会在营地刷出，由 Boss 战流程生成（地图里有 Z 出生点时触发：独白→感叹号→从上方掉落→横幅→血条）。使用本模板的怪物精灵 / 名称 / hp / speed(爬行速度) / dmg / xp(击败后碎片数) / w,h,hz(碰撞受击框) 会应用到 Boss；全身可打，冲刺撞到独立小柱子会晕眩，抬脚扫前方扇形可跳过。',
+    boss_toad: 'Boss 模板（癞蛤蟆大王，右前脚斜握金色三叉戟）：不会在营地刷出，由带 Z 出生点的 map2.10 触发 Boss 战。使用本模板的精灵 / 名称 / hp / speed(跳跃接近速度) / dmg / xp(击败后碎片数) / w,h,hz(碰撞受击框) 会应用到 Boss。岸上会跳跃接近并吐舌攻击，也会跳到高空后砸向主角（空中主体不可见，落点影子由小变大）；血量低于 10 时跳入水中（下半身被水面遮住），喷射更大的石头并在主角附近召唤 3 只普通癞蛤蟆，小癞蛤蟆全灭后约 10 秒再次召唤。'
   };
   const PX = 20;                    // 像素画放大倍数
+  // 旧怪物数据没有 essence 字段时，按原来的「清空营地掉率」公式折算成百分比
+  function legacyEssence(p) {
+    return Math.min(100, 4 + (p.hp || 2) * 2 + (p.dmg || 1) * 2 + Math.max(0, (p.xp || 1) - 1) * 2);
+  }
   const items = (window.MONSTERS || []).map(toEdit);   // 全部怪物（编辑模型）
   let cur = 0, fr = 0, brush = 'k', pvFr = 0;
 
   function toEdit(d) {
-    const sw = Math.max(4, Math.min(80, d.sw || 12)), sh = Math.max(4, Math.min(80, d.sh || 12));
+    const sw = Math.max(4, Math.min(128, d.sw || 12)), sh = Math.max(4, Math.min(128, d.sh || 12));
     const raw = (d.frames && d.frames.length) ? d.frames : [Array(sh).fill('.'.repeat(sw))];
     const grids = raw.map((rows) => {
       const g = [];
       for (let y = 0; y < sh; y++) g.push((rows[y] || '').padEnd(sw, '.').slice(0, sw).split(''));
       return g;
     });
+    const pp = d.params || {};
+    const params = Object.assign({ hp: 2, speed: 30, dmg: 1, kb: 1, hz: 10, zBase: 0, air: false, aggro: 80, xp: 1, w: 12, h: 7, undead: false, essence: 0 }, pp);
+    if (pp.essence === undefined) params.essence = legacyEssence(params);
+    params.essence = Math.max(0, Math.min(100, +params.essence || 0));
     return {
       id: d.id || '', name: d.name || '', ai: d.ai || 'hop', sw: sw, sh: sh,
-      params: Object.assign({ hp: 2, speed: 30, dmg: 1, kb: 1, hz: 10, zBase: 0, air: false, aggro: 80, xp: 1, w: 12, h: 7, undead: false }, d.params || {}),
+      params: params,
       grids: grids
     };
   }
@@ -209,7 +225,7 @@
   function drawPx() {
     const e = E();
     const w = e.sw, h = e.sh;
-    // 大画布（如 70×50 的 Boss）自动缩小每格像素，保证整个画面放得下；上限 560px（Boss 70×50 → 每格 8px，画布 560×400）
+    // 大画布（如 100×50 的 Boss）自动缩小每格像素，保证整个画面放得下；上限 560px（Boss 100×50 → 每格 5px，画布 500×250）
     const cs = Math.max(3, Math.min(PX, Math.floor(560 / w), Math.floor(560 / h)));
     const pad = cs >= 10 ? 1 : 0;
     if (pc.width !== w * cs) pc.width = w * cs;
@@ -284,7 +300,7 @@
   const f = {
     name: document.getElementById('e-name'), id: document.getElementById('e-id'), ai: document.getElementById('e-ai'),
     hp: document.getElementById('p-hp'), speed: document.getElementById('p-speed'), dmg: document.getElementById('p-dmg'), kb: document.getElementById('p-kb'),
-    hz: document.getElementById('p-hz'), zbase: document.getElementById('p-zbase'), aggro: document.getElementById('p-aggro'), xp: document.getElementById('p-xp'),
+    hz: document.getElementById('p-hz'), zbase: document.getElementById('p-zbase'), aggro: document.getElementById('p-aggro'), xp: document.getElementById('p-xp'), essence: document.getElementById('p-essence'),
     w: document.getElementById('p-w'), h: document.getElementById('p-h'), air: document.getElementById('p-air'), undead: document.getElementById('p-undead'),
     sw: document.getElementById('e-sw'), sh: document.getElementById('e-sh')
   };
@@ -293,7 +309,7 @@
     const e = E();
     f.name.value = e.name; f.id.value = e.id; f.ai.value = e.ai;
     f.hp.value = e.params.hp; f.speed.value = e.params.speed; f.dmg.value = e.params.dmg; f.kb.value = e.params.kb;
-    f.hz.value = e.params.hz; f.zbase.value = e.params.zBase; f.aggro.value = e.params.aggro; f.xp.value = e.params.xp;
+    f.hz.value = e.params.hz; f.zbase.value = e.params.zBase; f.aggro.value = e.params.aggro; f.xp.value = e.params.xp; f.essence.value = e.params.essence;
     f.w.value = e.params.w; f.h.value = e.params.h; f.air.checked = !!e.params.air; f.undead.checked = !!e.params.undead;
     f.sw.value = e.sw; f.sh.value = e.sh;
     aidesc.textContent = AI_DESC[e.ai] || '';
@@ -302,16 +318,16 @@
     f.name.oninput = () => { E().name = f.name.value; renderMonList(); refreshOut(); };
     f.id.oninput = () => { E().id = f.id.value; renderMonList(); refreshOut(); };
     f.ai.onchange = () => { E().ai = f.ai.value; aidesc.textContent = AI_DESC[E().ai] || ''; renderMonList(); refreshOut(); };
-    const num = (el, key, min) => { el.oninput = () => { const v = +el.value; if (isFinite(v)) { E().params[key] = Math.max(min, v); refreshOut(); } }; };
+    const num = (el, key, min, max) => { el.oninput = () => { const v = +el.value; if (isFinite(v)) { E().params[key] = Math.max(min, max === undefined ? v : Math.min(max, v)); refreshOut(); } }; };
     num(f.hp, 'hp', 1); num(f.speed, 'speed', 0); num(f.dmg, 'dmg', 0); num(f.kb, 'kb', 0);
     num(f.hz, 'hz', 1); num(f.zbase, 'zBase', 0); num(f.aggro, 'aggro', 1); num(f.xp, 'xp', 1);
-    num(f.w, 'w', 1); num(f.h, 'h', 1);
+    num(f.w, 'w', 1); num(f.h, 'h', 1); num(f.essence, 'essence', 0, 100);
     f.air.onchange = () => { E().params.air = f.air.checked; refreshOut(); };
     f.undead.onchange = () => { E().params.undead = f.undead.checked; refreshOut(); };
     document.getElementById('applySize').onclick = () => {
       const e = E();
       const nw = Math.round(+f.sw.value), nh = Math.round(+f.sh.value);
-      if (!(nw >= 4 && nw <= 80 && nh >= 4 && nh <= 80)) { alert('画布尺寸范围：4~80'); return; }
+      if (!(nw >= 4 && nw <= 128 && nh >= 4 && nh <= 128)) { alert('画布尺寸范围：4~128'); return; }
       e.grids = e.grids.map((g) => {
         const ng = [];
         for (let y = 0; y < nh; y++) {
@@ -332,7 +348,7 @@
     let n = 1;
     const ids = items.map((e) => e.id);
     while (ids.indexOf('monster' + n) >= 0) n++;
-    const e = toEdit({ id: 'monster' + n, name: '新怪物' + n, ai: 'hop', sw: 12, sh: 12, frames: [], params: { hp: 2, speed: 30, dmg: 1, kb: 1, hz: 10, zBase: 0, air: false, aggro: 80, xp: 1, w: 12, h: 7, undead: false } });
+    const e = toEdit({ id: 'monster' + n, name: '新怪物' + n, ai: 'hop', sw: 12, sh: 12, frames: [], params: { hp: 2, speed: 30, dmg: 1, kb: 1, hz: 10, zBase: 0, air: false, aggro: 80, xp: 1, w: 12, h: 7, undead: false, essence: 10 } });
     items.push(e);
     cur = items.length - 1; fr = 0;
     renderMonList(); loadForm(); afterEdit();
@@ -352,11 +368,12 @@
     out.push('// window.MONSTERS：怪物数组，每个怪物：');
     out.push("//   id      唯一标识（地图 campTypes 里写的就是它）");
     out.push("//   name    显示名");
-    out.push("//   ai      行为模板：'hop' 追击·蹦跳  /  'brute' 追击·蓄力冲撞  /  'wasp' 悬停·蓄力俯冲  /  'eye' 保持距离·远程弹幕  /  'knight' 追击·蓄力挥砍  /  'caster' 保持中距离·咏唱环形弹幕  /  'lunge' 追击·蓄力突刺  /  'bomber' 贴近·自爆  /  'shield' 举盾推进·盾击  /  'boss' Boss 战（巨型洞穴蛛：不进营地，由带 Z 出生点的地图触发 Boss 战）");
+    out.push("//   ai      行为模板：'hop' 追击·蹦跳  /  'brute' 追击·蓄力冲撞  /  'wasp' 悬停·蓄力俯冲  /  'eye' 保持距离·远程弹幕  /  'octopus' 水中移动·靠近后退·喷石  /  'knight' 追击·蓄力挥砍  /  'caster' 保持中距离·咏唱环形弹幕  /  'lunge' 追击·蓄力突刺  /  'bomber' 贴近·自爆  /  'shield' 举盾推进·盾击  /  'boss' Boss 战（巨型洞穴蛛）  /  'boss_toad' Boss 战（癞蛤蟆大王：跳跃 + 吐舌 + 高空砸地，低血量入水召唤小癞蛤蟆并喷石；两种 Boss 都不进营地，由带 Z 出生点的地图触发）");
     out.push('//   sw, sh  精灵画布尺寸（宽 × 高，像素格）；frames 里每帧都是 sw × sh 的字符网格');
     out.push("//   frames  动画帧：字符对应 gfx.js 的调色板（k 黑 w 白 l 肤 s 银 S 灰 b 蓝 … '.' 透明）");
     out.push('//   params  参数：hp 生命 / speed 速度 / dmg 接触伤害 / kb 被击退系数 / hz 身体 z 区间高度 /');
     out.push('//           zBase 悬浮基准高度 / air 是否空中敌人（只能空中冲刺命中）/ aggro 仇恨半径 / xp 掉落怪物碎片 /');
+    out.push('//           essence 清空营地时贡献的怪物精华掉率（百分比，营地总概率为编成里各怪物相加，最多 100%）/');
     out.push('//           w,h 受击与碰撞体积 / undead 是否不死类（银枪额外伤害）');
     out.push('(window.MONSTERS = window.MONSTERS || []);');
     out.push('window.MONSTERS.length = 0;');
