@@ -92,7 +92,7 @@
     lightning(t, 2.6, 3);
   }
 
-  // ---------------- 序幕对话框（复用 main.html 的 .dlg 样式 / 立绘） ----------------
+  // ---------------- 序幕对话框（复用 index.html 的 .dlg 样式 / 立绘） ----------------
   const porUrls = {};
   const EXPR_KEYS = ['calm', 'angry', 'happy', 'scared', 'pain', 'shout', 'sad'];
   function exprName(v) { return EXPR_KEYS.indexOf(v) >= 0 ? v : 'calm'; }

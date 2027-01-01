@@ -26,9 +26,10 @@
   const T_PLATFORM = 22;       // 浮动平台当前占的格子（可走；平台沿设定路线来回移动，离开后还原成脚下地形，u 格的脚下默认是洞穴深坑）
   const T_STAIRS = 23;         // s 楼梯（画在洞穴岩壁 / 山地 / 高台等上的台阶：阻挡，主角从南侧朝北走就爬上去、从北侧朝南走就爬下去，攀爬时背对镜头、不能攻击/冲刺/跳跃）
   const T_SUMMIT_SKY = 24;     // 山顶远景（map1.11 的留空格 '.'：不画草地，改成晴朗天空 + 海面 + 海岛沙滩的俯瞰远景；阻挡，角色站在山顶上俯瞰）
+  const T_DEAD_TREE = 25;      // v 枯树（占一格、阻挡；被火焰弹烧掉后恢复脚下地面，可以通行）
   // 放在高台上的地面地标（篝火 B / 出生点 S / 商人 M / 铁匠 F / 铁砧 a / 铁块 i / 试炼碑 T / 宝箱 c / 怪物营地 0-9）：
   // 上下左右至少有 2 格是 '^' 时，地标脚下那格仍算高台顶面（不在高台中间留出一个坑）；放在平地上就保持普通地面
-  const HIGH_MARKS = 'BSMFaicTnjyPZ0123456789';
+  const HIGH_MARKS = 'BSMFaicTnjyPZxg0123456789';
   function onHighGrid(grid, tx, ty) {
     const r = grid[ty] || '', up = grid[ty - 1] || '', dn = grid[ty + 1] || '';
     let n = (r[tx + 1] === '^') + (r[tx - 1] === '^') + (up[tx] === '^') + (dn[tx] === '^');
@@ -37,7 +38,7 @@
   // 放在新地面（苔藓 m / 洞穴地面 o / 地牢石砖 Y / 雪地 z）上的地标与建筑标记：
   // 上下左右至少有 2 格是同一种新地面时，脚下也铺成该地面（不在石板地 / 洞穴 / 雪地里留一块草地）
   const FLOOR_FOR = { m: T_MOSS, o: T_CAVE_FLOOR, Y: T_DUNGEON_FLOOR, z: T_SNOW };
-  const FLOOR_MARKS = 'SBZ0123456789aiTcMFwAKXCHEGnjyP';
+  const FLOOR_MARKS = 'SBZ0123456789aiTcMFwAKXCHEGnjyPxg';
   function floorAt(grid, tx, ty) {
     const r = grid[ty] || '', up = grid[ty - 1] || '', dn = grid[ty + 1] || '';
     const nb = [r[tx + 1], r[tx - 1], up[tx], dn[tx]];
@@ -63,10 +64,12 @@
       GRASS: T_GRASS, ROCK: T_ROCK, WATER: T_WATER, HIGH: T_HIGH, SAND: T_SAND, TREE: T_TREE, BOULDER: T_BOULDER, DOCK: T_DOCK,
       ANCIENT_TREE: T_ANCIENT_TREE, MOSS: T_MOSS, CAVE_WALL: T_CAVE_WALL, CAVE_FLOOR: T_CAVE_FLOOR,
       DUNGEON_WALL: T_DUNGEON_WALL, DUNGEON_FLOOR: T_DUNGEON_FLOOR, SNOW_PEAK: T_SNOW_PEAK, SNOW: T_SNOW,
-      MOUNTAIN: T_MOUNTAIN, CAVE_CEIL: T_CAVE_CEIL, CAVE_PIT: T_CAVE_PIT, STATUE: T_STATUE, STATUE_BROKEN: T_STATUE_BROKEN, PUSHROCK: T_PUSHROCK, PLATFORM: T_PLATFORM, STAIRS: T_STAIRS, SUMMIT_SKY: T_SUMMIT_SKY
+      MOUNTAIN: T_MOUNTAIN, CAVE_CEIL: T_CAVE_CEIL, CAVE_PIT: T_CAVE_PIT, STATUE: T_STATUE, STATUE_BROKEN: T_STATUE_BROKEN, PUSHROCK: T_PUSHROCK, PLATFORM: T_PLATFORM, STAIRS: T_STAIRS, SUMMIT_SKY: T_SUMMIT_SKY,
+      DEAD_TREE: T_DEAD_TREE
     },
     start: null, camps: [], saves: [], portals: [], npcs: [], trials: [], boats: [], trees: [], boulders: [], rocks: [], pickups: [], houses: [],
-    castles: [], ancientTrees: [], peaks: [], abbeys: [], fortresses: [], darkCastles: [], spear: null, chests: [], necklaces: [], torches: [], ceilings: [], caveOpenCells: new Set(), lockedCaves: [], statues: [], pushStones: [], platforms: [],
+    castles: [], ancientTrees: [], deadTrees: [], peaks: [], abbeys: [], fortresses: [], darkCastles: [], spear: null, chests: [], hiddenChests: [], clearChests: [], necklaces: [], torches: [], puzzleTorches: [], ceilings: [], caveOpenCells: new Set(), lockedCaves: [], statues: [], pushStones: [], platforms: [],
+    hiddenPaths: [], hiddenRevealed: false,
     hiddenStairs: new Set(), stairCells: [], pillars: new Set(),   // 楼梯格列表；hiddenStairs 里的梯子（Boss 战前隐藏）烘焙成岩壁、不能爬，revealStair 才一格一格露出来；pillars = 地图里的独立小柱子格（Boss 冲刺撞到才会晕）
     mapIndex: 0, name: '', tag: '', template: '',
     summit: false, dashStatue: null,   // 山顶远景地图（map1.11）：. 留空格画成天空下俯瞰海岛；dashStatue = 山顶带光球的鸟人石像（接触后授予冲刺）
@@ -92,8 +95,11 @@
   //         P 石碑（棕色石碑地形：2×1 宽——本格 + 右边一格，可走过但靠近即触发对话，当作 NPC 处理——解析成 tmpl 'stele' 的 NPC，精灵/台词在 js/npcs.js）
   //         r 圆石（可推动的圆石：占一格、阻挡；主角从上下左右贴着推它移动一格，推的动画；推进阻挡地形无效，推进洞穴深坑 / 水里会掉下去消失）
   //         u 浮动平台（初始平台格：连成一片的一组是一块平台；平台表面是洞穴地面、最南侧一行是朝南山崖贴图；离开后脚下是洞穴深坑；路线在 map.platRoutes 里配置，来回移动并带着站在上面的主角）
+  //         v 枯树（占一格、阻挡，火焰弹可以烧掉，恢复脚下地面）；e 熄灭的火把（固定在洞穴岩壁，火焰弹可以点燃，点燃后与 h 相同）
+  //         x 隐藏宝箱（同一张地图的全部 e 火把点燃后出现，出现前不显示、不阻挡）；? 隐藏路径（出现前是一块巨岩，全部 e 点燃后巨岩消失）
+  //         g 清怪宝箱（同一张地图的怪物全部清空后出现，出现前不显示、不阻挡；与火把机关的 x 独立）
   // 嵌在阻挡地形（洞穴岩壁 / 洞穴顶部 / 岩石 / 山地等）里、只有北侧朝可走地面的普通山洞（「山洞在可走地面南侧」）的判定
-  const solidForCave = (t) => t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS;
+  const solidForCave = (t) => t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_DEAD_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS;
   // 返回顶行（北侧没有同组山洞格的格子）的连续横段 [{ ty, x0, n }]；不符合「嵌在墙里、唯一朝北开口朝可走地面」时返回 null
   function caveOpeningRuns(cells) {
     const set = new Set();
@@ -148,6 +154,7 @@
     world.houses = [];
     world.castles = [];
     world.ancientTrees = [];
+    world.deadTrees = [];
     world.statues = [];
     world.peaks = [];
     world.abbeys = [];
@@ -155,8 +162,15 @@
     world.darkCastles = [];
     world.spear = null;
     world.chests = [];
+    world.hiddenChests = [];
+    world.clearChests = [];
     world.necklaces = [];
     world.torches = [];
+    world.puzzleTorches = [];
+    world.hiddenPaths = [];
+    world.hiddenRevealed = false;
+    world.deadTreeByCell = new Map();
+    world.torchByCell = new Map();
     world.ceilings = [];
     world.caveOpenCells = new Set();   // 在可走地面南侧、嵌在岩壁里的山洞格（渲染成洞穴顶部，和 d 洞顶连成一片）
     world.caveOpenGates = [];          // 带北侧光的山洞洞口（G）快照：{ cx, cy, closed: 去掉光的图, open: 开着（带光）的图, shut }，Boss 战锁门 / 开门时切换
@@ -199,15 +213,28 @@
       for (let tx = 0; tx < MW; tx++) {
         const ch = row[tx] || '.';
         let t = T_GRASS;
-        if (ch === '#') {
-          t = T_ROCK;
-          // 普通岩石：不烘焙进底图，按 y 排序动态绘制（宽岩石，冲刺可越过、跳跃不能越过）
+        if (ch === '#' || ch === '?') {
+          // 普通岩石（#）/ 隐藏路径（?）：不烘焙进底图，按 y 排序动态绘制。
+          // 隐藏路径在全部火把点亮前是一块巨岩（和 R 一样，跳跃 / 冲刺都过不去）；显现时移走巨岩并把这一格还原成脚下地面。
+          const hiddenPath = ch === '?';
+          t = hiddenPath ? T_BOULDER : T_ROCK;
           if (tx > 0 && ty > 0 && tx < MW - 1 && ty < MH - 1) {
-            world.rocks.push({
-              x: (tx + 0.5) * T, y: (ty + 1) * T - 3, tx: tx, ty: ty,
-              shadow() {},
-              draw(cam) { world.drawRock(G.ctx, Math.round(tx * T - cam.x), Math.round(ty * T - cam.y)); }
-            });
+            if (hiddenPath) {
+              const boulder = {
+                x: (tx + 0.5) * T, y: (ty + 1) * T - 3, tx: tx, ty: ty,
+                shadow() {},
+                draw(cam) { world.drawBoulder(G.ctx, Math.round(tx * T - cam.x), Math.round(ty * T - cam.y)); }
+              };
+              world.boulders.push(boulder);
+              world.hiddenPaths.push({ tx: tx, ty: ty, boulder: boulder, revealed: false });
+            } else {
+              const rock = {
+                x: (tx + 0.5) * T, y: (ty + 1) * T - 3, tx: tx, ty: ty,
+                shadow() {},
+                draw(cam) { world.drawRock(G.ctx, Math.round(tx * T - cam.x), Math.round(ty * T - cam.y)); }
+              };
+              world.rocks.push(rock);
+            }
           }
         }
         else if (ch === '~') t = T_WATER;
@@ -300,6 +327,19 @@
             shadow() {},
             draw(cam) { world.drawTree(G.ctx, Math.round(tx * T - cam.x), Math.round(ty * T - cam.y), tx * 3 + ty * 7 + 1); }
           });
+        }
+        else if (ch === 'v') {
+          // 枯树：占一格、不可通过（跳跃 / 冲刺也过不去）；火焰弹命中后烧掉并恢复脚下的可通行地面
+          t = T_DEAD_TREE;
+          if (tx > 0 && ty > 0 && tx < MW - 1 && ty < MH - 1) {
+            const tree = {
+              x: (tx + 0.5) * T, y: (ty + 1) * T - 3, tx: tx, ty: ty,
+              shadow() {},
+              draw(cam) { world.drawDeadTree(G.ctx, Math.round(tx * T - cam.x), Math.round(ty * T - cam.y), tx * 3 + ty * 7 + 9); }
+            };
+            world.deadTrees.push(tree);
+            world.deadTreeByCell.set(ty * MW + tx, tree);
+          }
         }
         else if (ch === 'R') {
           t = T_BOULDER;
@@ -404,18 +444,35 @@
           // 皇家项链：地上的特殊交互物品，走上去拾取后获得装备「皇家项链」
           world.necklaces.push({ x: (tx + 0.5) * T, y: (ty + 0.5) * T, tx: tx, ty: ty });
         }
-        else if (ch === 'h') {
-          // 火炬：固定在洞穴岩壁上——所在格仍是洞穴岩壁（阻挡），墙面上插着火把，游戏里动态绘制火焰并照亮周围
+        else if (ch === 'h' || ch === 'e') {
+          // 火炬：固定在洞穴岩壁上——所在格仍是洞穴岩壁（阻挡），墙面上插着火把，游戏里动态绘制火焰并照亮周围。
+          // h = 普通火把（一开始就点着）；e = 熄灭的火把（火焰弹可以点燃，点燃后和 h 完全一样）。
           t = T_CAVE_WALL;
-          world.torches.push({ x: (tx + 0.5) * T, y: (ty + 0.5) * T, tx: tx, ty: ty });
+          const torch = { x: (tx + 0.5) * T, y: (ty + 0.5) * T, tx: tx, ty: ty, lit: ch === 'h', puzzle: ch === 'e' };
+          world.torches.push(torch);
+          if (ch === 'e') {
+            world.puzzleTorches.push(torch);
+            world.torchByCell.set(ty * MW + tx, torch);
+          }
         }
         else if (ch === 'd') t = T_CAVE_CEIL;
         else if (ch === 'p') t = T_CAVE_PIT;
-        else if (ch === 'c') {
-          // 宝箱：内容按地图上宝箱出现的顺序（从左到右、从上到下）取 M.chestItems[N] —— 装备 id（js/items.js）或道具 id（js/props.js）
+        else if (ch === 'c' || ch === 'x' || ch === 'g') {
+          // 宝箱 / 隐藏宝箱（x：全部火把点亮后出现 / g：地图怪物全清后出现）：内容按地图上宝箱出现的顺序
+          // （从左到右、从上到下，c、x、g 都计入）取 M.chestItems[N] —— 装备 id（js/items.js）或道具 id（js/props.js）。
+          // 两种隐藏宝箱一开始都不阻挡、不绘制；x 和 g 各自独立触发。
           const chestItems = Array.isArray(M.chestItems) ? M.chestItems : [];
-          world.chests.push({ x: (tx + 0.5) * T, y: (ty + 0.5) * T, tx: tx, ty: ty, id: String(chestItems[world.chests.length] || '') });
-          world.chestTiles.add(ty * MW + tx);
+          const hidden = ch === 'x' || ch === 'g';
+          const trigger = ch === 'x' ? 'fire' : ch === 'g' ? 'clear' : '';
+          const chest = {
+            x: (tx + 0.5) * T, y: (ty + 0.5) * T, tx: tx, ty: ty,
+            id: String(chestItems[world.chests.length] || ''), hidden: hidden, trigger: trigger
+          };
+          world.chests.push(chest);
+          if (hidden) {
+            world.hiddenChests.push(chest);
+            if (trigger === 'clear') world.clearChests.push(chest);
+          } else world.chestTiles.add(ty * MW + tx);
         }
         else if ((ch >= '1' && ch <= '9') || ch === '0') {
           // 1-9 号营地 + 0 = 第 10 号营地（campTypes[9]，排序时 digit=10 排到最后 → game.camps[9]）
@@ -698,7 +755,7 @@
     // 底土地形 world.ground：岩石 / 巨岩 / 树 / 古树 / 洞穴岩壁 / 地牢石墙 / 雪峰 不显示自己的地面，按周围 8 格传递推断它们踩在哪种地形上
     // （草地 / 沙滩 / 水 / 高台 / 苔藓地 / 洞穴地面 / 地牢石砖 / 雪地），这样放在沙滩上的岩石底下露出来的就是沙子颜色
     // 洞穴顶部 d / 洞穴深坑 p 也不贡献底土：按周围地面推断（坑底下 / 洞顶下的底土和周围一致，再由它们自己盖在上面）
-    const isBlocker = (t) => t === T_ROCK || t === T_BOULDER || t === T_TREE || t === T_ANCIENT_TREE ||
+    const isBlocker = (t) => t === T_ROCK || t === T_BOULDER || t === T_TREE || t === T_ANCIENT_TREE || t === T_DEAD_TREE ||
       t === T_CAVE_WALL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_CAVE_CEIL || t === T_CAVE_PIT ||
       t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS || t === T_SUMMIT_SKY;
     const borderCell = (tx, ty) => tx === 0 || ty === 0 || tx === MW - 1 || ty === MH - 1;
@@ -837,6 +894,7 @@
       bake();
     }
     initWorldDynamics(M);   // 圆石脚下地形 + 浮动平台分组 / 路线 / 初始占格（在烘焙之后：烘焙时 u 格先按洞穴深坑画）
+    world.prewarmTreeSprites();   // 提前烘焙本图树木的 sprite，避免探索时新树进入镜头才临时烘焙造成卡顿
   }
   world.load = load;
 
@@ -1653,7 +1711,7 @@
     }
   }
   // px, py：树所在格的左上角（屏幕坐标）
-  world.drawTree = function (ctx, px, py, seed) {
+  function paintTree(ctx, px, py, seed) {
     const cx = px + 8, cy = py + 3;
     const rnd = (i) => { const v = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453; return v - Math.floor(v); };
     // 地面阴影
@@ -1671,10 +1729,24 @@
       ctx.fillStyle = i % 2 ? '#5fb07a' : '#6fc48a';
       ctx.fillRect(px + 3 + ((rnd(i) * 10) | 0), py - 5 + ((rnd(i + 20) * 9) | 0), 2, 1);
     }
+  }
+
+  // 每棵树的外形只由 seed 决定：首次画到时烘焙成小画布，之后每帧只 drawImage，
+  // 避免密林里成百上千棵树每帧重复执行上百次 fillRect。
+  const treeSpriteCache = new Map();
+  world.drawTree = function (ctx, px, py, seed) {
+    let c = treeSpriteCache.get(seed);
+    if (!c) {
+      c = document.createElement('canvas');
+      c.width = 26; c.height = 27;
+      paintTree(c.getContext('2d'), 4, 10, seed);
+      treeSpriteCache.set(seed, c);
+    }
+    ctx.drawImage(c, px - 4, py - 10);
   };
 
   // 密林古树：比普通树更大更深的树冠 + 垂下的藤蔓 + 树洞（不烘焙，按 y 排序动态绘制）；px, py：所在格左上角（屏幕坐标）
-  world.drawAncientTree = function (ctx, px, py, seed) {
+  function paintAncientTree(ctx, px, py, seed) {
     const cx = px + 8, cy = py - 4;
     const rnd = (i) => { const v = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453; return v - Math.floor(v); };
     // 地面阴影
@@ -1713,6 +1785,178 @@
         if (k % 3 === 1) { ctx.fillStyle = '#5fae7c'; ctx.fillRect(vx - 1, vy + k, 1, 1); }
       }
     }
+  }
+
+  const ancientTreeSpriteCache = new Map();
+  world.drawAncientTree = function (ctx, px, py, seed) {
+    let c = ancientTreeSpriteCache.get(seed);
+    if (!c) {
+      c = document.createElement('canvas');
+      c.width = 28; c.height = 38;
+      paintAncientTree(c.getContext('2d'), 5, 20, seed);
+      ancientTreeSpriteCache.set(seed, c);
+    }
+    ctx.drawImage(c, px - 5, py - 20);
+  };
+
+  // 枯树：没有树叶、只有扭曲树干和枯枝（不烘焙，按 y 排序动态绘制；烘焙成 sprite 后与普通树一样只需 drawImage）
+  function paintDeadTree(ctx, px, py, seed) {
+    const rnd = (i) => { const v = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453; return v - Math.floor(v); };
+    // 地面阴影 + 盘根
+    ctx.fillStyle = 'rgba(0,0,0,0.30)';
+    ctx.fillRect(px + 1, py + 13, 14, 3); ctx.fillRect(px + 3, py + 11, 10, 5);
+    ctx.fillStyle = '#1a120f';
+    ctx.fillRect(px + 1, py + 13, 5, 3); ctx.fillRect(px + 10, py + 13, 5, 3); ctx.fillRect(px + 4, py + 14, 8, 2);
+    ctx.fillStyle = '#4a3427';
+    ctx.fillRect(px + 2, py + 13, 4, 2); ctx.fillRect(px + 10, py + 13, 4, 2);
+    // 枯枝：先画深色轮廓，再画树皮，最后加受光面和裂纹
+    const limbs = [
+      [5, 3, 3, 2], [3, 1, 3, 2], [1, -2, 3, 3], [0, -6, 2, 4], [-1, -10, 1, 5], [2, -8, 1, 4], [4, -4, 1, 3],
+      [10, 3, 3, 2], [12, 1, 3, 2], [14, -2, 2, 3], [15, -7, 1, 5], [13, -9, 1, 4], [11, -5, 1, 3],
+      [8, 0, 2, 2], [7, -3, 3, 2], [6, -7, 2, 4], [6, -10, 1, 4], [9, -6, 2, 3]
+    ];
+    ctx.fillStyle = '#1a120f';
+    for (const b of limbs) ctx.fillRect(px + b[0] - 1, py + b[1] - 1, b[2] + 2, b[3] + 2);
+    ctx.fillStyle = '#49372d';
+    for (const b of limbs) ctx.fillRect(px + b[0], py + b[1], b[2], b[3]);
+    // 主干
+    ctx.fillStyle = '#1a120f'; ctx.fillRect(px + 5, py + 3, 6, 12); ctx.fillRect(px + 4, py + 12, 8, 3);
+    ctx.fillStyle = '#3e2c22'; ctx.fillRect(px + 6, py + 4, 4, 10); ctx.fillRect(px + 5, py + 13, 6, 1);
+    ctx.fillStyle = '#6a5040'; ctx.fillRect(px + 6, py + 4, 1, 9); ctx.fillRect(px + 7, py + 12, 3, 1);
+    ctx.fillStyle = '#241711'; ctx.fillRect(px + 9, py + 5, 1, 8);
+    // 树洞 / 朽痕
+    ctx.fillStyle = '#0d0908'; ctx.fillRect(px + 7, py + 8, 2, 3); ctx.fillRect(px + 8, py + 7, 1, 1);
+    ctx.fillStyle = '#806451'; ctx.fillRect(px + 7, py + 8, 1, 1);
+    // 枯枝受光面
+    ctx.fillStyle = '#705846';
+    for (const b of limbs) {
+      if (b[3] >= b[2]) ctx.fillRect(px + b[0], py + b[1], 1, Math.max(1, b[3] - 1));
+      else ctx.fillRect(px + b[0], py + b[1], Math.max(1, b[2] - 1), 1);
+    }
+    // 几处断枝 / 枯裂纹，让每棵枯树略有差别
+    ctx.fillStyle = '#8a6c55';
+    ctx.fillRect(px + 5 + ((rnd(1) * 4) | 0), py + 6 + ((rnd(2) * 5) | 0), 1, 2);
+    ctx.fillRect(px + 1 + ((rnd(3) * 12) | 0), py - 8 + ((rnd(4) * 14) | 0), 1, 1);
+    ctx.fillStyle = '#21150f';
+    ctx.fillRect(px + 9 + ((rnd(5) * 4) | 0), py + 10 + ((rnd(6) * 4) | 0), 1, 2);
+  }
+  const deadTreeSpriteCache = new Map();
+  world.drawDeadTree = function (ctx, px, py, seed) {
+    let c = deadTreeSpriteCache.get(seed);
+    if (!c) {
+      c = document.createElement('canvas');
+      c.width = 30; c.height = 34;
+      paintDeadTree(c.getContext('2d'), 8, 14, seed);
+      deadTreeSpriteCache.set(seed, c);
+    }
+    ctx.drawImage(c, px - 8, py - 14);
+  };
+
+  // 地图载入时把所有树先烘焙好（绘制函数只读取地图数据，不需要等第一次进入镜头）
+  world.prewarmTreeSprites = function () {
+    const scratch = document.createElement('canvas');
+    scratch.width = 1; scratch.height = 1;
+    const sctx = scratch.getContext('2d');
+    for (const tr of world.trees) world.drawTree(sctx, 0, 0, tr.tx * 3 + tr.ty * 7 + 1);
+    for (const tr of world.ancientTrees) world.drawAncientTree(sctx, 0, 0, tr.tx * 3 + tr.ty * 7 + 5);
+    for (const tr of world.deadTrees) world.drawDeadTree(sctx, 0, 0, tr.tx * 3 + tr.ty * 7 + 9);
+  };
+
+  // ================= 火焰机关：枯树 / 熄灭的火把 / 隐藏奖励 =================
+  // 同一张地图是一个机关区域：本图所有 e 熄灭火把点燃后，本图的隐藏宝箱（x）和隐藏路径（?）一起出现。
+  // 存档键带上地图下标与坐标，烧掉的树和点亮的火把在读档 / 进出地图后仍保持。
+  world.fireStateKey = function (mapIndex, tx, ty) {
+    return mapIndex + ':' + tx + ':' + ty;
+  };
+  world.firePuzzleSolved = function () {
+    return world.puzzleTorches.length > 0 && world.puzzleTorches.every((t) => t.lit);
+  };
+  world.burnDeadTree = function (tree) {
+    if (!tree) return false;
+    const k = tree.ty * MW + tree.tx;
+    if (world.tiles[k] === T_DEAD_TREE) {
+      const g = world.ground && world.ground[k];
+      world.tiles[k] = (g != null && g >= 0) ? g : T_GRASS;
+    }
+    if (world.deadTreeByCell) world.deadTreeByCell.delete(k);
+    const i = world.deadTrees.indexOf(tree);
+    if (i >= 0) world.deadTrees.splice(i, 1);
+    return true;
+  };
+  function revealFireRewards() {
+    if (world.hiddenRevealed) return { any: false, chests: 0, paths: 0, cells: [] };
+    let chests = 0, paths = 0;
+    const cells = [];
+    for (const c of world.hiddenChests) {
+      if (c.trigger !== 'fire' || !c.hidden) continue;
+      c.hidden = false;
+      world.chestTiles.add(c.ty * MW + c.tx);
+      chests++;
+      cells.push({ kind: 'chest', x: c.x, y: c.y });
+    }
+    for (const p of world.hiddenPaths) {
+      if (p.revealed) continue;
+      const k = p.ty * MW + p.tx;
+      const g = world.ground && world.ground[k];
+      if (world.tiles[k] === T_BOULDER) world.tiles[k] = (g != null && g >= 0) ? g : T_GRASS;
+      const bi = world.boulders.indexOf(p.boulder);
+      if (bi >= 0) world.boulders.splice(bi, 1);
+      p.revealed = true;
+      paths++;
+      cells.push({ kind: 'path', x: (p.tx + 0.5) * T, y: (p.ty + 0.5) * T });
+    }
+    world.hiddenRevealed = true;
+    return { any: chests + paths > 0, chests: chests, paths: paths, cells: cells };
+  }
+  world.revealFireRewards = revealFireRewards;   // 供 game.js 的揭晓镜头演出在镜头到位后再真正显现
+  // 清怪宝箱：只显示本图由 g 标记、且尚未出现的宝箱（和火把机关 x 互不干扰）
+  world.revealClearChests = function () {
+    let chests = 0;
+    const cells = [];
+    for (const c of world.clearChests) {
+      if (!c.hidden) continue;
+      c.hidden = false;
+      world.chestTiles.add(c.ty * MW + c.tx);
+      chests++;
+      cells.push({ kind: 'chest', x: c.x, y: c.y });
+    }
+    return { any: chests > 0, chests: chests, cells: cells };
+  };
+  // opts.deferReveal：最后一个火把点燃时先不立刻显现隐藏奖励，让 game.js 先把镜头切过去、再调用 world.revealFireRewards()
+  world.igniteTorch = function (torch, opts) {
+    const total = world.puzzleTorches.length;
+    if (!torch || !torch.puzzle) return { kind: 'torch', solved: false, rewards: null, lit: 0, total: total };
+    if (!torch.lit) torch.lit = true;
+    const lit = world.puzzleTorches.reduce((n, t) => n + (t.lit ? 1 : 0), 0);
+    const solved = total > 0 && lit === total;
+    const deferred = solved && !!(opts && opts.deferReveal);
+    const rewards = (solved && !deferred) ? revealFireRewards() : null;
+    return { kind: 'torch', tx: torch.tx, ty: torch.ty, lit: lit, total: total, solved: solved, rewards: rewards, deferred: deferred };
+  };
+  // 火球命中检测：枯树先烧掉；熄灭的火把点燃。普通火把、已经烧掉的树和其它地形返回 null，交给普通挡弹判定。
+  world.hitFlammable = function (x, y, opts) {
+    const tx = Math.floor(x / T), ty = Math.floor(y / T);
+    const k = ty * MW + tx;
+    if (tileAt(tx, ty) === T_DEAD_TREE) {
+      const tree = world.deadTreeByCell && world.deadTreeByCell.get(k);
+      if (tree) {
+        world.burnDeadTree(tree);
+        return { kind: 'tree', tx: tx, ty: ty };
+      }
+    }
+    const tr = world.torchByCell && world.torchByCell.get(k);
+    if (tr && !tr.lit) return world.igniteTorch(tr, opts);
+    return null;
+  };
+  world.restoreFireState = function (burned, lit, mapIndex) {
+    const b = burned || {}, l = lit || {};
+    for (const tr of world.deadTrees.slice()) {
+      if (b[world.fireStateKey(mapIndex, tr.tx, tr.ty)]) world.burnDeadTree(tr);
+    }
+    for (const tr of world.puzzleTorches) {
+      if (l[world.fireStateKey(mapIndex, tr.tx, tr.ty)]) tr.lit = true;
+    }
+    if (world.firePuzzleSolved()) revealFireRewards();
   };
 
   // ================= 圆石（r）+ 浮动平台（u）：动态地形 =================
@@ -3534,10 +3778,13 @@
     for (let ty = y0; ty <= y1; ty++) {
       for (let tx = x0; tx <= x1; tx++) {
         const t = tileAt(tx, ty);
-        if (t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS || t === T_SUMMIT_SKY) return true;   // 树 / 巨岩 / 古树 / 洞壁 / 洞穴顶部 / 地牢墙 / 雪峰 / 山地 / 鸟人石像 / 圆石 / 楼梯 / 山顶远景：任何高度都挡（跳/空中冲刺也过不去；楼梯只能通过攀爬穿过）
+        if (t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_DEAD_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS || t === T_SUMMIT_SKY) return true;   // 树 / 巨岩 / 古树 / 枯树 / 洞壁 / 洞穴顶部 / 地牢墙 / 雪峰 / 山地 / 鸟人石像 / 圆石 / 楼梯 / 山顶远景：任何高度都挡（跳/空中冲刺也过不去；楼梯只能通过攀爬穿过）
         if (world.chestTiles && world.chestTiles.has(ty * MW + tx)) return true;   // 宝箱：实心（主角贴着它就能打开，不会站上去把宝箱挡在身后）
         if (t === T_ROCK && !(e.dashT > 0 && e.air)) return true;    // 普通岩石：只有空中冲刺能越过（跳跃 / 地面冲刺都过不去）
         if (t === T_HIGH && z < CLIFF_H - 2) return true;
+        // 落水 / 落坑复位后的防再入保护：主角还按着掉落时的方向时，把水面 / 深坑暂时当作墙挡住，
+        // 避免一复位就被同一方向带回危险格、反复掉落；松开 / 转向 / 起跳 / 冲刺后由 entities.js 解除
+        if (e.noHazard && (t === T_WATER || t === T_CAVE_PIT)) return true;
         if (t === T_WATER && !(e.isPlayer || e.waterOnly || (e.t && e.t.air))) return true;
         if (e.waterOnly && t !== T_WATER) return true;   // 章鱼怪只能在水面活动：岸边 / 沙滩 / 码头都会挡住它
         if (t === T_CAVE_PIT && !(e.isPlayer || (e.t && e.t.air))) return true;   // 洞穴深坑：和看水面一样，只有主角（和会飞的单位）能走上去，主角走上去会掉下去
@@ -3615,8 +3862,14 @@
     }
     return n / 9;
   };
+  // 多层洞穴岩壁最下面一层（靠近洞穴地面的那层）：南侧不再是洞穴岩壁，北侧还有第二层岩壁。
+  // 单层薄岩壁仍算普通岩壁（照常挡弹），只有明确存在第二层的岩壁才放开最下面这一层。
+  world.isFirstCaveWallLayer = function (tx, ty) {
+    return tileAt(tx, ty) === T_CAVE_WALL && tileAt(tx, ty + 1) !== T_CAVE_WALL && tileAt(tx, ty - 1) === T_CAVE_WALL;
+  };
   // 弹丸可越过水面；岩石、巨岩、树、古树、洞壁、洞穴顶部、地牢墙、雪峰和小屋/城堡/新建筑永远挡，高台在弹丸高度低于崖顶时挡（崖壁挡住）
-  world.blocksShot = function (x, y, z) {
+  // opts.ignoreFirstCaveWall（火焰弹）：不把洞穴岩壁最下面一层当作挡弹物，火焰可以越过它打到贴在第二层岩壁上的熄灭火把
+  world.blocksShot = function (x, y, z, opts) {
     const tx = Math.floor(x / T), ty = Math.floor(y / T);
     for (const hs of world.houses) if (tx >= hs.tx0 && tx <= hs.tx1 && ty >= hs.ty0 && ty <= hs.ty1) return true;
     for (const cs of world.castles) if (tx >= cs.tx0 && tx <= cs.tx1 && ty >= cs.ty0 && ty <= cs.ty1) return true;
@@ -3624,7 +3877,8 @@
     for (const fo of world.fortresses) if (tx >= fo.tx0 && tx <= fo.tx1 && ty >= fo.ty0 && ty <= fo.ty1) return true;
     for (const dc of world.darkCastles) if (tx >= dc.tx0 && tx <= dc.tx1 && ty >= dc.ty0 && ty <= dc.ty1) return true;
     const t = tileAt(tx, ty);
-    if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS || t === T_SUMMIT_SKY) return true;
+    const skipCaveWall = t === T_CAVE_WALL && !!(opts && opts.ignoreFirstCaveWall) && world.isFirstCaveWallLayer(tx, ty);
+    if (!skipCaveWall && (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_DEAD_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_MOUNTAIN || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS || t === T_SUMMIT_SKY)) return true;
     return t === T_HIGH && (z || 0) < CLIFF_H;
   };
 
@@ -3636,7 +3890,7 @@
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
         const t = tileAt(tx, ty);
-        if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS || t === T_SUMMIT_SKY) rects.push([tx * T, ty * T, tx * T + T, ty * T + T]);
+        if (t === T_ROCK || t === T_TREE || t === T_BOULDER || t === T_ANCIENT_TREE || t === T_DEAD_TREE || t === T_CAVE_WALL || t === T_CAVE_CEIL || t === T_DUNGEON_WALL || t === T_SNOW_PEAK || t === T_STATUE || t === T_STATUE_BROKEN || t === T_PUSHROCK || t === T_STAIRS || t === T_SUMMIT_SKY) rects.push([tx * T, ty * T, tx * T + T, ty * T + T]);
       }
     }
     for (const hs of world.houses) {

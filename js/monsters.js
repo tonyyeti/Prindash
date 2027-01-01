@@ -6,7 +6,7 @@
 //   sw, sh  精灵画布尺寸（宽 × 高，像素格）；frames 里每帧都是 sw × sh 的字符网格
 //   frames  动画帧：字符对应 gfx.js 的调色板（k 黑 w 白 l 肤 s 银 S 灰 b 蓝 … '.' 透明）
 //   params  参数：hp 生命 / speed 速度 / dmg 接触伤害 / kb 被击退系数 / hz 身体 z 区间高度 /
-//           zBase 悬浮基准高度 / air 是否空中敌人（只能空中冲刺命中）/ aggro 仇恨半径 / xp 掉落怪物碎片 /
+//           zBase 悬浮基准高度 / air 是否空中敌人（影子与浮空本体都有受击判定）/ aggro 仇恨半径 / xp 掉落怪物碎片 /
 //           essence 清空营地时贡献的怪物精华掉率（百分比，营地总概率为编成里各怪物相加，最多 100%）/
 //           w,h 受击与碰撞体积 / undead 是否不死类（银枪额外伤害）
 (window.MONSTERS = window.MONSTERS || []);
@@ -1098,7 +1098,9 @@ window.MONSTERS.push({
   name: "章鱼怪",
   ai: "octopus",
   sw: 16, sh: 14,
-  params: {"hp":2,"speed":34,"dmg":1,"kb":0.8,"hz":10,"zBase":0,"air":false,"aggro":130,"xp":2,"w":13,"h":10,"undead":false,"essence":12},
+  // hz 命中高度 10 → 17：60 帧下跳跃最高点脚底约 25.2px，章鱼最高处 17+浮沉 2.4=19.4px（判定底边 19.4 > 25.2-4 不成立，最高点冲刺从上方掠过）；
+  // 起跳稍早 / 稍晚、脚底高度降到约 21～23px 以下时冲刺就能打到它。
+  params: {"hp":2,"speed":28,"dmg":1,"kb":0.8,"hz":17,"zBase":0,"air":false,"aggro":130,"xp":2,"w":13,"h":10,"undead":false,"essence":12},
   frames: [
     [
       '......kkkk......',

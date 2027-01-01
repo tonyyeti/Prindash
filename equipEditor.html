@@ -80,7 +80,7 @@
     <div class="tip" id="idtip"></div>
     <div class="lab">导出文本（保存时会写入 js/items.js）</div>
     <textarea id="out" readonly></textarea>
-    <div class="tip">数据说明：hp = 血量上限增减（颗心），atk = 攻击力增减，price = 商人处售价（0 表示非卖品），desc 显示在商店和暂停面板里。<br>注意：公主初始装备 / 铁匠任务按 id 引用 <span class="mini">d_princess、r_royal、w_broken、w_iron</span>，改这几个的 id 会导致开局装备或修枪失效。<br>保存：第一次点「保存到 js/items.js」会让你选择一次项目文件夹（含 main.html、js 的那层），之后直接覆盖 js/items.js；main.html 里没有 items.js 的 &lt;script&gt; 标签时会自动补上。改完刷新 main.html 即可生效。</div>
+    <div class="tip">数据说明：hp = 血量上限增减（颗心），atk = 攻击力增减，price = 商人处售价（0 表示非卖品），desc 显示在商店和暂停面板里。<br>注意：公主初始装备 / 铁匠任务按 id 引用 <span class="mini">d_princess、r_royal、w_broken、w_iron</span>，改这几个的 id 会导致开局装备或修枪失效。<br>保存：第一次点「保存到 js/items.js」会让你选择一次项目文件夹（含 index.html、js 的那层），之后直接覆盖 js/items.js；index.html 里没有 items.js 的 &lt;script&gt; 标签时会自动补上。改完刷新 index.html 即可生效。</div>
   </div>
 </div>
 <script src="js/items.js"></script>
@@ -392,7 +392,7 @@
       if (perm !== 'granted') d = null;
     }
     if (!d) {
-      setStat('请选择项目文件夹（包含 main.html、js 的那层）…');
+      setStat('请选择项目文件夹（包含 index.html、js 的那层）…');
       d = await window.showDirectoryPicker({ mode: 'readwrite', id: 'prindash-project' });
       await handleStore('__root__', d);
     }
@@ -405,10 +405,10 @@
     await w.write(text);
     await w.close();
   }
-  // 确保 main.html 里有 js/items.js 的 script 标签（没有就插在 js/story.js 或 js/world.js 之前）
+  // 确保 index.html 里有 js/items.js 的 script 标签（没有就插在 js/story.js 或 js/world.js 之前）
   async function ensureScript(d) {
     try {
-      const fh = await d.getFileHandle('main.html');
+      const fh = await d.getFileHandle('index.html');
       const html = await (await fh.getFile()).text();
       if (html.indexOf('js/items.js') >= 0) return 'exists';
       const tag = '<script src="js/items.js"></' + 'script>';
@@ -442,7 +442,7 @@
       const jsDir = await d.getDirectoryHandle('js', { create: true });
       await writeFileTo(jsDir, 'items.js', text);
       const r = await ensureScript(d);
-      const note = r === 'added' ? '，并在 main.html 里补上了 <script> 标签' : (r === 'exists' ? '' : '；没找到 main.html，未检查 script 标签（请确认选的是项目根文件夹）');
+      const note = r === 'added' ? '，并在 index.html 里补上了 <script> 标签' : (r === 'exists' ? '' : '；没找到 index.html，未检查 script 标签（请确认选的是项目根文件夹）');
       setStat('已保存并覆盖：js/items.js' + note + '（' + new Date().toLocaleTimeString() + '）');
     } catch (e) {
       if (e && (e.name === 'AbortError' || e.name === 'NotAllowedError')) { setStat('已取消保存'); return; }

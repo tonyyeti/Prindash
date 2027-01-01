@@ -175,7 +175,7 @@
     <div id="npcPv"></div>
     <div class="lab">导出文本（保存时会写入 js/npcs.js）</div>
     <textarea id="out" readonly></textarea>
-    <div class="tip">「事件检测 / 物品检测」可以多选，勾选的必须<b>全部满足</b>才算命中；同一段里不勾任何一项表示不限制。对话段先在带条件的段里按从上到下顺序找第一段命中的；带条件的都没命中时，才用第一段无条件的（什么都不勾）兜底；连无条件段也没有时 NPC 只说“……”。<br>「触发」是最后一句确认后执行的行动：<span class="mini-t">仅对话</span> / <span class="mini-t">打开商店</span>（商人：出售装备和道具，全部在同一页）/ <span class="mini-t">把铁砧交给他</span>（铁匠修枪：把破损铁枪修成铁枪）。<br>台词每行「NPC / 主角」旁的表情下拉，可以选择这一句说话方的差分立绘（默认平静；主角表情跟随当前主角）。没有对应差分时游戏自动回退平静。<br>「对话框 / 提示预览」会跟随当前选中的对话段和台词，点某一行或聚焦输入框即可切换；可切换预览主角，NPC 立绘使用当前编辑中的主立绘 / 差分，石碑空白时按游戏里的程序立绘预览。<br>立绘：点左上「立绘（48×60）」切到立绘页，7 个表情按钮可分别编辑（平静 = 主立绘，另有生气 / 开心 / 害怕 / 疼痛 / 大吼 / 伤心）；「从主立绘复制到当前差分」可快速起稿。<br>说明：浪人（主角模板 tmpl=ronin）与 NPC 对话只显示固定寒暄，不走对话段；铁匠修好铁枪后会按「铁枪已修好（forged）」事件重新选段显示台词。石碑不使用差分立绘。<br>保存：第一次点「保存到 js/npcs.js」会让你选择一次项目文件夹（含 main.html、js 的那层），之后直接覆盖 js/npcs.js；main.html 里没有 npcs.js 的 &lt;script&gt; 标签时会自动补上。改完刷新 main.html 即可生效。</div>
+    <div class="tip">「事件检测 / 物品检测」可以多选，勾选的必须<b>全部满足</b>才算命中；同一段里不勾任何一项表示不限制。对话段先在带条件的段里按从上到下顺序找第一段命中的；带条件的都没命中时，才用第一段无条件的（什么都不勾）兜底；连无条件段也没有时 NPC 只说“……”。<br>「触发」是最后一句确认后执行的行动：<span class="mini-t">仅对话</span> / <span class="mini-t">打开商店</span>（商人：出售装备和道具，全部在同一页）/ <span class="mini-t">把铁砧交给他</span>（铁匠修枪：把破损铁枪修成铁枪）。<br>台词每行「NPC / 主角」旁的表情下拉，可以选择这一句说话方的差分立绘（默认平静；主角表情跟随当前主角）。没有对应差分时游戏自动回退平静。<br>「对话框 / 提示预览」会跟随当前选中的对话段和台词，点某一行或聚焦输入框即可切换；可切换预览主角，NPC 立绘使用当前编辑中的主立绘 / 差分，石碑空白时按游戏里的程序立绘预览。<br>立绘：点左上「立绘（48×60）」切到立绘页，7 个表情按钮可分别编辑（平静 = 主立绘，另有生气 / 开心 / 害怕 / 疼痛 / 大吼 / 伤心）；「从主立绘复制到当前差分」可快速起稿。<br>说明：浪人（主角模板 tmpl=ronin）与 NPC 对话只显示固定寒暄，不走对话段；铁匠修好铁枪后会按「铁枪已修好（forged）」事件重新选段显示台词。石碑不使用差分立绘。<br>保存：第一次点「保存到 js/npcs.js」会让你选择一次项目文件夹（含 index.html、js 的那层），之后直接覆盖 js/npcs.js；index.html 里没有 npcs.js 的 &lt;script&gt; 标签时会自动补上。改完刷新 index.html 即可生效。</div>
   </div>
 </div>
 <script src="js/items.js"></script>
@@ -1119,7 +1119,7 @@
       if (perm !== 'granted') d = null;
     }
     if (!d) {
-      setStat('请选择项目文件夹（包含 main.html、js 的那层）…');
+      setStat('请选择项目文件夹（包含 index.html、js 的那层）…');
       d = await window.showDirectoryPicker({ mode: 'readwrite', id: 'prindash-project' });
       await handleStore('__root__', d);
     }
@@ -1132,10 +1132,10 @@
     await w.write(text);
     await w.close();
   }
-  // 确保 main.html 里有 js/npcs.js 的 script 标签（没有就插在 heroes.js / monsters.js / world.js 之前）
+  // 确保 index.html 里有 js/npcs.js 的 script 标签（没有就插在 heroes.js / monsters.js / world.js 之前）
   async function ensureScript(d) {
     try {
-      const fh = await d.getFileHandle('main.html');
+      const fh = await d.getFileHandle('index.html');
       const html = await (await fh.getFile()).text();
       if (html.indexOf('js/npcs.js') >= 0) return 'exists';
       const tag = '<script src="js/npcs.js"></' + 'script>';
@@ -1169,7 +1169,7 @@
       const jsDir = await d.getDirectoryHandle('js', { create: true });
       await writeFileTo(jsDir, 'npcs.js', text);
       const r = await ensureScript(d);
-      const note = r === 'added' ? '，并在 main.html 里补上了 <script> 标签' : (r === 'exists' ? '' : '；没找到 main.html，未检查 script 标签（请确认选的是项目根文件夹）');
+      const note = r === 'added' ? '，并在 index.html 里补上了 <script> 标签' : (r === 'exists' ? '' : '；没找到 index.html，未检查 script 标签（请确认选的是项目根文件夹）');
       setStat('已保存并覆盖：js/npcs.js' + note + '（' + new Date().toLocaleTimeString() + '）');
     } catch (e) {
       if (e && (e.name === 'AbortError' || e.name === 'NotAllowedError')) { setStat('已取消保存'); return; }

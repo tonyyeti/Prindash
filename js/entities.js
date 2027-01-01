@@ -185,8 +185,14 @@
   const FLAME_SPEED = 250;   // 火焰弹速度（像素/秒）
   const FLAME_R = 7;         // 火焰弹命中半径
   const FLAME_MARGIN = 10;   // 火焰弹射程比当前可见区域边缘再短一点（像素）
+  const FLAME_MUZZLE = 8;    // 火焰弹发射点：主角前方 8px（瞄准线也按这个枪口计算）
+  const ULT_REACH = 76;      // 终结突刺完全伸出时枪尖到主角的距离（判定 tipD = 26 + 50，绘制 len + 7 = 19 + 50 + 7）
+  const SHURIKEN_SPEED = 330; // 浪人「螺旋手里剑」飞行速度（像素/秒）
+  const SHURIKEN_LIFE = 1.8;  // 螺旋手里剑存活时长（秒）
+  const SHURIKEN_MUZZLE = 8;  // 螺旋手里剑发射点：主角前方 8px
   const REGEN_T = 15;        // 钢铁之心回血间隔（秒）
   const AOE_R = 46;          // 十字斩 / 荆棘的作用半径
+  const AIR_HIT_PAD = 4;     // 空中敌人（黄蜂 / 魔眼 / 蝙蝠等）额外受击余量（像素）：影子 + 浮空本体双判定之外再略微放宽
   // 黑骑士（knight 模板）挥砍攻击：蓄力 → 挥砍 → 硬直
   const KNIGHT_WINDUP = 0.45, KNIGHT_SLASH = 0.24, KNIGHT_REST = 0.55, KNIGHT_REACH = 32, KNIGHT_HALF = 1.15;
   // 咏唱者（caster 模板）：保持中距离 → 蓄力 → 向四周放射一圈慢速弹丸 → 收招
@@ -198,10 +204,16 @@
   // 盾卫（shield 模板）：举盾推进（正面减伤）→ 近身蓄力盾击 → 收盾硬直（破绽）
   const SHIELD_WINDUP = 0.4, SHIELD_BASH = 0.22, SHIELD_REST = 0.75, SHIELD_REACH = 26, SHIELD_HALF = 1.0;
   // 章鱼怪（octopus 模板）：只在水面活动，主角靠近时游向安全水域，拉开距离后喷石头
-  const OCTO_FLEE_DIST = 46, OCTO_SAFE_DIST = 62, OCTO_SPIT_T = 0.32, OCTO_STONE_SPEED = 80, OCTO_SWIM = 1.75;
+  // 逃离能力削弱：更晚开始后撤（38，原 46）、更早停下（50，原 62），后撤游速倍率也更低（1.35，原 1.75）
+  const OCTO_FLEE_DIST = 38, OCTO_SAFE_DIST = 50, OCTO_SPIT_T = 0.32, OCTO_STONE_SPEED = 80, OCTO_SWIM = 1.35;
   const OCTO_STONE_LIFE = 3.2 * 2 / 3;   // 石头飞行距离比原来（3.2 秒 × 80）减少 1/3，约 170.7px
   const OCTO_STONE_RANGE = OCTO_STONE_SPEED * OCTO_STONE_LIFE;
   const WATER_SINK = 0.75;   // 身体区域落在水面上的比例达到这个值才算“落水”（只在岸边沾到一点水不算）
+  const WATER_INV_T = 2.0;       // 落水扣血后的无敌时间（普通受击为 1 秒）
+  const WATER_SHORE_MARGIN = 8;  // 落水复活点周围希望留出的干地余量（像素）
+  const WATER_SHORE_STEP = 4;    // 复活点朝远离落水方向逐级内移的步长
+  const WATER_SHORE_MAX = 24;    // 复活点最远内移距离（再远找不到合适位置就退回原安全点）
+  const FALL_GUARD_DOT = 0.5;    // 复位保护：当前方向与掉落时方向的夹角超过 60° 就算“换了方向”，解除保护
   const BUBBLE_N = 2;        // 珍珠头冠：每次攻击（普攻 / 冲刺 / 终结突刺，空挥或命中）都只冒 2 个泡泡
 
   function angDiff(a, b) {
@@ -209,6 +221,15 @@
     if (d > Math.PI) d -= TAU;
     if (d < -Math.PI) d += TAU;
     return d;
+  }
+
+  // 敌人的受击中心：地面敌人只有本体 / 影子重合的一个点；空中敌人同时返回地面投影（影子上方）
+  // 与浮空本体（e.y - e.z）两个点，和火焰弹的 groundHit / airHit 双重判定一致。
+  // 普通攻击、冲刺、终结突刺、十字斩 / 荆棘、手里剑、火焰弹都共用这个列表。
+  function enemyHitPoints(e) {
+    if (!e) return [];
+    if (e.t && e.t.air) return [{ x: e.x, y: e.y }, { x: e.x, y: e.y - (e.z || 0) }];
+    return [{ x: e.x, y: e.y }];
   }
 
   // 章鱼怪后退方向：在周围 16 个方向里挑“更远离主角、周围水面更开阔”的可走水域；找不到就返回 null
@@ -233,8 +254,8 @@
     return best;
   }
 
-  // 火焰弹的射程：从枪口沿方向到相机可见区域边缘的距离，再向内收 FLAME_MARGIN 像素
-  function flameRange(x, y, dx, dy) {
+  // 从点 (x,y) 沿方向到相机可见区域边缘的距离（像素）：用于技能射程 / 瞄准线
+  function viewEdgeRange(x, y, dx, dy) {
     const sx = x - G.world.cam.x, sy = y - G.world.cam.y;
     let r = Infinity;
     if (dx > 0.0001) r = Math.min(r, (G.W - sx) / dx);
@@ -242,7 +263,11 @@
     if (dy > 0.0001) r = Math.min(r, (G.H - sy) / dy);
     else if (dy < -0.0001) r = Math.min(r, sy / -dy);
     if (!isFinite(r)) r = 0;
-    return Math.max(0, r - FLAME_MARGIN);
+    return r;
+  }
+  // 火焰弹的射程：从枪口沿方向到相机可见区域边缘的距离，再向内收 FLAME_MARGIN 像素
+  function flameRange(x, y, dx, dy) {
+    return Math.max(0, viewEdgeRange(x, y, dx, dy) - FLAME_MARGIN);
   }
   const ease = (t) => 1 - (1 - t) * (1 - t);
 
@@ -426,7 +451,13 @@
       this.isPlayer = true;
       this.air = false;
       this.visSurf = 0;                                 // 平滑后的视觉台面高度，避免上下高台时瞬移
-      this.safeX = x; this.safeY = y; this.safeZ = 0;   // 最近一次站立的安全点（落水后回到这里）
+      this.safeX = x; this.safeY = y; this.safeZ = 0;   // 最近一次站立的安全点（落水后从这里再往内陆挪一点复活）
+      // 落水 / 落坑复位后的“按原方向不会立刻再掉进去”保护：noHazard 为 true 时水面 / 深坑暂时当墙（见 world.collides）
+      this.fallGuard = false; this.fallGuardX = 0; this.fallGuardY = 0; this.noHazard = false;
+      this.fallGuardHX = 0; this.fallGuardHY = 0; this.fallGuardRX = 0; this.fallGuardRY = 0;
+      this.fallGuardToward = false;
+      this.lastMoveX = 0; this.lastMoveY = 0;
+      this.pitGuardX = 0; this.pitGuardY = 0;
       this.hp = 5; this.maxHp = 5; this.inv = 0;
       this.facing = Math.PI / 2;
       this.aim = Math.PI / 2;      // 普通攻击方向
@@ -546,6 +577,7 @@
       }
       let mx = inp.axisX(), my = inp.axisY();
       const ml = Math.hypot(mx, my);
+      this.updateFallGuard(mx, my, ml);
       // 楼梯：站在楼梯南侧朝北走（爬上去）或北侧朝南走（爬下去）→ 进入楼梯状态（打断挥击 / 冲刺 / 祈祷等）；
       // 之后由玩家按 W/S 手动上下爬（速度同地面行走），楼梯上不能攻击 / 冲刺 / 跳跃
       if (!this.onStairs && this.dashT <= 0 && this.ultiT <= 0 && ml > 0 && Math.abs(mx) < 0.5 && Math.abs(my) > 0.5 && G.world.findClimb) {
@@ -606,13 +638,24 @@
         mx /= ml;
         my /= ml;
         this.facing = Math.atan2(my, mx);
+        this.lastMoveX = mx; this.lastMoveY = my;
+      } else {
+        this.lastMoveX = 0; this.lastMoveY = 0;
       }
+      // 手柄瞄准：按住 LT/RT 时右摇杆控制朝向（技能 / 攻击方向），左摇杆仍可移动
+      const gpAim = inp.gamepadAimAngle();
+      if (gpAim !== null) this.facing = gpAim;
+      // 鼠标在画布上活动过时，主角平时也朝光标方向；移动不再覆盖这个朝向。
+      // 手柄瞄准（上面）和锁定输入期间 aimAngle 返回 null / 手柄角度，不会破坏原有手柄操作。
+      const cursorAim = inp.aimAngle(this.x, this.y - 4, G.world.cam);
+      if (cursorAim !== null) this.facing = cursorAim;
       if (this.swingT > 0 && this.ultiT <= 0) this.facing = this.aim;   // 挥击期间面向攻击方向
 
       // 冲刺：朝光标方向（光标未进过画布时退回移动方向），霸体 + 免伤，撞到敌人造成伤害
       // 公主初始不会冲刺，需通过冲刺试炼解锁（canDash）；连续冲刺次数 = dashLeft（初始 1 次，解锁「连续冲刺」能力后 2 次）
-      if ((inp.keyDash() || inp.mouseDash()) && this.canDash && this.dashT <= 0 && this.ultiT <= 0 && this.dashLeft > 0) {
-        let ang = inp.aimAngle(this.x, this.y - 4, G.world.cam);
+      if (inp.dashPressed() && this.canDash && this.dashT <= 0 && this.ultiT <= 0 && this.dashLeft > 0) {
+        let ang = inp.dashAngle();   // 手柄右摇杆：朝右摇杆方向冲刺
+        if (ang === null) ang = inp.aimAngle(this.x, this.y - 4, G.world.cam);
         if (ang === null) ang = ml > 0 ? Math.atan2(my, mx) : this.facing;
         this.ddx = Math.cos(ang);
         this.ddy = Math.sin(ang);
@@ -625,6 +668,7 @@
         this.dashCd = (this.dashLeft <= 0 && this.z <= G.world.surface(this) + 0.01) ? DASH_RECHARGE : 0;   // 地面用完最后一次 → 等冷却；空中用完 → 等落地
         this.inv = Math.max(this.inv, this.dashTime + 0.1);
         this.hitSet.clear();
+        this.clearFallGuard();   // 主动冲刺 = 新的操作：解除复位后的防再入保护，落地时仍按正常规则判定落水 / 落坑
         G.audio.dash();
         G.particles.burst(this.x, this.y + 3, 6, { speed: 40, life: 0.3, color: [PAL.e, PAL.E] });
         // 珍珠头冠：冲刺（不管有没有撞到敌人）冒 2 个泡泡
@@ -675,11 +719,11 @@
 
       // 火焰挂坠：E「火焰弹」向光标方向发射，消耗 1 点冲刺能量；伤害 = 当前攻击力
       // 射程为当前可见区域边缘再向内收一点，抵达边缘后熄灭
-      if (inp.skillEPressed() && F.flame && this.dashT <= 0 && this.ultiT <= 0 && game.energy >= FLAME_COST) {
+      if ((inp.skillEKeyboardPressed() || inp.skillEGamepadReleased()) && F.flame && this.dashT <= 0 && this.ultiT <= 0 && game.energy >= FLAME_COST) {
         let ang = inp.aimAngle(this.x, this.y - 4, G.world.cam);
         if (ang === null) ang = this.facing;
         const dx = Math.cos(ang), dy = Math.sin(ang);
-        const mx = this.x + dx * 8, my = this.y - 4 + dy * 8;
+        const mx = this.x + dx * FLAME_MUZZLE, my = this.y - 4 + dy * FLAME_MUZZLE;
         const range = flameRange(mx, my, dx, dy);
         if (range > 0) {
           game.energy -= FLAME_COST;
@@ -719,7 +763,7 @@
           game.energy -= 5;
           this.facing = ang;
           this.swingT = 0;
-          game.thrown.push({ x: this.x + Math.cos(ang) * 8, y: this.y - 4 + Math.sin(ang) * 8, ang: ang, t: 0, life: 1.8, hit: new Set() });
+          game.thrown.push({ x: this.x + Math.cos(ang) * SHURIKEN_MUZZLE, y: this.y - 4 + Math.sin(ang) * SHURIKEN_MUZZLE, ang: ang, t: 0, life: SHURIKEN_LIFE, speed: SHURIKEN_SPEED, hit: new Set() });
           G.audio.swing();
           G.audio.dash();
           game.shake(3);
@@ -766,6 +810,7 @@
       // 跳跃：站在地面或高台上都能起跳（空格）
       if (inp.jumpPressed() && this.z <= gz + 0.01 && this.dashT <= 0 && this.ultiT <= 0) {
         this.vz = JUMP_V;
+        this.clearFallGuard();   // 主动起跳 = 新的操作：解除复位后的防再入保护
         G.audio.jump();
         G.particles.burst(this.x, this.y + 3, 4, { speed: 34, life: 0.25, color: [PAL.e, PAL.S] });
       }
@@ -827,9 +872,9 @@
       this.walkT = Math.hypot(this.vx, this.vy) > 20 ? this.walkT + dt : 0;
 
       // 离地判定（相对脚下表面）与落水 / 掉坑判定：几乎整个人都进到水里（身体区域 ≥ WATER_SINK 落在水面）且不在冲刺中
-      // → 扣血并回到岸边（三叉戟可涉水）；只在岸边浅水区沾到一点水不会受伤，可以沿着水边走动
-      // 冲刺中不会落水，但冲刺结束停在水面上会正常落水并扣 1 颗心（落水是环境伤害，不因冲刺 / 受击后的无敌时间而免除）
-      // 洞穴深坑同理：整个人都在坑上且不在冲刺中 → 掉下去、扣 1 颗心并回到最近的安全点（三叉戟不能涉坑）
+      // → 回到离岸边稍远的安全处；不在无敌时间内时扣 1 颗心并获得 WATER_INV_T 秒无敌（三叉戟可涉水）
+      // 无敌时间内再次落水只传送回岸边、不扣血也不重置无敌；只在岸边浅水区沾到一点水不会受伤，可以沿着水边走动
+      // 冲刺中不会落水；洞穴深坑同理：整个人都在坑上且不在冲刺中 → 掉下去、扣 1 颗心并回到最近的安全点（三叉戟不能涉坑）
       const surf = G.world.surface(this);
       this.air = this.z > surf + 0.5;
       if (Math.abs(this.z - surf) < 0.01) {
@@ -868,15 +913,19 @@
         const tipY = this.y + Math.sin(aim) * tipD;
         for (const e of game.enemies) {
           if (e.dead || this.hitSet.has(e) || F.steel) continue;
-          const bodyHit = Math.abs(e.x - this.x) < (e.w + this.w) / 2 + DASH_PAD &&
-                          Math.abs(e.y - this.y) < (e.h + this.h) / 2 + DASH_PAD;
-          const tipHit = this.tmpl === 'princess' &&
-                         Math.abs(e.x - tipX) < e.w / 2 + 5 && Math.abs(e.y - tipY) < e.h / 2 + 5;
-          if (!bodyHit && !tipHit) continue;
-          // 空中敌人只能在空中冲刺时命中；地面敌人按 z 区间重叠判定（忍者鞋空中冲刺可无视）
-          if (e.t.air) {
-            if (!this.air) continue;
-          } else if (!(F.ninja && this.air) && !(e.z + (e.floor || 0) < this.z + P_HZ + 8 && e.z + (e.floor || 0) + e.hz > this.z - 4)) continue;
+          // 空中敌人按「影子 + 浮空本体」两个中心判定，并额外放宽一点受击余量；地面敌人仍只有一个中心
+          const airPad = e.t.air ? AIR_HIT_PAD : 0;
+          let hit = false;
+          for (const pt of enemyHitPoints(e)) {
+            const bodyHit = Math.abs(pt.x - this.x) < (e.w + this.w) / 2 + DASH_PAD + airPad &&
+                            Math.abs(pt.y - this.y) < (e.h + this.h) / 2 + DASH_PAD + airPad;
+            const tipHit = this.tmpl === 'princess' &&
+                           Math.abs(pt.x - tipX) < e.w / 2 + 5 + airPad && Math.abs(pt.y - tipY) < e.h / 2 + 5 + airPad;
+            if (bodyHit || tipHit) { hit = true; break; }
+          }
+          if (!hit) continue;
+          // 空中敌人不再要求主角离地（影子和本体都能打到）；地面敌人按 z 区间重叠判定（忍者鞋空中冲刺可无视）
+          if (!e.t.air && !(F.ninja && this.air) && !(e.z + (e.floor || 0) < this.z + P_HZ + 8 && e.z + (e.floor || 0) + e.hz > this.z - 4)) continue;
           this.hitSet.add(e);
           game.hitEnemy(e, this.x, this.y, this.dashDmg(e), 'dash');
         }
@@ -902,23 +951,27 @@
         if (!(isSpear && this.swingHit.size > 0)) {
           for (const e of game.enemies) {
             if (e.dead || this.swingHit.has(e)) continue;
-            let hit;
-            if (isSpear) {
-              hit = Math.abs(e.x - tipX) < e.w / 2 + 5 && Math.abs(e.y - tipY) < e.h / 2 + 5;
-              if (!hit) hit = Math.abs(e.x - this.x) < (e.w + this.w) / 2 + 4 && Math.abs(e.y - this.y) < (e.h + this.h) / 2 + 4;
-            } else if (this.sweep) {
-              // 横劈：身前大扇形，范围比突刺更宽
-              const dx = e.x - this.x, dy = e.y - this.y;
-              hit = Math.hypot(dx, dy) < 34 + e.w / 2 && Math.abs(angDiff(Math.atan2(dy, dx), cur)) < 0.95;
-            } else {
-              const dx = e.x - this.x, dy = e.y - this.y;
-              hit = Math.hypot(dx, dy) < REACH + e.w / 2 && Math.abs(angDiff(Math.atan2(dy, dx), cur)) < 0.9;
+            // 空中敌人按「影子 + 浮空本体」两个中心判定，并额外放宽一点受击余量；地面敌人仍只有一个中心
+            const airPad = e.t.air ? AIR_HIT_PAD : 0;
+            let hit = false;
+            for (const pt of enemyHitPoints(e)) {
+              let h;
+              if (isSpear) {
+                h = Math.abs(pt.x - tipX) < e.w / 2 + 5 + airPad && Math.abs(pt.y - tipY) < e.h / 2 + 5 + airPad;
+                if (!h) h = Math.abs(pt.x - this.x) < (e.w + this.w) / 2 + 4 + airPad && Math.abs(pt.y - this.y) < (e.h + this.h) / 2 + 4 + airPad;
+              } else if (this.sweep) {
+                // 横劈：身前大扇形，范围比突刺更宽
+                const dx = pt.x - this.x, dy = pt.y - this.y;
+                h = Math.hypot(dx, dy) < 34 + e.w / 2 + airPad && Math.abs(angDiff(Math.atan2(dy, dx), cur)) < 0.95;
+              } else {
+                const dx = pt.x - this.x, dy = pt.y - this.y;
+                h = Math.hypot(dx, dy) < REACH + e.w / 2 + airPad && Math.abs(angDiff(Math.atan2(dy, dx), cur)) < 0.9;
+              }
+              if (h) { hit = true; break; }
             }
             if (!hit) continue;
-            // 空中敌人只能在空中命中；地面敌人按 z 区间重叠判定
-            if (e.t.air) {
-              if (!this.air) continue;
-            } else if (!(e.z + (e.floor || 0) < this.z + P_HZ + 8 && e.z + (e.floor || 0) + e.hz > this.z - 4)) continue;
+            // 空中敌人不再要求主角离地（影子和本体都能打到）；地面敌人按 z 区间重叠判定
+            if (!e.t.air && !(e.z + (e.floor || 0) < this.z + P_HZ + 8 && e.z + (e.floor || 0) + e.hz > this.z - 4)) continue;
             if (isSpear) {
               // 突刺只命中一个：先记下范围内最近的敌人，循环结束后再结算
               const d2 = Math.hypot(e.x - this.x, e.y - this.y);
@@ -944,9 +997,15 @@
         const ax = Math.cos(this.ultiAim), ay = Math.sin(this.ultiAim);
         for (const e of game.enemies) {
           if (e.dead || this.ultiHit.has(e)) continue;
-          const dx = e.x - this.x, dy = e.y - this.y;
-          const along = dx * ax + dy * ay, perp = Math.abs(-dx * ay + dy * ax);
-          if (along < -6 || along > tipD + e.w / 2 || perp > e.w / 2 + 8) continue;
+          // 空中敌人的光刃沿「影子 + 浮空本体」两个中心都判定，并额外放宽一点受击余量
+          const airPad = e.t.air ? AIR_HIT_PAD : 0;
+          let hit = false;
+          for (const pt of enemyHitPoints(e)) {
+            const dx = pt.x - this.x, dy = pt.y - this.y;
+            const along = dx * ax + dy * ay, perp = Math.abs(-dx * ay + dy * ax);
+            if (along >= -6 && along <= tipD + e.w / 2 + airPad && perp <= e.w / 2 + 8 + airPad) { hit = true; break; }
+          }
+          if (!hit) continue;
           if (!e.t.air && !(e.z + (e.floor || 0) < this.z + P_HZ + 8 && e.z + (e.floor || 0) + e.hz > this.z - 4)) continue;
           this.ultiHit.add(e);
           game.hitEnemy(e, this.x, this.y, this.dmg * 2, 'ulti');
@@ -986,19 +1045,95 @@
       return this.atkDmg(e) + (F.windBlade ? 1 : 0);
     }
 
+    // 落水 / 落坑复位后的防再入保护：记录掉落时按着的移动方向。复位后若还按着同一个方向，
+    // 水面 / 深坑暂时当墙挡住（能走到岸边停住，不会立刻又掉进去）；松开、明显转向、起跳或冲刺后解除。
+    armFallGuard(dx, dy, hx, hy) {
+      const m = Math.hypot(dx, dy);
+      if (m < 0.01) { this.clearFallGuard(); return; }
+      this.fallGuard = true;
+      this.fallGuardX = dx / m; this.fallGuardY = dy / m;
+      this.fallGuardHX = hx; this.fallGuardHY = hy;
+      this.fallGuardRX = this.x; this.fallGuardRY = this.y;
+      // 掉落时的方向是不是指着危险点（朝水里 / 坑里）。朝危险点的方向要一直保护到松开 / 转向 / 跳跃 / 冲刺；
+      // 朝岸边 / 侧面的方向只要走出明显距离就自动解除，不会带着保护走遍整张图
+      this.fallGuardToward = ((hx - this.x) * dx + (hy - this.y) * dy) > 0;
+      this.noHazard = true;
+    }
+    clearFallGuard() {
+      this.fallGuard = false; this.noHazard = false;
+      this.fallGuardX = 0; this.fallGuardY = 0;
+    }
+    updateFallGuard(mx, my, ml) {
+      if (!this.fallGuard) return;
+      if (this.z > G.world.surface(this) + 0.5) { this.clearFallGuard(); return; }   // 离地（跳起 / 被平台带起）就解除
+      if (ml < 0.01) { this.clearFallGuard(); return; }                              // 松开方向键
+      // 朝岸边 / 侧面的方向：已经走出了明显距离（例如被敌人撞进水里、复位时却按着朝岸上的方向）就解除保护
+      if (!this.fallGuardToward) {
+        const dNow = Math.hypot(this.x - this.fallGuardHX, this.y - this.fallGuardHY);
+        const dStart = Math.hypot(this.fallGuardRX - this.fallGuardHX, this.fallGuardRY - this.fallGuardHY);
+        if (dNow > dStart + WATER_SHORE_MAX) { this.clearFallGuard(); return; }
+      }
+      const nx = mx / ml, ny = my / ml;
+      if (nx * this.fallGuardX + ny * this.fallGuardY < FALL_GUARD_DOT) this.clearFallGuard();   // 明显转向 / 反向
+    }
+
+    // 落水 / 落坑的复活点：从最近一次站立的安全点出发，朝远离危险点的方向逐级往内陆挪，
+    // 直到身体周围留出一圈干地余量（WATER_SHORE_MARGIN 内没有水面 / 深坑），不会一复活又贴着岸边滑下去；
+    // 找不到“周围完全无危险”的位置时，退回向内挪得最远、但仍可站立的位置；一个都没有才退回原安全点。
+    respawnSpot(wx, wy) {
+      const base = { x: this.safeX, y: this.safeY, z: this.safeZ };
+      const len = Math.hypot(base.x - wx, base.y - wy);
+      if (len < 0.01) return base;   // 极端情况（落水点与安全点重合）：不挪动
+      const ux = (base.x - wx) / len, uy = (base.y - wy) / len;
+      const T = G.TILE;
+      const wf = (x, y) => G.world.waterRatio(x, y - 2, 10, 12);
+      const pf = (x, y) => G.world.pitRatio(x, y, 10, 10);
+      const clearShore = (x, y) => {
+        const x0 = Math.floor((x - this.w / 2 - WATER_SHORE_MARGIN) / T);
+        const x1 = Math.floor((x + this.w / 2 + WATER_SHORE_MARGIN - 0.001) / T);
+        const y0 = Math.floor((y - this.h / 2 - WATER_SHORE_MARGIN) / T);
+        const y1 = Math.floor((y + this.h / 2 + WATER_SHORE_MARGIN - 0.001) / T);
+        for (let ty = y0; ty <= y1; ty++) {
+          for (let tx = x0; tx <= x1; tx++) {
+            const t = G.world.tileAt(tx, ty);
+            if (t === G.world.T.WATER || t === G.world.T.CAVE_PIT) return false;
+          }
+        }
+        return true;
+      };
+      let fallback = null;
+      for (let d = 0; d <= WATER_SHORE_MAX; d += WATER_SHORE_STEP) {
+        const x = base.x + ux * d, y = base.y + uy * d;
+        const probe = { x: x, y: y, w: this.w, h: this.h, z: base.z, isPlayer: true };
+        if (G.world.collides(probe)) continue;
+        if (wf(x, y) !== 0 || pf(x, y) !== 0) continue;
+        // 必须和原安全点在同一层（高台上复活不能挪到崖边地面），也不落在会移动的浮动平台上
+        if (Math.abs(G.world.surface(probe) - base.z) > 0.01) continue;
+        const onPlat = !!(G.world.platformAt && G.world.platformAt(x, y))
+          || !!(G.world.T && G.world.tileAt(Math.floor(x / T), Math.floor(y / T)) === G.world.T.PLATFORM);
+        if (onPlat) continue;
+        fallback = { x: x, y: y, z: base.z };   // 窄条陆地等找不到“周围完全无危险”的位置时，退回能站的最远一格
+        if (clearShore(x, y)) return fallback;
+      }
+      return fallback || base;
+    }
+
     fallInWater(game) {
       const wx = this.x, wy = this.y;
-      this.x = this.safeX;
-      this.y = this.safeY;
-      this.z = this.safeZ;
+      const spot = this.respawnSpot(wx, wy);
+      const hurt = this.inv <= 0;   // 无敌时间内连续落水：不扣血
+      this.x = spot.x;
+      this.y = spot.y;
+      this.z = spot.z;
       this.vx = 0; this.vy = 0; this.vz = 0; this.kx = 0; this.ky = 0; this.dashT = 0;
+      this.armFallGuard(this.lastMoveX, this.lastMoveY, wx, wy);
       G.audio.splash();
       G.particles.burst(wx, wy, 16, { speed: 85, life: 0.5, color: [PAL.s, PAL.w, '#3d63b8'], size: 2 });
+      if (!hurt) return;   // 无敌时间内再次落水：只传送回岸边，不扣血、不重置 / 延长无敌
       game.hitStop(0.06);
       game.shake(4);
-      // 落水是环境伤害：即使身上还有冲刺免伤 / 受击无敌，也照样扣 1 颗心（与掉坑一致）
       this.hp--;
-      this.inv = Math.max(this.inv, 1.0);
+      this.inv = Math.max(this.inv, WATER_INV_T);
       G.audio.hurt();
       if (this.hp <= 0) game.die();
     }
@@ -1008,6 +1143,7 @@
       if (this.pitT > 0) return;
       this.pitT = PIT_FALL_T;
       this.pitX = this.x; this.pitY = this.y;
+      this.pitGuardX = this.lastMoveX; this.pitGuardY = this.lastMoveY;
       this.vx = 0; this.vy = 0; this.vz = 0; this.kx = 0; this.ky = 0; this.dashT = 0;
       this.swingT = 0; this.ultiT = 0; this.stealthT = 0;
       G.audio.splash();
@@ -1015,14 +1151,16 @@
       game.shake(2);
     }
 
-    // 掉落动画播完：回到最近的安全点、扣 1 颗心（粒子换成坑口的暗色尘土）
+    // 掉落动画播完：回到离坑边稍远的安全点、扣 1 颗心（粒子换成坑口的暗色尘土）
     finishPitFall(game) {
       const wx = this.pitX, wy = this.pitY;
+      const spot = this.respawnSpot(wx, wy);
       this.pitT = 0;
-      this.x = this.safeX;
-      this.y = this.safeY;
-      this.z = this.safeZ;
+      this.x = spot.x;
+      this.y = spot.y;
+      this.z = spot.z;
       this.vx = 0; this.vy = 0; this.vz = 0; this.kx = 0; this.ky = 0; this.dashT = 0;
+      this.armFallGuard(this.pitGuardX, this.pitGuardY, wx, wy);
       G.particles.burst(wx, wy, 16, { speed: 70, life: 0.45, color: ['#1a1410', '#4a3324', '#8a6440'], size: 2 });
       game.hitStop(0.06);
       game.shake(4);
@@ -1034,7 +1172,9 @@
 
     hurt(game, fx, fy, dmg) {
       // 冲刺中霸体 + 免伤、掉落动画期间也不会被敌人打到
-      if (this.inv > 0 || this.dashT > 0 || this.pitT > 0 || game.state !== 'play') return;
+      if (this.inv > 0 || this.dashT > 0 || this.pitT > 0 || game.state !== 'play'
+          || game.revealCut || (game.octoNest && (game.octoNest.phase === 'intro' || game.octoNest.phase === 'title'))) return;
+      this.clearFallGuard();   // 被击中就不再保留复位后的防再入保护，保证击退能正常把人打退
       const F = this.f || {};
       // 武士道指环：受击瞬间处在格挡窗口内 → 免疫该次伤害，并对周围敌人释放「十字斩」（伤害 = 攻击力 + 2）
       if (F.bushi && this.parryT > 0) {
@@ -1224,7 +1364,7 @@
   // 怪物数据来自 js/monsters.js 的 window.MONSTERS（可用 monsterEditor.html 可视化编辑）
   // 行为模板 ai：hop 追击·蹦跳 / brute 追击·蓄力冲撞 / wasp 悬停·蓄力俯冲 / eye 保持距离·远程弹幕 / knight 追击·蓄力挥砍
   // 新增：caster 保持中距离·咏唱环形弹幕 / lunge 追击·蓄力突刺 / bomber 贴近·自爆 / shield 举盾推进·盾击
-  // hz = 身体占用的 z 区间高度，zBase = 巡航高度，air = 空中敌人（只能在空中冲刺命中），aggro = 仇恨半径，xp = 击杀掉落的怪物碎片颗粒数
+  // hz = 身体占用的 z 区间高度，zBase = 巡航高度，air = 空中敌人（影子与浮空本体都有受击判定），aggro = 仇恨半径，xp = 击杀掉落的怪物碎片颗粒数
   // essence = 该怪物为「清空营地后掉落怪物精华」贡献的概率（百分比；营地总概率为营地编成里每只怪物的 essence 之和）
   const AI_COLORS = {
     hop: [PAL.n, PAL.g, PAL.w],
@@ -1291,7 +1431,7 @@
       this.aggro = false;
       this.survive = false;              // 生存模式：全图仇恨，不脱战（潜行期间仍会失去目标）
       this.vx = 0; this.vy = 0; this.kx = 0; this.ky = 0;
-      this.hp = t.hp; this.flash = 0; this.dead = false;
+      this.hp = t.hp; this.maxHp = t.hp; this.flash = 0; this.dead = false;
       this.z = t.zBase; this.zT = t.zBase; this.hz = t.hz;
       // 高台适配：floor = 脚下台面高度（地面 0 / 高台 CLIFF_H）。this.z 始终是「相对脚下地面的离地高度」，
       // 跨层级的判定（碰撞、命中、接触、弹丸）一律用绝对高度 this.z + this.floor；绘制仍只按 this.z 上移（高台顶面就画在逻辑格子里）
@@ -1808,10 +1948,6 @@
 
       if (this.ai === 'brute') {
         if (this.state === 'windup') G.text('!', ox - 3, oy - 27, PAL.y, { scale: 2, shadow: PAL.k });
-        if (this.hp < this.t.hp) {
-          G.px(ox - 7, oy - 16, 14, 3, PAL.k);
-          G.px(ox - 6, oy - 15, Math.ceil(12 * this.hp / this.t.hp), 1, PAL.r);
-        }
       } else if (this.ai === 'wasp' && this.state === 'windup') {
         G.text('!', ox - 3, oy - 50, PAL.y, { scale: 2, shadow: PAL.k });
       } else if (this.ai === 'knight') {
@@ -1887,6 +2023,14 @@
           drawSlash(ox, oy - 4 - lift, Math.atan2(this.cdy, this.cdx), Math.min(1, prog), this.seed > Math.PI ? 1 : -1);
         }
       }
+
+      // 所有普通怪物：掉血后头顶显示小血条（沿用巨汉原来的 14×3 样式）。Boss 仍使用底部的大血条。
+      if (!this.dead && this.hp > 0 && this.hp < this.maxHp) {
+        const by = Math.round(oy + this.h / 2 - s.h - lift) - 5;
+        const fw = Math.max(1, Math.min(12, Math.ceil(12 * this.hp / this.maxHp)));
+        G.px(ox - 7, by, 14, 3, PAL.k);
+        G.px(ox - 6, by + 1, fw, 1, PAL.r);
+      }
     }
   }
 
@@ -1899,7 +2043,9 @@
   // 过场期间锁定主角输入（Boss 击败后镜头去看梯子逐格出现、再移回来时用）
   const LOCKED_INP = {
     axisX: () => 0, axisY: () => 0, jumpPressed: () => false, attackPressed: () => false, prayHeld: () => false,
-    skillEPressed: () => false, ultimatePressed: () => false, keyDash: () => false, mouseDash: () => false, aimAngle: () => null
+    skillEPressed: () => false, skillEKeyboardPressed: () => false, skillEGamepadReleased: () => false,
+    ultimatePressed: () => false, keyDash: () => false, mouseDash: () => false,
+    dashPressed: () => false, dashAngle: () => null, gamepadAimAngle: () => null, aimAngle: () => null
   };
   // Boss 的精灵 / 参数来自 js/monsters.js 里 ai === 'boss' 的怪物条目（怪物编辑器 monsterEditor.html 可直接编辑），
   // 运行时由 MON_SPR 按 id 取烘焙好的帧（两帧走路，或任意帧数，绘制时按帧交替）
@@ -2744,4 +2890,26 @@
   G.DASH_DMG = DASH_DMG;
   G.drawSpear = drawSpear;
   G.P_HZ = P_HZ;
+  G.enemyHitPoints = enemyHitPoints;
+  G.AIR_HIT_PAD = AIR_HIT_PAD;
+  // 手柄/键盘技能瞄准线的长度：与主角实际出招距离一致（ang 为瞄准角度）
+  //   flame    火焰弹：从枪口 8px 处出发，飞到自己射程边缘（flameRange），从主角算起 = 8 + range
+  //   ulti     终结突刺：完全伸出时枪尖到主角 76px（和判定 / 绘制共用同一数值）
+  //   shuriken 螺旋手里剑：最多飞 330px/s × 1.8s，但在屏幕内只画到可见区域边缘
+  G.skillAimReach = function (p, kind, ang) {
+    if (!p) return 0;
+    const dx = Math.cos(ang), dy = Math.sin(ang);
+    const oy = p.y - 4;
+    if (kind === 'flame') {
+      const mx = p.x + dx * FLAME_MUZZLE, my = oy + dy * FLAME_MUZZLE;
+      const range = flameRange(mx, my, dx, dy);
+      return range > 0 ? FLAME_MUZZLE + range : 0;
+    }
+    if (kind === 'ulti') return ULT_REACH;
+    if (kind === 'shuriken') {
+      const mx = p.x + dx * SHURIKEN_MUZZLE, my = oy + dy * SHURIKEN_MUZZLE;
+      return SHURIKEN_MUZZLE + Math.min(SHURIKEN_SPEED * SHURIKEN_LIFE, viewEdgeRange(mx, my, dx, dy));
+    }
+    return 0;
+  };
 })();

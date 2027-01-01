@@ -93,6 +93,14 @@
       tone('triangle', 760, 220, 0.18, 0.32);
       noise(0.06, 0.25, 1600, 1, 'bandpass');
     },
+    burn() {
+      noise(0.24, 0.42, 1800, 0.9, 'bandpass');
+      tone('sawtooth', 190, 60, 0.2, 0.22);
+    },
+    ignite() {
+      tone('triangle', 360, 720, 0.13, 0.25);
+      tone('square', 540, 810, 0.1, 0.16, 0.07);
+    },
     swing() {
       noise(0.09, 0.42, 2200, 0.9, 'bandpass');
       tone('square', 540, 230, 0.07, 0.12);

@@ -105,12 +105,12 @@
     <div class="row"><label style="width:130px">怪物精华概率 %</label><input type="number" id="p-essence" min="0" max="100" step="1"></div>
     <div class="tip" style="margin-top:0">清空营地时的掉率 = 营地编成里每只怪物的这个概率相加（最多 100%）。</div>
     <div class="row" style="margin-top:4px">
-      <label style="width:auto"><input type="checkbox" id="p-air"> 空中敌人（只能在空中冲刺命中）</label>
+      <label style="width:auto"><input type="checkbox" id="p-air"> 空中敌人（影子与浮空本体都有受击判定）</label>
       <label style="width:auto"><input type="checkbox" id="p-undead"> 不死类（银枪额外伤害）</label>
     </div>
     <div class="lab">导出文本（保存时会写入 js/monsters.js）</div>
     <textarea id="out" readonly></textarea>
-    <div class="tip">保存：第一次点「保存到 js/monsters.js」会让你选择一次项目文件夹（含 main.html、js 的那层），之后直接覆盖 js/monsters.js；main.html 里没有 monsters.js 的 &lt;script&gt; 标签时会自动补上。新增怪物后，在 map 的 campTypes 里写上它的 id 即可在营地刷出。<br>「怪物精华概率 %」是清空营地后掉落怪物精华的贡献值；一个营地的总掉率把编成里每只怪物的概率相加（最多 100%）。<br>最后一条「盘踞在试炼洞穴的巨型洞穴蛛」是 Boss（ai = boss，70×50 两帧）：不进营地，由有 Boss 出生点（地图编辑器里的 Z 标记）的地图触发 Boss 战；在这里改它的名字、精灵、生命 / 速度 / 伤害 / 怪物碎片 / 体积等会直接作用到 Boss 战。<br>「癞蛤蟆大王」是另一种 Boss（ai = boss_toad，100×50 三帧：待机 / 张嘴抬臂 / 空中收腿，右前脚斜握金色三叉戟，在 map2.10 的 Boss 出生点触发）：会蓄力后飞上高空砸地；血量低于 10 时先跳进水里，停稳后召唤 3 只从天上落下的普通癞蛤蟆并喷射更大的石头；小癞蛤蟆全部被消灭后约 10 秒会再次召唤。在这里改它的精灵 / 名字 / 生命 / 速度 / 伤害 / 怪物碎片 / 体积同样会作用到战斗。</div>
+    <div class="tip">保存：第一次点「保存到 js/monsters.js」会让你选择一次项目文件夹（含 index.html、js 的那层），之后直接覆盖 js/monsters.js；index.html 里没有 monsters.js 的 &lt;script&gt; 标签时会自动补上。新增怪物后，在 map 的 campTypes 里写上它的 id 即可在营地刷出。<br>「怪物精华概率 %」是清空营地后掉落怪物精华的贡献值；一个营地的总掉率把编成里每只怪物的概率相加（最多 100%）。<br>最后一条「盘踞在试炼洞穴的巨型洞穴蛛」是 Boss（ai = boss，70×50 两帧）：不进营地，由有 Boss 出生点（地图编辑器里的 Z 标记）的地图触发 Boss 战；在这里改它的名字、精灵、生命 / 速度 / 伤害 / 怪物碎片 / 体积等会直接作用到 Boss 战。<br>「癞蛤蟆大王」是另一种 Boss（ai = boss_toad，100×50 三帧：待机 / 张嘴抬臂 / 空中收腿，右前脚斜握金色三叉戟，在 map2.10 的 Boss 出生点触发）：会蓄力后飞上高空砸地；血量低于 10 时先跳进水里，停稳后召唤 3 只从天上落下的普通癞蛤蟆并喷射更大的石头；小癞蛤蟆全部被消灭后约 10 秒会再次召唤。在这里改它的精灵 / 名字 / 生命 / 速度 / 伤害 / 怪物碎片 / 体积同样会作用到战斗。</div>
   </div>
 </div>
 <script src="js/monsters.js"></script>
@@ -372,7 +372,7 @@
     out.push('//   sw, sh  精灵画布尺寸（宽 × 高，像素格）；frames 里每帧都是 sw × sh 的字符网格');
     out.push("//   frames  动画帧：字符对应 gfx.js 的调色板（k 黑 w 白 l 肤 s 银 S 灰 b 蓝 … '.' 透明）");
     out.push('//   params  参数：hp 生命 / speed 速度 / dmg 接触伤害 / kb 被击退系数 / hz 身体 z 区间高度 /');
-    out.push('//           zBase 悬浮基准高度 / air 是否空中敌人（只能空中冲刺命中）/ aggro 仇恨半径 / xp 掉落怪物碎片 /');
+    out.push('//           zBase 悬浮基准高度 / air 是否空中敌人（影子与浮空本体都有受击判定）/ aggro 仇恨半径 / xp 掉落怪物碎片 /');
     out.push('//           essence 清空营地时贡献的怪物精华掉率（百分比，营地总概率为编成里各怪物相加，最多 100%）/');
     out.push('//           w,h 受击与碰撞体积 / undead 是否不死类（银枪额外伤害）');
     out.push('(window.MONSTERS = window.MONSTERS || []);');
@@ -441,7 +441,7 @@
       if (perm !== 'granted') dir = null;
     }
     if (!dir) {
-      setStat('请选择项目文件夹（包含 main.html、js 的那层）…');
+      setStat('请选择项目文件夹（包含 index.html、js 的那层）…');
       dir = await window.showDirectoryPicker({ mode: 'readwrite', id: 'prindash-project' });
       await handleStore('__dir__', dir);
     }
@@ -454,10 +454,10 @@
     await w.write(text);
     await w.close();
   }
-  // 确保 main.html 里有 js/monsters.js 的 script 标签
+  // 确保 index.html 里有 js/monsters.js 的 script 标签
   async function ensureScript(dir) {
     try {
-      const fh = await dir.getFileHandle('main.html');
+      const fh = await dir.getFileHandle('index.html');
       const html = await (await fh.getFile()).text();
       if (html.indexOf('js/monsters.js') >= 0) return 'exists';
       const tag = '<script src="js/monsters.js"></' + 'script>';
@@ -490,7 +490,7 @@
       const jsDir = await dir.getDirectoryHandle('js', { create: true });
       await writeFileTo(jsDir, 'monsters.js', text);
       const r = await ensureScript(dir);
-      const note = r === 'added' ? '，并在 main.html 里补上了 <script> 标签' : (r === 'exists' ? '' : '；没找到 main.html，未检查 script 标签（请确认选的是项目根文件夹）');
+      const note = r === 'added' ? '，并在 index.html 里补上了 <script> 标签' : (r === 'exists' ? '' : '；没找到 index.html，未检查 script 标签（请确认选的是项目根文件夹）');
       setStat('已保存并覆盖：js/monsters.js' + note + '（' + new Date().toLocaleTimeString() + '）');
     } catch (e) {
       if (e && (e.name === 'AbortError' || e.name === 'NotAllowedError')) { setStat('已取消保存'); return; }

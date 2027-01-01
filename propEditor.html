@@ -77,7 +77,7 @@
     <div class="tip" id="idtip"></div>
     <div class="lab">导出文本（保存时会写入 js/props.js）</div>
     <textarea id="out" readonly></textarea>
-    <div class="tip">道具和装备分开：道具拾取后进入暂停菜单的「道具」格（5×10 背包），点击可使用（<span class="mini">heal1</span> 恢复 1 颗心；<span class="mini">none</span> 只在说明框显示说明）。<br>注意：铁匠任务按 id 引用 <span class="mini">anvil（铁砧）、block（铁块）</span>，清空怪物营地掉落的「怪物精华」按 id 引用 <span class="mini">monster_essence</span>（在 game.js 里写死）；改这几个 id 会导致铁匠任务或营地掉落失效。<br>保存：第一次点「保存到 js/props.js」会让你选择一次项目文件夹（含 main.html、js 的那层），之后直接覆盖 js/props.js；main.html 里没有 props.js 的 &lt;script&gt; 标签时会自动补上。改完刷新 main.html 即可生效。</div>
+    <div class="tip">道具和装备分开：道具拾取后进入暂停菜单的「道具」格（5×10 背包），点击可使用（<span class="mini">heal1</span> 恢复 1 颗心；<span class="mini">none</span> 只在说明框显示说明）。<br>注意：铁匠任务按 id 引用 <span class="mini">anvil（铁砧）、block（铁块）</span>，清空怪物营地掉落的「怪物精华」按 id 引用 <span class="mini">monster_essence</span>（在 game.js 里写死）；改这几个 id 会导致铁匠任务或营地掉落失效。<br>保存：第一次点「保存到 js/props.js」会让你选择一次项目文件夹（含 index.html、js 的那层），之后直接覆盖 js/props.js；index.html 里没有 props.js 的 &lt;script&gt; 标签时会自动补上。改完刷新 index.html 即可生效。</div>
   </div>
 </div>
 <script src="js/props.js"></script>
@@ -333,7 +333,7 @@
       if (perm !== 'granted') d = null;
     }
     if (!d) {
-      setStat('请选择项目文件夹（包含 main.html、js 的那层）…');
+      setStat('请选择项目文件夹（包含 index.html、js 的那层）…');
       d = await window.showDirectoryPicker({ mode: 'readwrite', id: 'prindash-project' });
       await handleStore('__root__', d);
     }
@@ -346,10 +346,10 @@
     await w.write(text);
     await w.close();
   }
-  // 确保 main.html 里有 js/props.js 的 script 标签（没有就插在 js/story.js 或 js/items.js 之后 / js/world.js 之前）
+  // 确保 index.html 里有 js/props.js 的 script 标签（没有就插在 js/story.js 或 js/items.js 之后 / js/world.js 之前）
   async function ensureScript(d) {
     try {
-      const fh = await d.getFileHandle('main.html');
+      const fh = await d.getFileHandle('index.html');
       const html = await (await fh.getFile()).text();
       if (html.indexOf('js/props.js') >= 0) return 'exists';
       const tag = '<script src="js/props.js"></' + 'script>';
@@ -389,7 +389,7 @@
       const jsDir = await d.getDirectoryHandle('js', { create: true });
       await writeFileTo(jsDir, 'props.js', text);
       const r = await ensureScript(d);
-      const note = r === 'added' ? '，并在 main.html 里补上了 <script> 标签' : (r === 'exists' ? '' : '；没找到 main.html，未检查 script 标签（请确认选的是项目根文件夹）');
+      const note = r === 'added' ? '，并在 index.html 里补上了 <script> 标签' : (r === 'exists' ? '' : '；没找到 index.html，未检查 script 标签（请确认选的是项目根文件夹）');
       setStat('已保存并覆盖：js/props.js' + note + '（' + new Date().toLocaleTimeString() + '）');
     } catch (e) {
       if (e && (e.name === 'AbortError' || e.name === 'NotAllowedError')) { setStat('已取消保存'); return; }
