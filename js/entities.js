@@ -192,7 +192,6 @@
   const SHURIKEN_MUZZLE = 8;  // 螺旋手里剑发射点：主角前方 8px
   const REGEN_T = 15;        // 钢铁之心回血间隔（秒）
   const AOE_R = 46;          // 十字斩 / 荆棘的作用半径
-  const AIR_HIT_PAD = 4;     // 空中敌人（黄蜂 / 魔眼 / 蝙蝠等）额外受击余量（像素）：影子 + 浮空本体双判定之外再略微放宽
   // 黑骑士（knight 模板）挥砍攻击：蓄力 → 挥砍 → 硬直
   const KNIGHT_WINDUP = 0.45, KNIGHT_SLASH = 0.24, KNIGHT_REST = 0.55, KNIGHT_REACH = 32, KNIGHT_HALF = 1.15;
   // 咏唱者（caster 模板）：保持中距离 → 蓄力 → 向四周放射一圈慢速弹丸 → 收招
@@ -913,19 +912,20 @@
         const tipY = this.y + Math.sin(aim) * tipD;
         for (const e of game.enemies) {
           if (e.dead || this.hitSet.has(e) || F.steel) continue;
-          // 空中敌人按「影子 + 浮空本体」两个中心判定，并额外放宽一点受击余量；地面敌人仍只有一个中心
-          const airPad = e.t.air ? AIR_HIT_PAD : 0;
+          // 空中敌人按「影子 + 浮空本体」两个中心判定；地面敌人仍只有一个中心
           let hit = false;
           for (const pt of enemyHitPoints(e)) {
-            const bodyHit = Math.abs(pt.x - this.x) < (e.w + this.w) / 2 + DASH_PAD + airPad &&
-                            Math.abs(pt.y - this.y) < (e.h + this.h) / 2 + DASH_PAD + airPad;
+            const bodyHit = Math.abs(pt.x - this.x) < (e.w + this.w) / 2 + DASH_PAD &&
+                            Math.abs(pt.y - this.y) < (e.h + this.h) / 2 + DASH_PAD;
             const tipHit = this.tmpl === 'princess' &&
-                           Math.abs(pt.x - tipX) < e.w / 2 + 5 + airPad && Math.abs(pt.y - tipY) < e.h / 2 + 5 + airPad;
+                           Math.abs(pt.x - tipX) < e.w / 2 + 5 && Math.abs(pt.y - tipY) < e.h / 2 + 5;
             if (bodyHit || tipHit) { hit = true; break; }
           }
           if (!hit) continue;
-          // 空中敌人不再要求主角离地（影子和本体都能打到）；地面敌人按 z 区间重叠判定（忍者鞋空中冲刺可无视）
-          if (!e.t.air && !(F.ninja && this.air) && !(e.z + (e.floor || 0) < this.z + P_HZ + 8 && e.z + (e.floor || 0) + e.hz > this.z - 4)) continue;
+          // 空中敌人只能在空中冲刺时命中；地面敌人按 z 区间重叠判定（忍者鞋空中冲刺可无视）
+          if (e.t.air) {
+            if (!this.air) continue;
+          } else if (!(F.ninja && this.air) && !(e.z + (e.floor || 0) < this.z + P_HZ + 8 && e.z + (e.floor || 0) + e.hz > this.z - 4)) continue;
           this.hitSet.add(e);
           game.hitEnemy(e, this.x, this.y, this.dashDmg(e), 'dash');
         }
@@ -951,27 +951,28 @@
         if (!(isSpear && this.swingHit.size > 0)) {
           for (const e of game.enemies) {
             if (e.dead || this.swingHit.has(e)) continue;
-            // 空中敌人按「影子 + 浮空本体」两个中心判定，并额外放宽一点受击余量；地面敌人仍只有一个中心
-            const airPad = e.t.air ? AIR_HIT_PAD : 0;
+            // 空中敌人按「影子 + 浮空本体」两个中心判定；地面敌人仍只有一个中心
             let hit = false;
             for (const pt of enemyHitPoints(e)) {
               let h;
               if (isSpear) {
-                h = Math.abs(pt.x - tipX) < e.w / 2 + 5 + airPad && Math.abs(pt.y - tipY) < e.h / 2 + 5 + airPad;
-                if (!h) h = Math.abs(pt.x - this.x) < (e.w + this.w) / 2 + 4 + airPad && Math.abs(pt.y - this.y) < (e.h + this.h) / 2 + 4 + airPad;
+                h = Math.abs(pt.x - tipX) < e.w / 2 + 5 && Math.abs(pt.y - tipY) < e.h / 2 + 5;
+                if (!h) h = Math.abs(pt.x - this.x) < (e.w + this.w) / 2 + 4 && Math.abs(pt.y - this.y) < (e.h + this.h) / 2 + 4;
               } else if (this.sweep) {
                 // 横劈：身前大扇形，范围比突刺更宽
                 const dx = pt.x - this.x, dy = pt.y - this.y;
-                h = Math.hypot(dx, dy) < 34 + e.w / 2 + airPad && Math.abs(angDiff(Math.atan2(dy, dx), cur)) < 0.95;
+                h = Math.hypot(dx, dy) < 34 + e.w / 2 && Math.abs(angDiff(Math.atan2(dy, dx), cur)) < 0.95;
               } else {
                 const dx = pt.x - this.x, dy = pt.y - this.y;
-                h = Math.hypot(dx, dy) < REACH + e.w / 2 + airPad && Math.abs(angDiff(Math.atan2(dy, dx), cur)) < 0.9;
+                h = Math.hypot(dx, dy) < REACH + e.w / 2 && Math.abs(angDiff(Math.atan2(dy, dx), cur)) < 0.9;
               }
               if (h) { hit = true; break; }
             }
             if (!hit) continue;
-            // 空中敌人不再要求主角离地（影子和本体都能打到）；地面敌人按 z 区间重叠判定
-            if (!e.t.air && !(e.z + (e.floor || 0) < this.z + P_HZ + 8 && e.z + (e.floor || 0) + e.hz > this.z - 4)) continue;
+            // 空中敌人只能在空中命中；地面敌人按 z 区间重叠判定
+            if (e.t.air) {
+              if (!this.air) continue;
+            } else if (!(e.z + (e.floor || 0) < this.z + P_HZ + 8 && e.z + (e.floor || 0) + e.hz > this.z - 4)) continue;
             if (isSpear) {
               // 突刺只命中一个：先记下范围内最近的敌人，循环结束后再结算
               const d2 = Math.hypot(e.x - this.x, e.y - this.y);
@@ -990,23 +991,24 @@
       }
 
       // 终结突刺判定：沿突刺方向的一条长方形光刃，每个敌人只结算一次
-      // 光刃可斩到空中的敌人（不要求主角离地）；地面敌人仍按 z 区间重叠判定
+      // 光刃只有主角离地时才能斩到空中的敌人；地面敌人仍按 z 区间重叠判定
       if (this.ultiT > 0) {
         const p = 1 - this.ultiT / ULT_T;
         const tipD = 26 + 50 * ease(Math.min(1, p * 1.5));
         const ax = Math.cos(this.ultiAim), ay = Math.sin(this.ultiAim);
         for (const e of game.enemies) {
           if (e.dead || this.ultiHit.has(e)) continue;
-          // 空中敌人的光刃沿「影子 + 浮空本体」两个中心都判定，并额外放宽一点受击余量
-          const airPad = e.t.air ? AIR_HIT_PAD : 0;
+          // 空中敌人的光刃沿「影子 + 浮空本体」两个中心都判定
           let hit = false;
           for (const pt of enemyHitPoints(e)) {
             const dx = pt.x - this.x, dy = pt.y - this.y;
             const along = dx * ax + dy * ay, perp = Math.abs(-dx * ay + dy * ax);
-            if (along >= -6 && along <= tipD + e.w / 2 + airPad && perp <= e.w / 2 + 8 + airPad) { hit = true; break; }
+            if (along >= -6 && along <= tipD + e.w / 2 && perp <= e.w / 2 + 8) { hit = true; break; }
           }
           if (!hit) continue;
-          if (!e.t.air && !(e.z + (e.floor || 0) < this.z + P_HZ + 8 && e.z + (e.floor || 0) + e.hz > this.z - 4)) continue;
+          if (e.t.air) {
+            if (!this.air) continue;
+          } else if (!(e.z + (e.floor || 0) < this.z + P_HZ + 8 && e.z + (e.floor || 0) + e.hz > this.z - 4)) continue;
           this.ultiHit.add(e);
           game.hitEnemy(e, this.x, this.y, this.dmg * 2, 'ulti');
         }
@@ -1364,7 +1366,7 @@
   // 怪物数据来自 js/monsters.js 的 window.MONSTERS（可用 monsterEditor.html 可视化编辑）
   // 行为模板 ai：hop 追击·蹦跳 / brute 追击·蓄力冲撞 / wasp 悬停·蓄力俯冲 / eye 保持距离·远程弹幕 / knight 追击·蓄力挥砍
   // 新增：caster 保持中距离·咏唱环形弹幕 / lunge 追击·蓄力突刺 / bomber 贴近·自爆 / shield 举盾推进·盾击
-  // hz = 身体占用的 z 区间高度，zBase = 巡航高度，air = 空中敌人（影子与浮空本体都有受击判定），aggro = 仇恨半径，xp = 击杀掉落的怪物碎片颗粒数
+  // hz = 身体占用的 z 区间高度，zBase = 巡航高度，air = 空中敌人（地面近战打不到，需离地攻击；影子与浮空本体都有受击判定），aggro = 仇恨半径，xp = 击杀掉落的怪物碎片颗粒数
   // essence = 该怪物为「清空营地后掉落怪物精华」贡献的概率（百分比；营地总概率为营地编成里每只怪物的 essence 之和）
   const AI_COLORS = {
     hop: [PAL.n, PAL.g, PAL.w],
@@ -2891,7 +2893,6 @@
   G.drawSpear = drawSpear;
   G.P_HZ = P_HZ;
   G.enemyHitPoints = enemyHitPoints;
-  G.AIR_HIT_PAD = AIR_HIT_PAD;
   // 手柄/键盘技能瞄准线的长度：与主角实际出招距离一致（ang 为瞄准角度）
   //   flame    火焰弹：从枪口 8px 处出发，飞到自己射程边缘（flameRange），从主角算起 = 8 + range
   //   ulti     终结突刺：完全伸出时枪尖到主角 76px（和判定 / 绘制共用同一数值）

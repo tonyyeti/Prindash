@@ -3088,15 +3088,18 @@
     G.particles.burst(p.x, p.y - 4, 18, { speed: 120, life: 0.4, color: [PAL.w, PAL.y, PAL.o], size: 2 });
     for (const e of game.enemies) {
       if (e.dead) continue;
-      // 空中敌人：影子 + 浮空本体两个中心都判定，受击半径额外放宽（再含半个身位）
-      const r = 46 + (e.t.air ? G.AIR_HIT_PAD + e.w / 2 : 0);
+      // 空中敌人：影子 + 浮空本体两个中心都判定（不额外加宽半径）
+      const r = 46;
       let hit = false;
       for (const pt of G.enemyHitPoints(e)) {
         const dx = pt.x - p.x, dy = pt.y - p.y;
         if (dx * dx + dy * dy <= r * r) { hit = true; break; }
       }
       if (!hit) continue;
-      if (!e.t.air && !(e.z + (e.floor || 0) < p.z + G.P_HZ + 8 && e.z + (e.floor || 0) + e.hz > p.z - 4)) continue;
+      // 空中敌人需要主角离地才能命中；地面敌人按 z 区间重叠判定
+      if (e.t.air) {
+        if (!p.air) continue;
+      } else if (!(e.z + (e.floor || 0) < p.z + G.P_HZ + 8 && e.z + (e.floor || 0) + e.hz > p.z - 4)) continue;
       game.hitEnemy(e, p.x, p.y, dmg, 'parry');
     }
   };
@@ -3104,15 +3107,18 @@
   game.thorns = function (p) {
     for (const e of game.enemies) {
       if (e.dead) continue;
-      // 空中敌人：影子 + 浮空本体两个中心都判定，受击半径额外放宽（再含半个身位）
-      const r = 46 + (e.t.air ? G.AIR_HIT_PAD + e.w / 2 : 0);
+      // 空中敌人：影子 + 浮空本体两个中心都判定（不额外加宽半径）
+      const r = 46;
       let hit = false;
       for (const pt of G.enemyHitPoints(e)) {
         const dx = pt.x - p.x, dy = pt.y - p.y;
         if (dx * dx + dy * dy <= r * r) { hit = true; break; }
       }
       if (!hit) continue;
-      if (!e.t.air && !(e.z + (e.floor || 0) < p.z + G.P_HZ + 8 && e.z + (e.floor || 0) + e.hz > p.z - 4)) continue;
+      // 空中敌人需要主角离地才能命中；地面敌人按 z 区间重叠判定
+      if (e.t.air) {
+        if (!p.air) continue;
+      } else if (!(e.z + (e.floor || 0) < p.z + G.P_HZ + 8 && e.z + (e.floor || 0) + e.hz > p.z - 4)) continue;
       G.audio.swing();
       game.hitEnemy(e, p.x, p.y, p.thornDmg, 'thorns');
     }
@@ -3305,8 +3311,8 @@
       }
       for (const e of game.enemies) {
         if (e.dead || s.hit.has(e)) continue;
-        // 判定半径 28 = 浪人冲刺斩击（挥砍弧）的半径；再外扩敌人半个身位；空中敌人还按影子 + 浮空本体双判定并略放宽
-        const r = 28 + e.w / 2 + (e.t.air ? G.AIR_HIT_PAD : 0);
+        // 判定半径 28 = 浪人冲刺斩击（挥砍弧）的半径；再外扩敌人半个身位；空中敌人按影子 + 浮空本体双判定（不额外加宽）
+        const r = 28 + e.w / 2;
         let hit = false;
         for (const pt of G.enemyHitPoints(e)) {
           if (Math.hypot(pt.x - s.x, pt.y - s.y) < r) { hit = true; break; }
@@ -3374,8 +3380,8 @@
         for (const e of game.enemies) {
           if (e.dead) continue;
           // 空中敌人（wasp / eye 等）画在抬高的 y - z 位置；火焰弹同时判定地面投影（影子上方）
-          // 和浮空本体，并给空中敌人额外放宽一点受击余量，两种瞄准方式都能命中。
-          const hitR = s.hitR + e.w / 2 + (e.t.air ? G.AIR_HIT_PAD : 0);
+          // 和浮空本体（不额外加宽），两种瞄准方式都能命中。
+          const hitR = s.hitR + e.w / 2;
           let fireHit = false;
           for (const pt of G.enemyHitPoints(e)) {
             if (Math.hypot(pt.x - s.x, pt.y - s.y) < hitR) { fireHit = true; break; }
