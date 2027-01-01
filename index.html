@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>PRINDASH</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0e0f1a">
 <style>
   html, body { margin: 0; height: 100%; background: #0e0f1a; overflow: hidden; }
   body {
@@ -173,6 +176,95 @@
   #ui .dlg-head, #tip .dlg-head { display: flex; align-items: center; gap: 10px; flex: none; min-height: calc(var(--uh, 360px) * 0.056); }
   #ui .dlg-name, #tip .dlg-name { background: #ffcd75; color: #181425; font-weight: bold; font-size: calc(var(--uh, 360px) * 0.044); line-height: 1.3; padding: 0 10px; border-radius: 2px; letter-spacing: 1px; white-space: nowrap; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35); }
   #ui .dlg-text, #tip .dlg-text { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin-top: 2px; font-size: calc(var(--uh, 360px) * 0.044); line-height: 1.4; color: #f5f0e2; text-shadow: 0 1px 2px rgba(4, 10, 24, 0.85); }
+  /* ===== 触屏设备（html.touchmode）：画布铺满 + 禁止页面缩放 / 滚动；菜单 / 对话框字号随画布高度等比缩放，不用再放大浏览器 ===== */
+  html.touchmode {
+    --sat: env(safe-area-inset-top, 0px); --sar: env(safe-area-inset-right, 0px);
+    --sab: env(safe-area-inset-bottom, 0px); --sal: env(safe-area-inset-left, 0px);
+    background: #000; overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+  }
+  html.touchmode, html.touchmode body { overscroll-behavior: none; touch-action: manipulation; }
+  html.touchmode body { background: #000; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  html.touchmode #game { position: fixed; touch-action: none; }
+  /* 触屏上可滚动的内容（列表 / 对话文字）允许单指上下滚动 */
+  html.touchmode #ui, html.touchmode #ui .items, html.touchmode #ui .panel, html.touchmode #ui .eqinfo,
+  html.touchmode #ui .dlg-text, html.touchmode #ui .rewardcard .rdesc, html.touchmode #tip .dlg-text {
+    touch-action: pan-y; -webkit-overflow-scrolling: touch;
+  }
+  /* 触屏上把菜单按钮的点按区域稍微放大一点 */
+  html.touchmode #ui .panel.pause .btn.mini { font-size: calc(var(--uh, 360px) * 0.04); padding: 0.32em 1em; }
+  html.touchmode #ui .btn { padding: 0.55em 1.1em; }
+  /* 触屏键位提示行（绿字，区别于手柄提示） */
+  #tip .padhint.thint, #ui .padhint.thint, #ui .sub.thint { color: #a8f0c0; }
+  /* ===== 触屏操作层：左下浮动虚拟摇杆 + 右下按钮；#ui / #tip 显示时整层隐藏 ===== */
+  #touch {
+    --bs: clamp(58px, 20vh, 92px);
+    --tr: calc(16px + env(safe-area-inset-right, 0px));
+    --tb: calc(16px + env(safe-area-inset-bottom, 0px));
+    position: fixed; inset: 0; z-index: 8; display: none; pointer-events: auto;
+    touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  }
+  html.touchmode #touch { display: block; }
+  html.touchmode #ui:not(.hidden) ~ #touch, html.touchmode #tip[style*="flex"] ~ #touch { display: none !important; }
+  #touch .tzone { position: absolute; left: 0; bottom: 0; width: 46vw; height: 92%; pointer-events: auto; touch-action: none; }
+  #touch .tbase {
+    position: fixed; left: 0; top: 0; width: calc(var(--bs) * 1.5); height: calc(var(--bs) * 1.5);
+    margin-left: calc(var(--bs) * -0.75); margin-top: calc(var(--bs) * -0.75);
+    border-radius: 50%; box-sizing: border-box; pointer-events: none;
+    background: radial-gradient(circle at 50% 45%, rgba(30, 36, 60, 0.52), rgba(14, 18, 34, 0.36));
+    border: 2px solid rgba(255, 205, 117, 0.42);
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.3);
+  }
+  #touch .tknob {
+    position: absolute; left: 50%; top: 50%; width: 40%; height: 40%; border-radius: 50%;
+    transform: translate(-50%, -50%); background: #ffcd75; opacity: 0.85;
+    box-shadow: 0 2px 0 #181425, inset 0 2px 0 rgba(255, 255, 255, 0.35);
+  }
+  #touch .tbase.on { border-color: rgba(255, 205, 117, 0.85); }
+  #touch .tbase.on .tknob { background: #fff0c8; opacity: 1; }
+  #touch .tbtn {
+    position: absolute; pointer-events: auto; touch-action: none; box-sizing: border-box;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    margin: 0; padding: 0; border-radius: 50%; border: 2px solid rgba(255, 205, 117, 0.55);
+    background: rgba(20, 24, 42, 0.42); color: #f5f0e2; font-family: inherit; line-height: 1;
+    cursor: pointer; outline: none; -webkit-appearance: none; appearance: none;
+    -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
+    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); transition: transform 0.05s, background 0.05s;
+  }
+  #touch .tbtn b, #touch .tbtn i { pointer-events: none; }
+  #touch .tbtn b { font-size: calc(var(--bs) * 0.34); font-weight: bold; text-shadow: 0 1px 0 #181425; }
+  #touch .tbtn i { font-style: normal; font-size: calc(var(--bs) * 0.17); color: #ffcd75; text-shadow: 0 1px 0 #181425; white-space: nowrap; }
+  #touch .tbtn.on { background: rgba(255, 205, 117, 0.42); border-color: #ffcd75; transform: scale(0.94); }
+  #touch .tbtn.on i { color: #181425; text-shadow: none; }
+  #touch #t-a { width: var(--bs); height: var(--bs); right: var(--tr); bottom: var(--tb); }
+  #touch #t-b { width: calc(var(--bs) * 0.84); height: calc(var(--bs) * 0.84); right: calc(var(--tr) + var(--bs) + 8px); bottom: calc(var(--tb) - 2px); }
+  #touch #t-dash { width: calc(var(--bs) * 0.70); height: calc(var(--bs) * 0.70); right: var(--tr); bottom: calc(var(--tb) + var(--bs) + 10px); }
+  #touch #t-e { width: calc(var(--bs) * 0.74); height: calc(var(--bs) * 0.74); right: calc(var(--tr) + var(--bs) * 1.05 + 8px); bottom: calc(var(--tb) + var(--bs) * 0.84 + 6px); }
+  #touch #t-q { width: calc(var(--bs) * 0.74); height: calc(var(--bs) * 0.74); right: calc(var(--tr) + var(--bs) * 1.05 + 8px); bottom: calc(var(--tb) + var(--bs) * 0.84 + var(--bs) * 0.74 + 14px); }
+  #touch .tbtn.playonly { display: flex; }
+  #touch:not(.inplay) .tbtn.playonly { display: none; }
+  #touch #t-menu {
+    display: none; flex-direction: row; gap: 5px; width: auto; height: auto;
+    padding: calc(var(--bs) * 0.14) calc(var(--bs) * 0.30); border-radius: 999px;
+    top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); bottom: auto;
+  }
+  #touch.inplay #t-menu { display: flex; }
+  #touch #t-menu b { font-size: calc(var(--bs) * 0.26); }
+  #touch #t-menu i { font-size: calc(var(--bs) * 0.20); }
+  /* 竖屏提示（非阻断）：触屏设备竖屏时出现，点「知道了」本次页面内不再显示 */
+  #rotateHint {
+    display: none; position: fixed; z-index: 12; left: 50%; top: calc(12px + env(safe-area-inset-top, 0px));
+    transform: translateX(-50%); align-items: center; gap: 10px; padding: 8px 12px 8px 16px;
+    background: rgba(20, 24, 42, 0.94); border: 2px solid #ffcd75; border-radius: 999px;
+    color: #f5f0e2; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; font-size: 14px; white-space: nowrap;
+    box-shadow: 0 0 0 2px #181425, 0 4px 12px rgba(0, 0, 0, 0.4); touch-action: manipulation;
+  }
+  #rotateHint button { flex: none; padding: 5px 12px; background: #ffcd75; color: #181425; border: 0; border-radius: 999px; font-family: inherit; font-weight: bold; font-size: 13px; }
+  @media (orientation: portrait) {
+    html.touchmode:not(.portrait-ok) #rotateHint { display: flex; }
+    html.touchmode:not(.portrait-ok) #t-menu { display: none !important; }
+  }
+  html.touchmode #ui:not(.hidden) ~ #rotateHint, html.touchmode #tip[style*="flex"] ~ #rotateHint { display: none !important; }
 </style>
 </head>
 <body>
@@ -181,7 +273,19 @@
 <div id="toast"></div>
 <div id="tip"><div class="dlg-box"><div class="dlg-head"><span class="dlg-name">提示</span></div><div class="dlg-text"></div></div></div>
 <div id="ui" class="hidden"></div>
+<div id="touch" aria-hidden="true">
+  <div id="t-zone" class="tzone"></div>
+  <div id="t-base" class="tbase"><div id="t-knob" class="tknob"></div></div>
+  <button id="t-q" class="tbtn playonly" type="button" tabindex="-1"><b>Q</b><i>技能</i></button>
+  <button id="t-e" class="tbtn playonly" type="button" tabindex="-1"><b>E</b><i>技能</i></button>
+  <button id="t-dash" class="tbtn playonly" type="button" tabindex="-1"><b>冲</b><i>冲刺</i></button>
+  <button id="t-b" class="tbtn" type="button" tabindex="-1"><b>B</b><i>跳跃</i></button>
+  <button id="t-a" class="tbtn" type="button" tabindex="-1"><b>A</b><i>攻击</i></button>
+  <button id="t-menu" class="tbtn" type="button" tabindex="-1"><b>≡</b><i>菜单</i></button>
+</div>
+<div id="rotateHint"><span>建议把手机横过来，画面更大</span><button id="t-rotate-ok" type="button">知道了</button></div>
 <script src="js/gfx.js"></script>
+<script src="js/touch.js"></script>
 <script src="js/sprites.js"></script>
 <script src="js/input.js"></script>
 <script src="js/audio.js"></script>

@@ -32,6 +32,17 @@
     const gm = G.game;
     return !!(gm && (gm.ui || gm.state !== 'play'));
   }
+  // ---- 触屏输入（js/touch.js）：仅触屏设备启用；游戏内仅在可操作时生效（菜单 / 提示框打开时不漏成攻击） ----
+  function touch() { return (G.touchMode && G.touch) ? G.touch : null; }
+  function touchPlay() {
+    const t = touch();
+    if (!t) return false;
+    const gm = G.game;
+    return !!(gm && gm.state === 'play' && !gm.ui && !gm.tip);
+  }
+  function touchHeld(name) { return !!(touchPlay() && G.touch.held[name]); }
+  function touchPress(name) { return !!(touchPlay() && G.touch.press[name]); }
+  function touchAnyPress(name) { const t = touch(); return !!(t && t.press[name]); }
 
   function pollGamepad(init) {
     gp.press = {};
@@ -170,6 +181,8 @@
   }
 
   function mousePos(e) {
+    // 触屏设备上忽略鼠标事件：避免触摸产生的合成鼠标事件改变瞄准方向或误触攻击
+    if (G.touchMode) return;
     const r = G.canvas.getBoundingClientRect();
     mouse.x = (e.clientX - r.left) / G.scale;
     mouse.y = (e.clientY - r.top) / G.scale;
@@ -180,6 +193,7 @@
 
   G.canvas.addEventListener('mousemove', mousePos);
   G.canvas.addEventListener('mousedown', (e) => {
+    if (G.touchMode) { e.preventDefault(); return; }
     mousePos(e);
     if (e.button === 0) mouse.left = true;
     if (e.button === 2) mouse.right = true;
@@ -192,33 +206,34 @@
     axisX() {
       const k = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
       const d = (gp.buttons[15] ? 1 : 0) - (gp.buttons[14] ? 1 : 0);   // 左十字键左右
-      return k || d || gp.lx;
+      return k || d || gp.lx || (touchPlay() ? G.touch.lx : 0);
     },
     axisY() {
       const k = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
       const d = (gp.buttons[13] ? 1 : 0) - (gp.buttons[12] ? 1 : 0);   // 左十字键上下
-      return k || d || gp.ly;
+      return k || d || gp.ly || (touchPlay() ? G.touch.ly : 0);
     },
     jumpPressed() {
-      return !!(pressed.Space || (!padConsumed && !gamepadUiOpen() && (gp.press[4] || gp.press[GP_B])));
+      return !!(pressed.Space || (!padConsumed && !gamepadUiOpen() && (gp.press[4] || gp.press[GP_B])) || touchPress('B'));
     },
     attackPressed() {
-      return !!(mouse.left || (!padConsumed && !gamepadUiOpen() && (gp.press[5] || gp.press[GP_A])));
+      // 触屏 A 按住时连续攻击（和按住鼠标左键一致）
+      return !!(mouse.left || (!padConsumed && !gamepadUiOpen() && (gp.press[5] || gp.press[GP_A])) || touchHeld('A'));
     },
     prayHeld() {
-      return !!(keys.KeyE || (!gamepadUiOpen() && gp.buttons[7]));
+      return !!(keys.KeyE || (!gamepadUiOpen() && gp.buttons[7]) || touchHeld('E'));
     },
     skillEPressed() {
-      return !!(pressed.KeyE || (!padConsumed && !gamepadUiOpen() && gp.press[7]));
+      return !!(pressed.KeyE || (!padConsumed && !gamepadUiOpen() && gp.press[7]) || touchPress('E'));
     },
     skillEKeyboardPressed() {
-      return !!pressed.KeyE;
+      return !!(pressed.KeyE || touchPress('E'));
     },
     skillEGamepadReleased() {
       return !padConsumed && !gamepadUiOpen() && !!gp.release[7];
     },
     ultimatePressed() {
-      return !!(pressed.KeyQ || (!padConsumed && !gamepadUiOpen() && gp.release[6]));
+      return !!(pressed.KeyQ || (!padConsumed && !gamepadUiOpen() && gp.release[6]) || touchPress('Q'));
     },
     keyDash() {
       return !!(pressed.KeyK || pressed.ShiftLeft || pressed.ShiftRight);
@@ -228,7 +243,7 @@
     },
     dashPressed() {
       const aiming = !!(gp.buttons[6] || gp.buttons[7]);
-      return !!(this.keyDash() || this.mouseDash() || (!padConsumed && !gamepadUiOpen() && gp.rDashPressed && !aiming));
+      return !!(this.keyDash() || this.mouseDash() || (!padConsumed && !gamepadUiOpen() && gp.rDashPressed && !aiming) || touchPress('DASH'));
     },
     dashAngle() {
       if (padConsumed || gamepadUiOpen() || gp.buttons[6] || gp.buttons[7]) return null;
@@ -254,32 +269,36 @@
       return Math.atan2(mouse.y + cam.y - py, mouse.x + cam.x - px);
     },
     restart() {
-      return !!(pressed.KeyR || pressed.Enter || gp.press[GP_A]);
+      return !!(pressed.KeyR || pressed.Enter || gp.press[GP_A] || touchAnyPress('A'));
     },
     // 标题菜单（开始菜单）：上下左右选择，支持键盘、十字键、左摇杆、右摇杆 / 确认 / 数字键直选 / 鼠标点击
     menuUp() {
-      return !!(pressed.ArrowUp || pressed.KeyW || gp.press[12] || gp.menuY < 0 || gp.lmenuY < 0);
+      const t = touch();
+      return !!(pressed.ArrowUp || pressed.KeyW || gp.press[12] || gp.menuY < 0 || gp.lmenuY < 0 || (t && t.menuY < 0));
     },
     menuDown() {
-      return !!(pressed.ArrowDown || pressed.KeyS || gp.press[13] || gp.menuY > 0 || gp.lmenuY > 0);
+      const t = touch();
+      return !!(pressed.ArrowDown || pressed.KeyS || gp.press[13] || gp.menuY > 0 || gp.lmenuY > 0 || (t && t.menuY > 0));
     },
     menuLeft() {
-      return !!(pressed.ArrowLeft || pressed.KeyA || gp.press[14] || gp.menuX < 0 || gp.lmenuX < 0);
+      const t = touch();
+      return !!(pressed.ArrowLeft || pressed.KeyA || gp.press[14] || gp.menuX < 0 || gp.lmenuX < 0 || (t && t.menuX < 0));
     },
     menuRight() {
-      return !!(pressed.ArrowRight || pressed.KeyD || gp.press[15] || gp.menuX > 0 || gp.lmenuX > 0);
+      const t = touch();
+      return !!(pressed.ArrowRight || pressed.KeyD || gp.press[15] || gp.menuX > 0 || gp.lmenuX > 0 || (t && t.menuX > 0));
     },
     menuConfirm() {
-      return !!(pressed.Enter || pressed.Space || pressed.KeyJ || gp.press[GP_A]);
+      return !!(pressed.Enter || pressed.Space || pressed.KeyJ || gp.press[GP_A] || touchAnyPress('A'));
     },
     menuBack() {
       if (pressed.Escape || pressed.Backspace) return true;
-      if (!gp.press[GP_B]) return false;
+      if (!gp.press[GP_B] && !touchAnyPress('B')) return false;
       const gm = G.game;
       return !!(gm && (gm.ui || gm.state !== 'play'));   // 游戏中 B 是跳跃，不在无菜单时当返回键
     },
     startPressed() {
-      return !!gp.press[9];
+      return !!(gp.press[9] || touchAnyPress('MENU'));
     },
     connected() {
       return gp.connected;
@@ -331,13 +350,14 @@
       mouse.left = true;
     },
     any() {
-      return Object.keys(pressed).length > 0 || mouse.left || mouse.right || Object.keys(gp.press).length > 0 || gp.buttons.some(Boolean);
+      return Object.keys(pressed).length > 0 || mouse.left || mouse.right || Object.keys(gp.press).length > 0 || gp.buttons.some(Boolean) || touchAnyPress('A') || touchAnyPress('B');
     },
     endFrame() {
       for (const k in pressed) delete pressed[k];
       mouse.left = false;
       mouse.right = false;
       pollGamepad();
+      if (G.touch && G.touch.update) G.touch.update();
     }
   };
   pollGamepad(true);

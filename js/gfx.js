@@ -10,13 +10,66 @@
   G.ctx = ctx;
   G.scale = 1;
 
+  // 触屏设备检测：手机 / 平板（粗指针或没有悬停的触摸设备）。可用 ?touch=1 / ?touch=0 强制开关，方便测试。
+  // 触屏设备上加 html.touchmode：画布按屏幕铺满（不再用整数倍缩放），并启用 js/touch.js 的虚拟摇杆 / 按钮。
+  function detectTouchMode() {
+    try {
+      const m = /[?&]touch=([01])(?:&|$)/.exec(location.search || '');
+      if (m) return m[1] === '1';
+    } catch (e) { /* 忽略 */ }
+    const mq = (q) => !!(window.matchMedia && window.matchMedia(q).matches);
+    const points = (navigator.maxTouchPoints || 0) > 0 || ('ontouchstart' in window);
+    if (!points) return false;
+    // 主指针是触摸 / 没有悬停的设备
+    if (mq('(pointer: coarse)') || (mq('(hover: none)') && !mq('(any-pointer: fine)'))) return true;
+    const ua = String(navigator.userAgent || '');
+    // 接了触控板 / 鼠标的 iPad（UA 可能伪装成 Macintosh，但只有 iPad 同时有触摸点）或手机 / 平板
+    if (/Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1) return true;
+    return mq('(any-pointer: coarse)') && /Android|iPhone|iPad|iPod|Mobile|HarmonyOS|OpenHarmony/i.test(ua);
+  }
+  G.touchMode = detectTouchMode();
+  G.canvas.style.touchAction = 'none';
+  if (G.touchMode) {
+    document.documentElement.classList.add('touchmode');
+    G.canvas.classList.add('touchcanvas');
+  }
+
   function resize() {
-    const s = Math.max(1, Math.floor(Math.min(window.innerWidth / G.W, (window.innerHeight - 52) / G.H)));
-    canvas.style.width = G.W * s + 'px';
-    canvas.style.height = G.H * s + 'px';
-    G.scale = s;
+    if (G.touchMode) {
+      // 触屏：按可见区域（visualViewport，含地址栏伸缩）最大化铺满，不预留底部 52px；画布固定居中，左右 / 上下留黑边
+      const vv = window.visualViewport;
+      const vw = Math.max(1, (vv && vv.width) || window.innerWidth);
+      const vh = Math.max(1, (vv && vv.height) || window.innerHeight);
+      const ox = (vv && vv.offsetLeft) || 0, oy = (vv && vv.offsetTop) || 0;
+      const s = Math.max(0.1, Math.min(vw / G.W, vh / G.H));
+      const cw = Math.round(G.W * s * 100) / 100, ch = Math.round(G.H * s * 100) / 100;
+      G.scale = s;
+      G.viewX = ox; G.viewY = oy; G.viewW = vw; G.viewH = vh;
+      canvas.style.position = 'fixed';
+      canvas.style.left = Math.round(ox + (vw - cw) / 2) + 'px';
+      canvas.style.top = Math.round(oy + (vh - ch) / 2) + 'px';
+      canvas.style.width = cw + 'px';
+      canvas.style.height = ch + 'px';
+    } else {
+      // 桌面：保持原来的整数倍缩放（预留底部 52px）
+      const s = Math.max(1, Math.floor(Math.min(window.innerWidth / G.W, (window.innerHeight - 52) / G.H)));
+      G.scale = s;
+      G.viewX = 0; G.viewY = 0; G.viewW = window.innerWidth; G.viewH = window.innerHeight;
+      canvas.style.position = '';
+      canvas.style.left = '';
+      canvas.style.top = '';
+      canvas.style.width = G.W * s + 'px';
+      canvas.style.height = G.H * s + 'px';
+    }
+    // 通知覆盖层（对话 / 暂停 / 商店 / 提示框 / 触摸控件）重新贴合画布
+    try { window.dispatchEvent(new Event('gameviewresize')); } catch (e) { /* 忽略 */ }
   }
   window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => { setTimeout(resize, 60); setTimeout(resize, 260); });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', resize);
+    window.visualViewport.addEventListener('scroll', resize);
+  }
   resize();
 
   const PAL = {

@@ -138,7 +138,7 @@
       '<img class="por right' + (leftTalk ? ' off' : '') + '" width="48" height="60" alt="" src="' + porUrl(d.right, leftTalk ? 'calm' : pgExpr) + '">' +
       '</div><div class="dlg-box" id="dlg-box"><div class="dlg-head">' +
       '<span class="dlg-name">' + (leftTalk ? d.left.name : d.right.name) + '</span></div>' +
-      '<div class="dlg-text">' + pg.text + '</div></div></div>';
+      '<div class="dlg-text">' + pg.text + (G.touchMode ? '<div class="padhint thint">触屏：点按继续</div>' : '') + '</div></div></div>';
     uiEl.classList.remove('hidden');
     uiEl.classList.remove('cine');
     uiEl.classList.add('dlgmode');

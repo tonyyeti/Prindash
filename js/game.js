@@ -1162,6 +1162,8 @@
   }
   G.placeUI = placeUI;
   window.addEventListener('resize', () => { if (game.ui || game.state === 'intro') placeUI(); });
+  // 触屏设备画布缩放由 gfx.js 的 resize 驱动（visualViewport 变化时 window resize 不一定触发），同步贴合覆盖层
+  window.addEventListener('gameviewresize', () => { if (game.ui || game.state === 'intro') placeUI(); });
   let dlg = null;   // 当前 NPC 对话状态 { id, name, tmpl, pages:[{ who, text }], i, sub, primary }
   function openUI(kind, html) {
     game.ui = kind;
@@ -1361,13 +1363,13 @@
     const playerKey = playerPortraitKey(), playerExpr = playerTalk ? pgExpr : 'calm';
     const npcKey = npcPortraitKey(dlg), npcExpr = playerTalk ? 'calm' : pgExpr;
     const pSz = portraitSize(playerKey, playerExpr), nSz = portraitSize(npcKey, npcExpr);
-    const dlgPad = (G.input && G.input.connected && G.input.connected()) ? padHintFor(pg.text) : '';
+    const dlgHints = hintHtml(pg.text);
     const html = '<div class="dlg"><div class="dlg-stage">' +
       '<img class="por left' + (playerTalk ? '' : ' off') + '" width="' + pSz.w + '" height="' + pSz.h + '" alt="" src="' + portraitUrl(playerKey, playerExpr) + '">' +
       (dlg.solo ? '' : '<img class="por ' + (midPor ? 'mid' : 'right') + (playerTalk ? ' off' : '') + (nSz.w > 48 ? ' wide' : '') + '" width="' + nSz.w + '" height="' + nSz.h + '" alt="" src="' + portraitUrl(npcKey, npcExpr) + '">') + '</div>' +
       '<div class="dlg-box" id="dlg-box"><div class="dlg-head">' +
       '<span class="dlg-name">' + (playerTalk ? playerTitle() : dlg.name) + '</span></div>' +
-      '<div class="dlg-text">' + pg.text + (dlgPad ? '<div class="padhint">' + dlgPad + '</div>' : '') + '</div></div></div>';
+      '<div class="dlg-text">' + pg.text + dlgHints + '</div></div></div>';
     openUI('dialog', html);
     // 左键点对话框内外任意位置都翻到下一句（#dlg-box 的点击会冒泡到 .dlg）
     const root = uiEl.querySelector('.dlg');
@@ -1601,14 +1603,14 @@
     if (it) return '<b>' + it.name + '</b><br>' + it.desc;
     const pd = id ? PROP_BY_ID[id] : null;
     if (pd) return '<b>' + pd.name + '</b><br>' + pd.desc + (pd.effect === 'heal1' ? '（点击使用）' : '');
-    return '<span class="dim">指向图标查看说明 · 点击穿戴 / 卸下 · Esc 继续游戏</span>';
+    return '<span class="dim">' + (G.touchMode ? '点按图标查看说明 / 穿戴或卸下 · 点「继续游戏」关闭' : '指向图标查看说明 · 点击穿戴 / 卸下 · Esc 继续游戏') + '</span>';
   }
   function itemInfoText(id) {
     const it = id ? ITEM_BY_ID[id] : null;
     if (it) return it.name + '：' + it.desc;
     const pd = id ? PROP_BY_ID[id] : null;
     if (pd) return pd.name + '：' + pd.desc;
-    return '指向图标查看说明 · 点击穿戴 / 卸下 · Esc 继续游戏';
+    return G.touchMode ? '点按图标查看说明 / 穿戴或卸下 · 点「继续游戏」关闭' : '指向图标查看说明 · 点击穿戴 / 卸下 · Esc 继续游戏';
   }
   // 装备区：每种装备一行（部位名 + 图标；最左为「空」位，其后是已拥有的该部位装备）
   function equipRowsHtml(p) {
@@ -1822,11 +1824,13 @@
     G.audio.talk();
     game.trialTr = tr;
     const trialText = storyLines('trial', ['“以长枪击败 4 只幻影，证明你的迅捷！”']).join('<br>');
-    const trialPad = (G.input && G.input.connected && G.input.connected()) ? padHintFor('完成试炼即可领悟冲刺（右键 / K / Shift，朝光标方向）') : '';
+    const trialKeyText = '完成试炼即可领悟冲刺（右键 / K / Shift，朝光标方向）';
+    const trialSub = G.touchMode ? '完成试炼即可领悟冲刺（点右下「冲」按钮，朝移动方向冲出）' : trialKeyText;
+    const trialPad = (G.input && G.input.connected && G.input.connected()) ? padHintFor(trialKeyText) : '';
     openUI('trial',
       '<div class="panel"><h2>冲刺试炼</h2>' +
       '<div style="font-size:15px;margin:6px 0 2px">' + trialText + '</div>' +
-      '<div class="sub">完成试炼即可领悟冲刺（右键 / K / Shift，朝光标方向）</div>' +
+      '<div class="sub">' + trialSub + '</div>' +
       (trialPad ? '<div class="sub padhint">' + trialPad + '</div>' : '') +
       '<div class="row-btns"><button class="btn" id="ui-next">开始试炼</button><button class="btn alt" id="ui-leave">离开</button></div></div>');
     uiEl.querySelector('#ui-next').onclick = () => startTrial(game.trialTr);
@@ -2447,6 +2451,33 @@
     if (/按Q/.test(t)) parts.push('LT 释放 Q 技能（按住 LT 可用右摇杆瞄准）');
     if (!parts.length) return '';
     return '手柄：' + parts.join('　');
+  }
+  // 触屏键位提示：和手柄提示一样显示在电脑键位下一行（仅触屏设备 / ?touch=1 时显示）
+  function touchHintFor(text, tag, mode) {
+    if (!G.touchMode) return '';
+    const t = String(text || '');
+    if (tag === 'atk') return '触屏：点按提示框即可发动攻击';
+    if (tag === 'got') return '触屏：点按提示框继续';
+    const parts = [];
+    if (tag === 'dashtip' || (/冲刺/.test(t) && /(鼠标右键|右键|\bK\b|Shift)/.test(t))) parts.push('点右下「冲」按钮');
+    if (/WASD/.test(t) || tag === 'move') parts.push('左下摇杆移动');
+    if (/空格/.test(t) || tag === 'move') parts.push('B 跳跃');
+    if (/ESC/i.test(t) || tag === 'move') parts.push('右上「菜单」');
+    if (/鼠标左键|左键.*攻击/.test(t)) parts.push('A 攻击');
+    if (/按E.*火焰弹|按E释放/.test(t)) parts.push('E 释放「火焰弹」');
+    if (/按Q/.test(t) || /Q 技能/.test(t)) parts.push('Q 释放 Q 技能');
+    const tail = mode === 'tip' ? '　点按提示框继续' : (mode === 'dialog' ? '　点按继续' : '');
+    if (!parts.length) return tail ? '触屏：点按' + (mode === 'tip' ? '提示框' : '') + '继续' : '';
+    return '触屏：' + parts.join('　') + tail;
+  }
+  // 对话框 / 提示框 / 面板里的额外键位提示（触屏提示在前、手柄提示在后）
+  function hintHtml(text, tag) {
+    let html = '';
+    const th = touchHintFor(text, tag, 'dialog');
+    if (th) html += '<div class="padhint thint">' + th + '</div>';
+    const ph = (G.input && G.input.connected && G.input.connected()) ? padHintFor(text, tag) : '';
+    if (ph) html += '<div class="padhint">' + ph + '</div>';
+    return html;
   }
   // 提示框（和 NPC 对话框同款：底部 1/4 全宽深蓝半透明 + 金边，只是不显示立绘）；按鼠标左键或 Enter 结束 / 下一步
   function showTip(text, tag) {
@@ -3859,16 +3890,20 @@
     tipEl.style.width = r.width + 'px';
     tipEl.style.height = r.height + 'px';
     tipEl.style.setProperty('--uh', r.height + 'px');
-    const pad = (G.input && G.input.connected && G.input.connected()) ? padHintFor(tip.text, tip.tag) : '';
-    const key = tip.text + '\u0000' + pad;
+    const hints = [];
+    const th = touchHintFor(tip.text, tip.tag, 'tip');
+    if (th) hints.push({ cls: 'padhint thint', text: th });
+    const ph = (G.input && G.input.connected && G.input.connected()) ? padHintFor(tip.text, tip.tag) : '';
+    if (ph) hints.push({ cls: 'padhint', text: ph });
+    const key = tip.text + '\u0000' + hints.map((h) => h.text).join('\u0001');
     if (tipShown !== tip || tipShownKey !== key) {
       tipShown = tip; tipShownKey = key;
       if (tipTextEl) {
         tipTextEl.textContent = tip.text;
-        if (pad) {
+        for (const h of hints) {
           const pe = document.createElement('div');
-          pe.className = 'padhint';
-          pe.textContent = pad;
+          pe.className = h.cls;
+          pe.textContent = h.text;
           tipTextEl.appendChild(pe);
         }
       }
