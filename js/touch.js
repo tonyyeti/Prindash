@@ -165,7 +165,8 @@
       syncMode();
       return;
     }
-    // 十字键方向 → 菜单脉冲（与手柄菜单一致：推到方向立即一次，按住每 10 帧一次）
+    // 十字键方向 → 菜单脉冲：推到方向立即一次，按住约每 16 帧（约 0.27 秒）重复一次；
+    // 比手柄摇杆的连发慢一点，避免快速点按时因为触摸事件延迟而误多移一格。
     let dx = 0, dy = 0;
     const m = Math.hypot(T.lx, T.ly);
     if (m >= 0.55) {
@@ -184,7 +185,7 @@
       T.menuX = dx; T.menuY = dy;
     } else {
       T.menuHold++;
-      if (T.menuHold >= 10) { T.menuHold = 0; T.menuX = dx; T.menuY = dy; }
+      if (T.menuHold >= 16) { T.menuHold = 0; T.menuX = dx; T.menuY = dy; }
     }
     syncMode();
   };
