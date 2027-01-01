@@ -19,7 +19,9 @@
   const T_SNOW = 15;           // z 雪地（高山地面，可走，烘焙）
   const T_MOUNTAIN = 16;       // N 山地（高台式崖壁方块 + 山顶山峰；任何高度都阻挡：跳跃 / 冲刺都过不去）
   const T_CAVE_CEIL = 17;      // d 洞穴顶部（黑色主体 + 洞穴岩壁色边缘；任何高度都阻挡，按 y 排序前景绘制，北侧屋檐会遮住站在它北侧的角色下半身）
-  const T_CAVE_PIT = 18;       // p 洞穴深坑（黑色坑 + 洞穴地面色边缘；主角走上去会掉下去扣 1 颗心，类似水面）
+  const T_CAVE_PIT = 18;       // p 洞穴深坑（深灰坑体 + 深棕色坑沿 / 北侧山崖；只有深灰坑体会让主角掉下去，棕色边缘可踩）
+  const CAVE_PIT_RIM = 2;      // 深坑四周深棕色坑沿的宽度（像素）：这部分可踩，和烘焙时画出的坑沿一致
+  const CAVE_PIT_CLIFF = Math.round((T * 2) / 3);   // 深坑北侧朝南山崖（深棕色）的高度：这一条也可踩
   const T_STATUE = 19;         // O 鸟人石像（阻挡，动态 y 排序；鸟人族精灵的棕色石像版）
   const T_STATUE_BROKEN = 20;  // Q 破损鸟人石像（阻挡，动态 y 排序；破了一只翅膀和头部）
   const T_PUSHROCK = 21;       // r 圆石（可推动的圆石，阻挡，动态 y 排序；主角从上下左右推它移动一格，推进洞穴深坑 / 水里会掉下去）
@@ -88,7 +90,7 @@
   //         V 雪峰（阻挡）  z 雪地（可走）  A 修道院（底边中格标记，占 13×9、整块阻挡）  K 钢铁堡垒（底边中格标记，占 15×9、整块阻挡）
   //         X 黑暗城堡（底边中格标记，占 17×9、整块阻挡）
   //         N 山地（侧面同高台、顶部是山峰；任何高度都阻挡，跳跃 / 冲刺都过不去）  G 山洞（放在高台 / 山峰下缘的洞口，和 E 路口一样切换地图）
-  //         h 火炬（固定在洞穴岩壁上的火把，照亮周围，所在格仍是洞穴岩壁）  d 洞穴顶部（黑色主体 + 洞穴岩壁色边缘，阻挡；北侧屋檐会遮住站在它北侧的角色下半身）  p 洞穴深坑（深灰坑 + 洞穴地面色边缘，最北侧一排画成朝南的棕色山崖（比深坑窄一些，仍然会掉下去）；走上去会有掉落动画，然后扣 1 颗心）
+  //         h 火炬（固定在洞穴岩壁上的火把，照亮周围，所在格仍是洞穴岩壁）  d 洞穴顶部（黑色主体 + 洞穴岩壁色边缘，阻挡；北侧屋檐会遮住站在它北侧的角色下半身）  p 洞穴深坑（深灰坑体 + 深棕色坑沿；四周棕色坑沿和北侧朝南山崖可以踩，只有深灰坑体会掉落：走上去有掉落动画，然后扣 1 颗心）
   //         L 上锁的山洞（和山洞 G 一样的切图路口；锁着时是一扇带锁的木门、不能通过，背包里有对应的钥匙道具时靠近交互解锁——普通山洞要小钥匙 small_key、2×2 等带牛角的大门要大钥匙 big_key——之后和山洞一样可通行）
   //         j 鸟人族 NPC（只有对话）  y 人鱼族 NPC（只有对话）  q 癞蛤蟆大王 NPC（只有对话；精灵/立绘在 js/npcs.js 的 toadking 条目）
   //         O 鸟人石像（站一格的棕色石像，不可通过，按 y 排序动态绘制）  Q 破损鸟人石像（在 O 的基础上破了一只翅膀和头部）
@@ -1246,16 +1248,16 @@
         x.fillRect(px, py, T, T);
         // 四周坑沿：统一的棕色 2px（挨着非深坑的每一条边都画：南 / 北 / 西 / 东）
         x.fillStyle = PIT_RIM;
-        if (upN !== T_CAVE_PIT) x.fillRect(px, py, T, 2);
-        if (dnN !== T_CAVE_PIT) x.fillRect(px, py + T - 2, T, 2);
-        if (lfN !== T_CAVE_PIT) x.fillRect(px, py, 2, T);
-        if (rtN !== T_CAVE_PIT) x.fillRect(px + T - 2, py, 2, T);
+        if (upN !== T_CAVE_PIT) x.fillRect(px, py, T, CAVE_PIT_RIM);
+        if (dnN !== T_CAVE_PIT) x.fillRect(px, py + T - CAVE_PIT_RIM, T, CAVE_PIT_RIM);
+        if (lfN !== T_CAVE_PIT) x.fillRect(px, py, CAVE_PIT_RIM, T);
+        if (rtN !== T_CAVE_PIT) x.fillRect(px + T - CAVE_PIT_RIM, py, CAVE_PIT_RIM, T);
         if (upN !== T_CAVE_PIT) {
           // 最北侧的深坑格：画一面朝南的棕色山崖（顶缘高光 → 崖沿暗线 → 岩体块面明暗 + 裂纹；高度为原来的 2/3 = 减少 1/3，崖底以下露出深灰坑体）；
           // 山崖紧挨两侧坑沿（缩进 2px，正好是坑沿的厚度），所以比整排深坑窄一点、和坑沿之间不留黑缝（不是把缝填成棕色，而是山崖本身加宽到坑沿内侧）
-          const CH = Math.round((T * 2) / 3);
-          let x0 = px + (lfN !== T_CAVE_PIT ? 2 : 0), x1 = px + T - (rtN !== T_CAVE_PIT ? 2 : 0);
-          if (x1 - x0 < 8) { x0 = px + 2; x1 = px + T - 2; }
+          const CH = CAVE_PIT_CLIFF;
+          let x0 = px + (lfN !== T_CAVE_PIT ? CAVE_PIT_RIM : 0), x1 = px + T - (rtN !== T_CAVE_PIT ? CAVE_PIT_RIM : 0);
+          if (x1 - x0 < 8) { x0 = px + CAVE_PIT_RIM; x1 = px + T - CAVE_PIT_RIM; }
           const cw = x1 - x0;
           x.fillStyle = '#9a6844'; x.fillRect(x0, py, cw, CH);
           x.fillStyle = '#e3b081'; x.fillRect(x0, py, cw, 1);
@@ -3851,7 +3853,16 @@
     return n / 9;
   };
   world.isPit = function (x, y) {
-    return tileAt(Math.floor(x / T), Math.floor(y / T)) === T_CAVE_PIT;
+    const tx = Math.floor(x / T), ty = Math.floor(y / T);
+    if (tileAt(tx, ty) !== T_CAVE_PIT) return false;
+    const lx = x - tx * T, ly = y - ty * T;
+    // 深棕色坑沿 / 北侧山崖是可踩的实地，只有坑沿内侧的深灰坑体才判定为深坑。
+    // 相邻格也是深坑的一侧没有棕色坑沿（坑体连续），仍算深坑。
+    if (ly < CAVE_PIT_CLIFF && tileAt(tx, ty - 1) !== T_CAVE_PIT) return false;
+    if (lx < CAVE_PIT_RIM && tileAt(tx - 1, ty) !== T_CAVE_PIT) return false;
+    if (lx >= T - CAVE_PIT_RIM && tileAt(tx + 1, ty) !== T_CAVE_PIT) return false;
+    if (ly >= T - CAVE_PIT_RIM && tileAt(tx, ty + 1) !== T_CAVE_PIT) return false;
+    return true;
   };
   // 矩形里落在洞穴深坑上的比例（和水面同样 3×3 采样；达到 WATER_SINK 就掉下去）
   world.pitRatio = function (x, y, w, h) {
