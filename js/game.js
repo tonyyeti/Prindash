@@ -1190,7 +1190,8 @@
     if (cb) cb();   // 对话关闭后的回调（开场教学里推进流程）
   }
   // ===== 手柄菜单光标（暂停菜单 / 商店）=====
-  // 右摇杆选格子、A 确认使用、B 退出；暂停菜单打开时左摇杆仍由 Player.update 读取来控制主角移动。
+  // 右摇杆、左摇杆、十字键（以及键盘方向键 / WASD）移动光标，A / Enter / Space / J 确认使用，B / Esc 退出。
+  // 暂停菜单打开时游戏暂停，左摇杆 / WASD 不再控制主角移动。
   // 光标按屏幕位置做上下左右就近移动，空格子不参与（只选可用的装备图标、背包道具、DEV 按钮、商店货物和按钮）。
   const PAD_NAV_SELECTORS = {
     pause: 'button.ic, button.bagcell.filled, button.devbtn, button.devprop, #ui-resume, #ui-title',
@@ -1277,7 +1278,7 @@
     if (!padNav || !padNav.items.length) return false;
     if (inp.padMenuX()) padNavMove(inp.padMenuX(), 0);
     else if (inp.padMenuY()) padNavMove(0, inp.padMenuY());
-    if (inp.padConfirm()) {
+    if (inp.padConfirm() || inp.menuConfirm()) {
       const el = padNav.items[padNav.idx];
       if (el) el.click();
       return true;
@@ -1628,7 +1629,7 @@
     }
     return rows;
   }
-  // 暂停界面（打开时游戏不暂停）：人物立绘站在上方（不在菜单框内）；下方是分栏的暂停菜单，配色与对话框一致：
+  // 暂停界面（打开时游戏暂停）：人物立绘站在上方（不在菜单框内）；下方是分栏的暂停菜单，配色与对话框一致：
   //   左侧「角色」信息（属性竖排、行距紧凑）+ 左下「说明」框；右侧上方「装备」每种装备一行（点击图标即穿戴 / 卸下，立即生效）；
   //   右侧下方「道具」= 5×10 背包格子（格子与装备图标同大）
   function openPause(infoId) {
@@ -1921,7 +1922,7 @@
       }
       inp.consumeGamepad();   // 用 A 确认关闭菜单的同帧，不要让这一下漏成攻击 / 跳跃
     } else if (game.ui === 'pause') {
-      // 暂停菜单打开时游戏不暂停：Esc / Backspace / 手柄 Start / B（或点「继续游戏」）才关闭，避免走跳时空格误关
+      // 暂停菜单：Esc / Backspace / 手柄 Start / B（或点「继续游戏」）关闭；光标用方向键 / WASD / 摇杆 / 十字键移动，Enter / A 确认
       if (inp.menuBack() || inp.startPressed()) closeUI();
       else updatePadMenu('pause', inp);
       inp.consumeGamepad();   // 同帧用手柄关闭菜单时，A/B 不再漏成攻击 / 跳跃
@@ -2723,7 +2724,7 @@
     const src = G.world.portals[k];
     if (src && src.blocked) return;
     if (count < 2 && !(src && src.link)) return;
-    if (game.ui === 'pause') closeUI();   // 暂停菜单不暂停游戏：换图时顺手收起菜单
+    if (game.ui === 'pause') closeUI();   // 换图时顺手收起暂停菜单（暂停时不会换图，这里只是兜底）
     let targetMap = (game.mapIdx + 1) % count, targetPortal = k;
     if (src && src.link) {
       targetMap = ((src.link.map % count) + count) % count;
@@ -3173,8 +3174,11 @@
   function onGround(p) { return p.z - G.world.surface(p) < 10; }
 
   function update(dt) {
-    game.time += dt;
     const inp = G.input;
+    // 暂停菜单：游戏完全暂停——时间、主角、敌人、弹幕、Boss 演出、波次计时与粒子都不推进，只处理菜单输入。
+    // 关闭暂停的这一帧也直接返回，避免关闭菜单的按键（A / B / Start / 方向键）漏进游戏操作。
+    if (game.ui === 'pause') { updateUI(inp); return; }
+    game.time += dt;
 
     if (game.state === 'title') {
       updateTitleMenu(inp);
@@ -3197,17 +3201,12 @@
       return;
     }
 
-    // 暂停菜单打开时游戏不暂停（可以一边看菜单一边跑动 / 战斗）；对话 / 商店 / 试炼仍然暂停
-    let uiJustClosed = false;
-    if (game.ui === 'pause') {
-      updateUI(inp);
-      if (!game.ui) uiJustClosed = true;   // 本帧刚用 Esc 关掉，别马上又打开
-    } else if (game.ui) {
-      // 对话 / 商店 / 试炼：不推进游戏，游戏时间也停止
+    // 对话 / 商店 / 试炼 / 生存奖励：不推进游戏（暂停菜单已在 update 开头统一处理）
+    if (game.ui) {
       updateUI(inp);
       return;
     }
-    if (!uiJustClosed && (inp.menuBack() || inp.startPressed())) {
+    if (inp.menuBack() || inp.startPressed()) {
       if (!game.ui) openPause();
       return;
     }
@@ -4376,7 +4375,7 @@
     }
     syncBanner();
     syncToast();
-    const sa = game.shakeAmt;
+    const sa = game.ui === 'pause' ? 0 : game.shakeAmt;   // 暂停时冻结画面抖动，避免菜单后面的背景仍在晃动
     const ox = sa > 0.3 ? Math.round((Math.random() * 2 - 1) * sa) : 0;
     const oy = sa > 0.3 ? Math.round((Math.random() * 2 - 1) * sa) : 0;
     const c = { x: G.world.cam.x + ox, y: G.world.cam.y + oy };

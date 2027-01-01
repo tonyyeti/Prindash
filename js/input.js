@@ -3,8 +3,8 @@
 // 左摇杆 / 左十字键移动、右摇杆冲刺、LB / RB 保留为备用跳跃 / 攻击、LT=Q、RT=E、Start 暂停。
 // 按住 LT/RT 时立即进入技能瞄准：目标方向锁定为按下瞬间的主角朝向（右摇杆已推则取右摇杆方向），
 // 之后只随右摇杆改变；左摇杆 / 十字键 / 方向键的移动不会改变技能弹道。松开技能键释放（需要方向的 Q/E 技能）；潜行等无方向技能仍按下即触发。
-// 菜单：标题菜单可用方向键 / 十字键 / 左摇杆 / 右摇杆选择；暂停菜单 / 商店打开时手柄右摇杆选择格子、A 确认使用、B 退出。
-// 暂停菜单里左摇杆始终控制主角移动，不参与菜单选择。
+// 菜单：标题菜单可用方向键 / 十字键 / 左摇杆 / 右摇杆选择；暂停菜单 / 商店打开时手柄右摇杆、左摇杆和十字键（以及键盘方向键 / WASD）都能移动光标，
+// A / Enter / Space / J 确认使用，B / Esc / Start 退出。暂停菜单打开时游戏暂停，移动键不再控制主角移动。
 (function () {
   const G = window.G;
   const keys = {};
@@ -12,7 +12,7 @@
   const mouse = { x: 0, y: 0, left: false, right: false, active: false };
 
   const GP_MOVE_DEAD = 0.28, GP_RSTICK_DEAD = 0.45, GP_RSTICK_RELEASE = 0.22, GP_AIM_DEAD = 0.25;
-  const GP_LMENU_DEAD = 0.5, GP_LMENU_RELEASE = 0.25;   // 开始菜单用左摇杆选择：比移动死区大一些，避免误触
+  const GP_LMENU_DEAD = 0.5, GP_LMENU_RELEASE = 0.25;   // 菜单（标题 / 暂停 / 商店）用左摇杆选择：比移动死区大一些，避免误触
   const GP_A = 1, GP_B = 0;   // NS Pro：A 在右（1）= 攻击 / 确认，B 在下（0）= 跳跃 / 返回
   let padConsumed = false;    // 本帧手柄输入已被菜单消费：同帧关闭菜单后不再触发攻击 / 跳跃
   const gp = {
@@ -132,8 +132,8 @@
       gp.menuHoldFrames++;
       if (gp.menuHoldFrames >= 10) { gp.menuHoldFrames = 0; gp.menuX = mdx; gp.menuY = mdy; }
     }
-    // 左摇杆的菜单方向脉冲（只用于开始菜单）：推到方向立刻给一次，按住约每 10 帧重复一次（8 方向取主轴）
-    // 单独维护一套方向状态，不影响暂停菜单里左摇杆控制主角移动。
+    // 左摇杆的菜单方向脉冲（用于标题菜单和暂停菜单 / 商店光标）：推到方向立刻给一次，按住约每 10 帧重复一次（8 方向取主轴）
+    // 暂停菜单打开时游戏暂停，这套脉冲同时用来移动菜单光标；游戏内左摇杆仍照常移动主角。
     let ldx = 0, ldy = 0;
     if (lm >= GP_LMENU_DEAD) {
       if (Math.abs(lx0) >= Math.abs(ly0)) ldx = lx0 > 0 ? 1 : -1;
@@ -310,10 +310,16 @@
       return !!gp.press[GP_A];
     },
     padMenuX() {
-      return gp.menuX;
+      // 菜单光标左右：右摇杆（原有）+ 左摇杆脉冲 + 十字键 + 键盘方向键 / WASD（按住左摇杆会按脉冲连发）
+      const dp = (gp.press[15] ? 1 : 0) - (gp.press[14] ? 1 : 0);
+      const k = (pressed.ArrowRight || pressed.KeyD ? 1 : 0) - (pressed.ArrowLeft || pressed.KeyA ? 1 : 0);
+      return gp.menuX || gp.lmenuX || dp || k;
     },
     padMenuY() {
-      return gp.menuY;
+      // 菜单光标上下：右摇杆（原有）+ 左摇杆脉冲 + 十字键 + 键盘方向键 / WASD
+      const dp = (gp.press[13] ? 1 : 0) - (gp.press[12] ? 1 : 0);
+      const k = (pressed.ArrowDown || pressed.KeyS ? 1 : 0) - (pressed.ArrowUp || pressed.KeyW ? 1 : 0);
+      return gp.menuY || gp.lmenuY || dp || k;
     },
     consumeGamepad() {
       padConsumed = true;

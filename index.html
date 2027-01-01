@@ -89,7 +89,7 @@
   #ui .eqinfo .dim { color: #8b9bb4; }
   #ui .item .iname { display: flex; align-items: center; gap: 8px; }
   #ui .item .icn { width: 24px; height: 24px; flex: none; image-rendering: pixelated; }
-  /* 暂停界面（打开时游戏不暂停）：人物立绘站在上方（不在菜单框内）；下方是分栏的暂停菜单（深蓝半透明 + 金边，与对话框同配色）：
+  /* 暂停界面（打开时游戏暂停）：人物立绘站在上方（不在菜单框内）；下方是分栏的暂停菜单（深蓝半透明 + 金边，与对话框同配色）：
      左侧「角色」栏（属性竖排、行距紧凑）+ 左下「说明」框；右侧上方「装备」每种装备一行（点击图标即穿戴 / 卸下），右侧下方「道具」= 5×10 背包格子（格子与装备图标同大）；按钮在菜单右上角。
      字号 / 图标 / 格子尺寸都按 --uh（画布高度）等比缩放，360px 高时恰好不滚动 */
   #ui.pausemode { background: rgba(8, 9, 16, 0.28); }
@@ -195,7 +195,7 @@
   html.touchmode #ui .btn { padding: 0.55em 1.1em; }
   /* 触屏键位提示行（绿字，区别于手柄提示） */
   #tip .padhint.thint, #ui .padhint.thint, #ui .sub.thint { color: #a8f0c0; }
-  /* ===== 触屏操作层：左下浮动虚拟摇杆 + 右下按钮；#ui / #tip 显示时整层隐藏 ===== */
+  /* ===== 触屏操作层（GBA 风格）：左下十字方向键 + 右下 A/B 与技能按钮 + 顶部居中 START 暂停；#ui / #tip 显示时整层隐藏 ===== */
   #touch {
     --bs: clamp(58px, 20vh, 92px);
     --tr: calc(16px + env(safe-area-inset-right, 0px));
@@ -206,51 +206,87 @@
   }
   html.touchmode #touch { display: block; }
   html.touchmode #ui:not(.hidden) ~ #touch, html.touchmode #tip[style*="flex"] ~ #touch { display: none !important; }
-  #touch .tzone { position: absolute; left: 0; bottom: 0; width: 46vw; height: 92%; pointer-events: auto; touch-action: none; }
-  #touch .tbase {
-    position: fixed; left: 0; top: 0; width: calc(var(--bs) * 1.5); height: calc(var(--bs) * 1.5);
-    margin-left: calc(var(--bs) * -0.75); margin-top: calc(var(--bs) * -0.75);
-    border-radius: 50%; box-sizing: border-box; pointer-events: none;
-    background: radial-gradient(circle at 50% 45%, rgba(30, 36, 60, 0.52), rgba(14, 18, 34, 0.36));
-    border: 2px solid rgba(255, 205, 117, 0.42);
-    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.3);
+  /* 左下 GBA 十字方向键：八方向，按住 / 滑动都可，斜向同时点亮相邻两臂 */
+  #touch #t-dpad {
+    --ds: calc(var(--bs) * 1.62);
+    --dt: calc(var(--ds) * 0.34);
+    position: fixed; left: calc(18px + env(safe-area-inset-left, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    width: var(--ds); height: var(--ds); pointer-events: auto; touch-action: none;
   }
-  #touch .tknob {
-    position: absolute; left: 50%; top: 50%; width: 40%; height: 40%; border-radius: 50%;
-    transform: translate(-50%, -50%); background: #ffcd75; opacity: 0.85;
-    box-shadow: 0 2px 0 #181425, inset 0 2px 0 rgba(255, 255, 255, 0.35);
+  #touch #t-dpad .dbar {
+    position: absolute; border-radius: calc(var(--dt) * 0.18);
+    background: linear-gradient(180deg, rgba(74, 78, 104, 0.95) 0%, rgba(40, 43, 64, 0.94) 100%);
+    box-shadow: 0 3px 0 rgba(12, 13, 26, 0.75), inset 0 2px 0 rgba(255, 255, 255, 0.16), inset 0 -2px 0 rgba(0, 0, 0, 0.35);
   }
-  #touch .tbase.on { border-color: rgba(255, 205, 117, 0.85); }
-  #touch .tbase.on .tknob { background: #fff0c8; opacity: 1; }
+  #touch #t-dpad .dbar.v { left: 50%; top: 0; width: var(--dt); height: 100%; transform: translateX(-50%); }
+  #touch #t-dpad .dbar.h { top: 50%; left: 0; height: var(--dt); width: 100%; transform: translateY(-50%); }
+  #touch #t-dpad.on .dbar { background: linear-gradient(180deg, rgba(88, 93, 124, 0.98) 0%, rgba(52, 56, 82, 0.96) 100%); }
+  #touch #t-dpad .dhub {
+    position: absolute; left: 50%; top: 50%; width: calc(var(--dt) * 0.56); height: calc(var(--dt) * 0.56);
+    transform: translate(-50%, -50%); border-radius: 50%;
+    background: radial-gradient(circle at 50% 38%, #3a3d57 0%, #1f2134 100%);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.65), 0 1px 0 rgba(255, 255, 255, 0.12);
+  }
+  #touch #t-dpad .darm {
+    position: absolute; display: flex; align-items: center; justify-content: center; pointer-events: none;
+    color: rgba(196, 202, 230, 0.6); font-size: calc(var(--dt) * 0.42); line-height: 1; font-family: inherit;
+  }
+  #touch #t-dpad .darm.up { left: calc(50% - var(--dt) / 2); top: 0; width: var(--dt); height: 34%; }
+  #touch #t-dpad .darm.down { left: calc(50% - var(--dt) / 2); bottom: 0; width: var(--dt); height: 34%; }
+  #touch #t-dpad .darm.left { top: calc(50% - var(--dt) / 2); left: 0; height: var(--dt); width: 34%; }
+  #touch #t-dpad .darm.right { top: calc(50% - var(--dt) / 2); right: 0; height: var(--dt); width: 34%; }
+  #touch #t-dpad .darm.on { color: #ffcd75; }
+  /* GBA 风格圆形按键：浅灰 / 淡紫塑料质感 + 深色字母与中文小字，按下有下沉反馈 */
   #touch .tbtn {
     position: absolute; pointer-events: auto; touch-action: none; box-sizing: border-box;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-    margin: 0; padding: 0; border-radius: 50%; border: 2px solid rgba(255, 205, 117, 0.55);
-    background: rgba(20, 24, 42, 0.42); color: #f5f0e2; font-family: inherit; line-height: 1;
+    margin: 0; padding: 0; border-radius: 50%; border: 2px solid #8d90a8;
+    background: linear-gradient(180deg, rgba(246, 246, 252, 0.95) 0%, rgba(216, 216, 232, 0.92) 55%, rgba(186, 186, 208, 0.92) 100%);
+    color: #292a40; font-family: inherit; line-height: 1;
     cursor: pointer; outline: none; -webkit-appearance: none; appearance: none;
     -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
-    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); transition: transform 0.05s, background 0.05s;
+    box-shadow: 0 3px 0 #5a5c76, 0 5px 8px rgba(0, 0, 0, 0.35), inset 0 2px 0 rgba(255, 255, 255, 0.8);
+    transition: transform 0.05s, background 0.05s, box-shadow 0.05s;
   }
   #touch .tbtn b, #touch .tbtn i { pointer-events: none; }
-  #touch .tbtn b { font-size: calc(var(--bs) * 0.34); font-weight: bold; text-shadow: 0 1px 0 #181425; }
-  #touch .tbtn i { font-style: normal; font-size: calc(var(--bs) * 0.17); color: #ffcd75; text-shadow: 0 1px 0 #181425; white-space: nowrap; }
-  #touch .tbtn.on { background: rgba(255, 205, 117, 0.42); border-color: #ffcd75; transform: scale(0.94); }
-  #touch .tbtn.on i { color: #181425; text-shadow: none; }
-  #touch #t-a { width: var(--bs); height: var(--bs); right: var(--tr); bottom: var(--tb); }
-  #touch #t-b { width: calc(var(--bs) * 0.84); height: calc(var(--bs) * 0.84); right: calc(var(--tr) + var(--bs) + 8px); bottom: calc(var(--tb) - 2px); }
-  #touch #t-dash { width: calc(var(--bs) * 0.70); height: calc(var(--bs) * 0.70); right: var(--tr); bottom: calc(var(--tb) + var(--bs) + 10px); }
-  #touch #t-e { width: calc(var(--bs) * 0.74); height: calc(var(--bs) * 0.74); right: calc(var(--tr) + var(--bs) * 1.05 + 8px); bottom: calc(var(--tb) + var(--bs) * 0.84 + 6px); }
-  #touch #t-q { width: calc(var(--bs) * 0.74); height: calc(var(--bs) * 0.74); right: calc(var(--tr) + var(--bs) * 1.05 + 8px); bottom: calc(var(--tb) + var(--bs) * 0.84 + var(--bs) * 0.74 + 14px); }
+  #touch .tbtn b { font-size: calc(var(--bs) * 0.36); font-weight: 900; color: #23243a; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55); letter-spacing: 1px; }
+  #touch .tbtn i { font-style: normal; font-size: calc(var(--bs) * 0.18); color: #40425c; font-weight: bold; white-space: nowrap; }
+  /* 技能等辅助键比 A/B 稍小、颜色略深一点，仍保持 GBA 塑料按键质感 */
+  #touch .tbtn.aux { background: linear-gradient(180deg, rgba(222, 224, 240, 0.9) 0%, rgba(190, 192, 214, 0.88) 55%, rgba(162, 165, 192, 0.9) 100%); }
+  #touch .tbtn.aux b { font-size: calc(var(--bs) * 0.30); }
+  #touch .tbtn.aux i { font-size: calc(var(--bs) * 0.16); }
+  #touch .tbtn.on {
+    background: linear-gradient(180deg, #c6c6dd 0%, #a4a4c2 100%); border-color: #ffcd75;
+    transform: translateY(2px) scale(0.97);
+    box-shadow: 0 0 0 #5a5c76, 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  }
+  #touch .tbtn.on i { color: #181425; }
+  /* 右下 GBA 布局：A 在右上、B 在左下（斜向排列）；冲刺 / E / Q 在它们上方 */
+  #touch #t-a { width: calc(var(--bs) * 0.9); height: calc(var(--bs) * 0.9); right: var(--tr); bottom: calc(var(--tb) + var(--bs) * 0.42); }
+  #touch #t-b { width: calc(var(--bs) * 0.9); height: calc(var(--bs) * 0.9); right: calc(var(--tr) + var(--bs) * 0.98); bottom: var(--tb); }
+  #touch #t-dash { width: calc(var(--bs) * 0.66); height: calc(var(--bs) * 0.66); right: calc(var(--tr) + var(--bs) * 0.12); bottom: calc(var(--tb) + var(--bs) * 1.32 + 10px); }
+  #touch #t-e { width: calc(var(--bs) * 0.62); height: calc(var(--bs) * 0.62); right: calc(var(--tr) + var(--bs) * 1.12); bottom: calc(var(--tb) + var(--bs) * 0.9 + 8px); }
+  #touch #t-q { width: calc(var(--bs) * 0.62); height: calc(var(--bs) * 0.62); right: calc(var(--tr) + var(--bs) * 1.12); bottom: calc(var(--tb) + var(--bs) * 1.52 + 16px); }
   #touch .tbtn.playonly { display: flex; }
   #touch:not(.inplay) .tbtn.playonly { display: none; }
+  /* 暂停键：GBA 风格的 START 胶囊键，放在画面正上方居中（不再是右上角） */
   #touch #t-menu {
-    display: none; flex-direction: row; gap: 5px; width: auto; height: auto;
-    padding: calc(var(--bs) * 0.14) calc(var(--bs) * 0.30); border-radius: 999px;
-    top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); bottom: auto;
+    display: none; flex-direction: row; align-items: center; gap: 6px; width: auto; height: auto;
+    left: 50%; top: calc(8px + env(safe-area-inset-top, 0px)); right: auto; bottom: auto;
+    transform: translateX(-50%);
+    padding: calc(var(--bs) * 0.10) calc(var(--bs) * 0.32); border-radius: 999px;
+    border: 2px solid #8d90a8;
+    background: linear-gradient(180deg, rgba(76, 80, 108, 0.94) 0%, rgba(38, 40, 60, 0.94) 100%);
+    box-shadow: 0 3px 0 #15162a, 0 5px 8px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22);
   }
   #touch.inplay #t-menu { display: flex; }
-  #touch #t-menu b { font-size: calc(var(--bs) * 0.26); }
-  #touch #t-menu i { font-size: calc(var(--bs) * 0.20); }
+  #touch #t-menu b { font-size: calc(var(--bs) * 0.17); letter-spacing: 2px; color: #e8e8f2; text-shadow: 0 1px 0 #15162a; }
+  #touch #t-menu i { font-size: calc(var(--bs) * 0.17); color: #ffcd75; }
+  #touch #t-menu.on {
+    background: linear-gradient(180deg, #3f4262 0%, #24263e 100%); border-color: #ffcd75;
+    transform: translateX(-50%) translateY(2px);
+    box-shadow: 0 0 0 #15162a, 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  }
   /* 竖屏提示（非阻断）：触屏设备竖屏时出现，点「知道了」本次页面内不再显示 */
   #rotateHint {
     display: none; position: fixed; z-index: 12; left: 50%; top: calc(12px + env(safe-area-inset-top, 0px));
@@ -274,14 +310,21 @@
 <div id="tip"><div class="dlg-box"><div class="dlg-head"><span class="dlg-name">提示</span></div><div class="dlg-text"></div></div></div>
 <div id="ui" class="hidden"></div>
 <div id="touch" aria-hidden="true">
-  <div id="t-zone" class="tzone"></div>
-  <div id="t-base" class="tbase"><div id="t-knob" class="tknob"></div></div>
-  <button id="t-q" class="tbtn playonly" type="button" tabindex="-1"><b>Q</b><i>技能</i></button>
-  <button id="t-e" class="tbtn playonly" type="button" tabindex="-1"><b>E</b><i>技能</i></button>
-  <button id="t-dash" class="tbtn playonly" type="button" tabindex="-1"><b>冲</b><i>冲刺</i></button>
+  <div id="t-dpad" class="dpad" aria-hidden="true">
+    <div class="dbar v"></div>
+    <div class="dbar h"></div>
+    <div class="darm up"><span>▲</span></div>
+    <div class="darm down"><span>▼</span></div>
+    <div class="darm left"><span>◀</span></div>
+    <div class="darm right"><span>▶</span></div>
+    <div class="dhub"></div>
+  </div>
+  <button id="t-q" class="tbtn aux playonly" type="button" tabindex="-1"><b>Q</b><i>技能</i></button>
+  <button id="t-e" class="tbtn aux playonly" type="button" tabindex="-1"><b>E</b><i>技能</i></button>
+  <button id="t-dash" class="tbtn aux playonly" type="button" tabindex="-1"><b>冲</b><i>冲刺</i></button>
   <button id="t-b" class="tbtn" type="button" tabindex="-1"><b>B</b><i>跳跃</i></button>
   <button id="t-a" class="tbtn" type="button" tabindex="-1"><b>A</b><i>攻击</i></button>
-  <button id="t-menu" class="tbtn" type="button" tabindex="-1"><b>≡</b><i>菜单</i></button>
+  <button id="t-menu" class="tbtn" type="button" tabindex="-1"><b>START</b><i>暂停</i></button>
 </div>
 <div id="rotateHint"><span>建议把手机横过来，画面更大</span><button id="t-rotate-ok" type="button">知道了</button></div>
 <script src="js/gfx.js"></script>
